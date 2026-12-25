@@ -1,0 +1,138 @@
+package app.copymanga.core.network.core
+
+import app.copymanga.core.network.prefs.Pref
+import app.copymanga.core.network.prefs.PrefStore
+
+class CopyMangaPreferences(
+    private val preferenceStore: PrefStore,
+) {
+    // Cached Preference instances so Compose callers (`collectAsState` / `asState`)
+    // observe stable references instead of re-subscribing SharedPreferences flows on recomposition.
+    private val tokenPref = preferenceStore.getString("copymanga_token", "")
+    private val userIdPref = preferenceStore.getString("copymanga_user_id", "")
+    private val usernamePref = preferenceStore.getString("copymanga_username", "")
+    private val nicknamePref = preferenceStore.getString("copymanga_nickname", "")
+    private val avatarPref = preferenceStore.getString("copymanga_avatar", "")
+    private val isVipPref = preferenceStore.getBoolean("copymanga_is_vip", false)
+    private val vipInfoPref = preferenceStore.getString("copymanga_vip_info", "")
+    private val ticketCountPref = preferenceStore.getString("copymanga_ticket_count", "0")
+
+    private val apiHostPref = preferenceStore.getString(
+        "copymanga_api_host",
+        CopyMangaConstants.DEFAULT_API_HOSTS.first(),
+    )
+    private val customApiHostPref = preferenceStore.getString("copymanga_custom_api_host", "")
+    private val cachedApiHostsPref = preferenceStore.getStringSet(
+        "copymanga_cached_api_hosts",
+        CopyMangaConstants.DEFAULT_API_HOSTS.toSet(),
+    )
+    private val imageHostPref = preferenceStore.getString("copymanga_image_host", "")
+    private val regionPref = preferenceStore.getString("copymanga_region", "0")
+    private val useWebpPref = preferenceStore.getBoolean("copymanga_use_webp", true)
+    private val imageQualityPref = preferenceStore.getString("copymanga_image_quality", "1500")
+    private val useTraditionalChinesePref = preferenceStore.getBoolean("copymanga_traditional_zh", false)
+    private val autoSyncCloudBookshelfPref = preferenceStore.getBoolean("copymanga_auto_sync_cloud", true)
+    private val glassEffectsPref = preferenceStore.getBoolean("copymanga_glass_effects", true)
+    private val autoHideBottomBarPref = preferenceStore.getBoolean("copymanga_auto_hide_bottom_bar", true)
+    private val hideMediaHubPref = preferenceStore.getBoolean("copymanga_hide_media_hub", false)
+    private val enableExternalExtensionsPref = preferenceStore.getBoolean(
+        "copymanga_enable_external_extensions",
+        false,
+    )
+    private val deviceInfoPref = preferenceStore.getString("copymanga_device_info", "")
+    private val deviceIdPref = preferenceStore.getString("copymanga_device_id", "")
+    private val pseudoIdPref = preferenceStore.getString("copymanga_pseudo_id", "")
+    private val searchHistoryPref = preferenceStore.getStringSet("copymanga_search_history", emptySet())
+    private val searchHistoryOrderedPref = preferenceStore.getString("copymanga_search_history_ordered", "")
+    private val novelFontSizePref = preferenceStore.getInt("copymanga_novel_font_size", 18)
+    private val novelLineHeightPref = preferenceStore.getFloat("copymanga_novel_line_height", 1.7f)
+    private val novelHorizontalPaddingPref = preferenceStore.getInt("copymanga_novel_padding", 20)
+    private val novelThemePref = preferenceStore.getInt("copymanga_novel_theme", 0)
+    private val novelPagedModePref = preferenceStore.getBoolean("copymanga_novel_paged_mode", false)
+    private val novelKeepScreenOnPref = preferenceStore.getBoolean("copymanga_novel_keep_screen_on", true)
+
+    // Account / Session
+    fun token(): Pref<String> = tokenPref
+    fun userId(): Pref<String> = userIdPref
+    fun username(): Pref<String> = usernamePref
+    fun nickname(): Pref<String> = nicknamePref
+    fun avatar(): Pref<String> = avatarPref
+    fun isVip(): Pref<Boolean> = isVipPref
+    fun vipInfo(): Pref<String> = vipInfoPref
+    fun ticketCount(): Pref<String> = ticketCountPref
+
+    fun isLoggedIn(): Boolean = tokenPref.get().isNotBlank()
+
+    fun clearSession() {
+        tokenPref.delete()
+        userIdPref.delete()
+        usernamePref.delete()
+        nicknamePref.delete()
+        avatarPref.delete()
+        isVipPref.delete()
+        vipInfoPref.delete()
+        ticketCountPref.delete()
+    }
+
+    // Network / Line / Quality
+    fun apiHost(): Pref<String> = apiHostPref
+    fun customApiHost(): Pref<String> = customApiHostPref
+    fun cachedApiHosts(): Pref<Set<String>> = cachedApiHostsPref
+    fun imageHost(): Pref<String> = imageHostPref
+
+    /** "0" = Overseas CDN (default, generally faster & fewer blocks), "1" = Mainland CDN */
+    fun region(): Pref<String> = regionPref
+    fun useWebp(): Pref<Boolean> = useWebpPref
+
+    /** "800" | "1200" | "1500" | "raw" */
+    fun imageQuality(): Pref<String> = imageQualityPref
+    fun useTraditionalChinese(): Pref<Boolean> = useTraditionalChinesePref
+
+    // Cloud Sync
+    fun autoSyncCloudBookshelf(): Pref<Boolean> = autoSyncCloudBookshelfPref
+
+    // UI Appearance
+    fun glassEffects(): Pref<Boolean> = glassEffectsPref
+    fun autoHideBottomBar(): Pref<Boolean> = autoHideBottomBarPref
+    fun hideMediaHub(): Pref<Boolean> = hideMediaHubPref
+
+    // Komikku Multi-Source Compatibility Mode (hidden by default for focused CopyManga experience)
+    fun enableExternalExtensions(): Pref<Boolean> = enableExternalExtensionsPref
+
+    // Device Fingerprint (persisted per installation)
+    fun deviceInfo(): Pref<String> = deviceInfoPref
+    fun deviceId(): Pref<String> = deviceIdPref
+    fun pseudoId(): Pref<String> = pseudoIdPref
+
+    fun getOrCreateDeviceInfo(): String = deviceInfoPref.get().ifBlank {
+        CopyMangaCrypto.generateDeviceInfo().also { deviceInfoPref.set(it) }
+    }
+
+    fun getOrCreateDeviceId(): String = deviceIdPref.get().ifBlank {
+        CopyMangaCrypto.generateDevice().also { deviceIdPref.set(it) }
+    }
+
+    fun getOrCreatePseudoId(): String = pseudoIdPref.get().ifBlank {
+        CopyMangaCrypto.generatePseudoId().also { pseudoIdPref.set(it) }
+    }
+
+    fun rotateDeviceFingerprint() {
+        deviceInfoPref.set(CopyMangaCrypto.generateDeviceInfo())
+        deviceIdPref.set(CopyMangaCrypto.generateDevice())
+        pseudoIdPref.set(CopyMangaCrypto.generatePseudoId())
+    }
+
+    // Search History
+    fun searchHistory(): Pref<Set<String>> = searchHistoryPref
+    fun searchHistoryOrdered(): Pref<String> = searchHistoryOrderedPref
+
+    // Novel Reader Settings
+    fun novelFontSize(): Pref<Int> = novelFontSizePref
+    fun novelLineHeight(): Pref<Float> = novelLineHeightPref
+    fun novelHorizontalPadding(): Pref<Int> = novelHorizontalPaddingPref
+
+    /** 0 = Paper White, 1 = Warm Sepia, 2 = Eye-care Green, 3 = Soft Dark, 4 = AMOLED Black */
+    fun novelTheme(): Pref<Int> = novelThemePref
+    fun novelPagedMode(): Pref<Boolean> = novelPagedModePref
+    fun novelKeepScreenOn(): Pref<Boolean> = novelKeepScreenOnPref
+}

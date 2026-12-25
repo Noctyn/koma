@@ -1,0 +1,308 @@
+-- ============================================================================
+-- CopyManga V2 Unified Database Schema (5 core tables)
+-- ============================================================================
+
+-- 1. 统一书架表（漫画 / 轻小说 / 动画 / 写真 统一管理）
+CREATE TABLE bookshelf_item (
+    media_type TEXT NOT NULL,           -- 'comic' | 'novel' | 'cartoon' | 'portrait'
+    path_word TEXT NOT NULL,
+    uuid TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL,
+    cover TEXT NOT NULL DEFAULT '',
+    author TEXT NOT NULL DEFAULT '',
+    status INTEGER NOT NULL DEFAULT 0,
+    favorite INTEGER NOT NULL DEFAULT 0,
+    category_id INTEGER NOT NULL DEFAULT 0,
+    last_chapter_name TEXT NOT NULL DEFAULT '',
+    added_at INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (media_type, path_word)
+);
+
+CREATE INDEX bookshelf_favorite_type_idx ON bookshelf_item(favorite, media_type, updated_at DESC);
+
+-- 2. 漫画章节缓存表（支持多分组 default/tankobon 与 话/卷/番外 类型）
+CREATE TABLE comic_chapter (
+    comic_path_word TEXT NOT NULL,
+    chapter_uuid TEXT NOT NULL,
+    group_path_word TEXT NOT NULL DEFAULT 'default',
+    group_name TEXT NOT NULL DEFAULT '默认',
+    chapter_type INTEGER NOT NULL DEFAULT 1, -- 1=话 2=卷 3=番外
+    name TEXT NOT NULL,
+    ordered REAL NOT NULL DEFAULT 0,
+    chapter_index INTEGER NOT NULL DEFAULT 0,
+    upload_date INTEGER NOT NULL DEFAULT 0,
+    read INTEGER NOT NULL DEFAULT 0,
+    bookmark INTEGER NOT NULL DEFAULT 0,
+    last_page_read INTEGER NOT NULL DEFAULT 0,
+    total_pages INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (comic_path_word, chapter_uuid)
+);
+
+CREATE INDEX comic_chapter_comic_idx ON comic_chapter(comic_path_word, group_path_word, chapter_index);
+
+-- 3. 统一阅读/观看历史表（直接驱动首页“继续阅读”与历史时间轴）
+CREATE TABLE media_history (
+    media_type TEXT NOT NULL,
+    path_word TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    cover TEXT NOT NULL DEFAULT '',
+    item_id TEXT NOT NULL DEFAULT '',       -- chapter_uuid / volume_id / episode_uuid
+    item_name TEXT NOT NULL DEFAULT '',
+    position_value INTEGER NOT NULL DEFAULT 0,
+    total_value INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (media_type, path_word)
+);
+
+CREATE INDEX media_history_type_updated_idx ON media_history(media_type, updated_at DESC);
+
+-- 4. 书架自定义分组表
+CREATE TABLE bookshelf_category (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0
+);
+
+-- 5. 离线下载任务表（漫画章 / 轻小说卷 / 写真集）
+CREATE TABLE download_task (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    media_type TEXT NOT NULL,
+    path_word TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    item_name TEXT NOT NULL,
+    status INTEGER NOT NULL DEFAULT 0,      -- 0=QUEUED 1=DOWNLOADING 2=DONE 3=ERROR
+    downloaded_count INTEGER NOT NULL DEFAULT 0,
+    total_count INTEGER NOT NULL DEFAULT 0,
+    local_dir TEXT NOT NULL DEFAULT '',
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    UNIQUE(media_type, path_word, item_id)
+);
+
+CREATE INDEX download_task_status_idx ON download_task(status, updated_at DESC);
+
+-- ============================================================================
+-- Queries: bookshelf_item
+-- ============================================================================
+
+upsertBookshelfItem:
+INSERT INTO bookshelf_item (
+    media_type, path_word, uuid, title, cover, author, status, favorite,
+    category_id, last_chapter_name, added_at, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(media_type, path_word) DO UPDATE SET
+    uuid = CASE WHEN excluded.uuid != '' THEN excluded.uuid ELSE bookshelf_item.uuid END,
+    title = excluded.title,
+    cover = CASE WHEN excluded.cover != '' THEN excluded.cover ELSE bookshelf_item.cover END,
+    author = CASE WHEN excluded.author != '' THEN excluded.author ELSE bookshelf_item.author END,
+    status = excluded.status,
+    favorite = excluded.favorite,
+    category_id = excluded.category_id,
+    last_chapter_name = CASE WHEN excluded.last_chapter_name != '' THEN excluded.last_chapter_name ELSE bookshelf_item.last_chapter_name END,
+    updated_at = excluded.updated_at;
+
+getBookshelfItem:
+SELECT * FROM bookshelf_item
+WHERE media_type = ? AND path_word = ?;
+
+getAllFavorites:
+SELECT * FROM bookshelf_item
+WHERE favorite = 1
+ORDER BY updated_at DESC, added_at DESC;
+
+getFavoritesByType:
+SELECT * FROM bookshelf_item
+WHERE favorite = 1 AND media_type = ?
+ORDER BY updated_at DESC, added_at DESC;
+
+getFavoritesByCategory:
+SELECT * FROM bookshelf_item
+WHERE favorite = 1 AND category_id = ?
+ORDER BY updated_at DESC, added_at DESC;
+
+setFavorite:
+UPDATE bookshelf_item
+SET favorite = ?, updated_at = ?
+WHERE media_type = ? AND path_word = ?;
+
+setCategory:
+UPDATE bookshelf_item
+SET category_id = ?, updated_at = ?
+WHERE media_type = ? AND path_word = ?;
+
+deleteBookshelfItem:
+DELETE FROM bookshelf_item
+WHERE media_type = ? AND path_word = ?;
+
+countFavorites:
+SELECT COUNT(*) FROM bookshelf_item
+WHERE favorite = 1;
+
+-- ============================================================================
+-- Queries: comic_chapter
+-- ============================================================================
+
+upsertComicChapter:
+INSERT INTO comic_chapter (
+    comic_path_word, chapter_uuid, group_path_word, group_name, chapter_type,
+    name, ordered, chapter_index, upload_date, read, bookmark, last_page_read, total_pages
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(comic_path_word, chapter_uuid) DO UPDATE SET
+    group_path_word = excluded.group_path_word,
+    group_name = excluded.group_name,
+    chapter_type = excluded.chapter_type,
+    name = excluded.name,
+    ordered = excluded.ordered,
+    chapter_index = excluded.chapter_index,
+    upload_date = excluded.upload_date;
+
+getChaptersForComic:
+SELECT * FROM comic_chapter
+WHERE comic_path_word = ?
+ORDER BY group_path_word ASC, chapter_index ASC, ordered ASC;
+
+getChapterByUuid:
+SELECT * FROM comic_chapter
+WHERE comic_path_word = ? AND chapter_uuid = ?;
+
+updateChapterProgress:
+UPDATE comic_chapter
+SET last_page_read = ?, total_pages = ?, read = ?
+WHERE comic_path_word = ? AND chapter_uuid = ?;
+
+markChapterRead:
+UPDATE comic_chapter
+SET read = ?
+WHERE comic_path_word = ? AND chapter_uuid = ?;
+
+setChapterBookmark:
+UPDATE comic_chapter
+SET bookmark = ?
+WHERE comic_path_word = ? AND chapter_uuid = ?;
+
+deleteChaptersForComic:
+DELETE FROM comic_chapter
+WHERE comic_path_word = ?;
+
+-- ============================================================================
+-- Queries: media_history
+-- ============================================================================
+
+upsertHistory:
+INSERT INTO media_history (
+    media_type, path_word, title, cover, item_id, item_name,
+    position_value, total_value, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(media_type, path_word) DO UPDATE SET
+    title = CASE WHEN excluded.title != '' THEN excluded.title ELSE media_history.title END,
+    cover = CASE WHEN excluded.cover != '' THEN excluded.cover ELSE media_history.cover END,
+    item_id = excluded.item_id,
+    item_name = excluded.item_name,
+    position_value = excluded.position_value,
+    total_value = excluded.total_value,
+    updated_at = excluded.updated_at;
+
+getHistoryItem:
+SELECT * FROM media_history
+WHERE media_type = ? AND path_word = ?;
+
+getRecentHistory:
+SELECT * FROM media_history
+ORDER BY updated_at DESC
+LIMIT ?;
+
+getRecentHistoryByType:
+SELECT * FROM media_history
+WHERE media_type = ?
+ORDER BY updated_at DESC
+LIMIT ?;
+
+deleteHistoryItem:
+DELETE FROM media_history
+WHERE media_type = ? AND path_word = ?;
+
+clearHistoryByType:
+DELETE FROM media_history
+WHERE media_type = ?;
+
+clearAllHistory:
+DELETE FROM media_history;
+
+-- ============================================================================
+-- Queries: bookshelf_category
+-- ============================================================================
+
+insertCategory:
+INSERT INTO bookshelf_category (name, sort_order)
+VALUES (?, ?);
+
+getAllCategories:
+SELECT * FROM bookshelf_category
+ORDER BY sort_order ASC, id ASC;
+
+renameCategory:
+UPDATE bookshelf_category
+SET name = ?
+WHERE id = ?;
+
+updateCategoryOrder:
+UPDATE bookshelf_category
+SET sort_order = ?
+WHERE id = ?;
+
+deleteCategory:
+DELETE FROM bookshelf_category
+WHERE id = ?;
+
+-- ============================================================================
+-- Queries: download_task
+-- ============================================================================
+
+upsertDownloadTask:
+INSERT INTO download_task (
+    media_type, path_word, item_id, item_name, status,
+    downloaded_count, total_count, local_dir, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(media_type, path_word, item_id) DO UPDATE SET
+    item_name = excluded.item_name,
+    status = excluded.status,
+    downloaded_count = excluded.downloaded_count,
+    total_count = excluded.total_count,
+    local_dir = excluded.local_dir,
+    updated_at = excluded.updated_at;
+
+getDownloadTask:
+SELECT * FROM download_task
+WHERE media_type = ? AND path_word = ? AND item_id = ?;
+
+getAllDownloadTasks:
+SELECT * FROM download_task
+ORDER BY updated_at DESC, id DESC;
+
+getActiveDownloadTasks:
+SELECT * FROM download_task
+WHERE status IN (0, 1)
+ORDER BY id ASC;
+
+getDownloadsForMedia:
+SELECT * FROM download_task
+WHERE media_type = ? AND path_word = ?
+ORDER BY updated_at DESC;
+
+updateDownloadProgress:
+UPDATE download_task
+SET status = ?, downloaded_count = ?, total_count = ?, updated_at = ?
+WHERE media_type = ? AND path_word = ? AND item_id = ?;
+
+updateDownloadStatus:
+UPDATE download_task
+SET status = ?, updated_at = ?
+WHERE media_type = ? AND path_word = ? AND item_id = ?;
+
+deleteDownloadTask:
+DELETE FROM download_task
+WHERE media_type = ? AND path_word = ? AND item_id = ?;
+
+clearCompletedDownloads:
+DELETE FROM download_task
+WHERE status = 2;

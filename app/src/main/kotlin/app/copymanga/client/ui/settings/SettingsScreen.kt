@@ -47,6 +47,7 @@ import app.copymanga.client.util.CmScreen
 import app.copymanga.client.util.asState
 import app.copymanga.client.util.koinGet
 import app.copymanga.client.util.toast
+import app.copymanga.core.data.download.ChapterStorage
 import app.copymanga.core.data.prefs.ReaderOrientation
 import app.copymanga.core.data.prefs.ReaderPreferences
 import app.copymanga.core.data.prefs.ReadingMode
@@ -68,6 +69,7 @@ class SettingsScreen : CmScreen() {
         val scope = rememberCoroutineScope()
         val prefs: CopyMangaPreferences = remember { koinGet() }
         val readerPrefs: ReaderPreferences = remember { koinGet() }
+        val chapterStorage: ChapterStorage = remember { koinGet() }
         val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
         val glassEnabled by remember { prefs.glassEffects().asState(scope) }
@@ -195,8 +197,9 @@ class SettingsScreen : CmScreen() {
                                         val loader = SingletonImageLoader.get(context)
                                         loader.memoryCache?.clear()
                                         loader.diskCache?.clear()
+                                        chapterStorage.clearAllReaderCache()
                                     }
-                                    context.toast("已清理图片缓存")
+                                    context.toast("已清理图片与阅读缓存")
                                 }
                             },
                         )

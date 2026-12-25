@@ -41,6 +41,7 @@ import app.copymanga.client.ui.design.CmSpace
 import app.copymanga.client.ui.design.cm
 import app.copymanga.client.util.CmScreen
 import app.copymanga.client.util.koinGet
+import app.copymanga.core.data.download.DownloadManager
 import app.copymanga.core.data.repository.DownloadRepository
 import app.copymanga.core.data.repository.DownloadStatus
 import app.copymanga.core.data.repository.MediaType
@@ -55,6 +56,7 @@ object DownloadQueueScreen : CmScreen() {
         val navigator = LocalNavigator.currentOrThrow
         val scope = rememberCoroutineScope()
         val downloadRepo: DownloadRepository = remember { koinGet() }
+        val downloadManager: DownloadManager = remember { koinGet() }
         val tasks by remember { downloadRepo.observeAll() }.collectAsState(initial = emptyList())
         val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
@@ -77,7 +79,7 @@ object DownloadQueueScreen : CmScreen() {
         ) { padding ->
             if (tasks.isEmpty()) {
                 CopyMangaEmptyView(
-                    message = "暂无离线下载任务\n离线下载引擎将于 M4 与阅读器内核同步接入",
+                    message = "暂无离线下载任务\n在漫画详情页点击章节右侧下载按钮即可离线缓存",
                     modifier = Modifier.padding(padding),
                 )
             } else {
@@ -127,12 +129,16 @@ object DownloadQueueScreen : CmScreen() {
                                 }
                                 IconButton(
                                     onClick = {
-                                        scope.launch {
-                                            downloadRepo.deleteTask(
-                                                MediaType.fromValue(task.media_type),
-                                                task.path_word,
-                                                task.item_id,
-                                            )
+                                        if (task.media_type == MediaType.COMIC.value) {
+                                            downloadManager.deleteDownload(task.path_word, task.item_id)
+                                        } else {
+                                            scope.launch {
+                                                downloadRepo.deleteTask(
+                                                    MediaType.fromValue(task.media_type),
+                                                    task.path_word,
+                                                    task.item_id,
+                                                )
+                                            }
                                         }
                                     },
                                 ) {

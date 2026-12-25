@@ -4,6 +4,8 @@ import app.cash.sqldelight.db.SqlDriver
 import app.copymanga.client.BuildConfig
 import app.copymanga.core.data.db.CopyMangaDatabase
 import app.copymanga.core.data.db.DatabaseFactory
+import app.copymanga.core.data.download.ChapterStorage
+import app.copymanga.core.data.download.DownloadManager
 import app.copymanga.core.data.prefs.AndroidPrefStore
 import app.copymanga.core.data.prefs.ReaderPreferences
 import app.copymanga.core.data.repository.BookshelfRepository
@@ -48,4 +50,6 @@ val appModule = module {
     single { HistoryRepository(get()) }
     single { CopyMangaProgressStore(get()) }
     single { DownloadRepository(get()) }
+    single { ChapterStorage(androidContext()) }
+    single { DownloadManager(get(), get(), get(), get(), get()) }
 }

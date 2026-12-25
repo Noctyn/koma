@@ -34,6 +34,8 @@ import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.Done
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.HighQuality
@@ -42,8 +44,10 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -87,7 +91,10 @@ import app.copymanga.client.util.copyToClipboard
 import app.copymanga.client.util.koinGet
 import app.copymanga.client.util.toast
 import app.copymanga.core.data.db.Comic_chapter
+import app.copymanga.core.data.download.DownloadManager
 import app.copymanga.core.data.repository.BookshelfRepository
+import app.copymanga.core.data.repository.DownloadRepository
+import app.copymanga.core.data.repository.DownloadStatus
 import app.copymanga.core.data.repository.HistoryRepository
 import app.copymanga.core.data.repository.MediaType
 import app.copymanga.core.network.api.CopyMangaApiService
@@ -180,14 +187,16 @@ data class ComicDetailScreen(
 
         fun openChapter(chapter: ChapterSummaryDto) {
             scope.launch {
-                screenModel.recordChapterOpen(chapter)
+                val startPage = state.chapterLastPageByUuid[chapter.uuid] ?: 0
                 ReaderEntry.launch(
                     context = context,
                     params = ReaderEntry.LaunchParams(
                         comicPathWord = pathWord,
                         comicTitle = displayTitle,
+                        comicCover = displayCover,
                         chapterUuid = chapter.uuid,
                         chapterName = chapter.name,
+                        startPage = startPage,
                     ),
                 )
             }
@@ -613,11 +622,28 @@ data class ComicDetailScreen(
                                 items(filteredChapters, key = { it.uuid }) { chapter ->
                                     val isRead = chapter.uuid in state.readChapterUuids
                                     val isLastRead = chapter.uuid == state.lastReadChapterUuid
+                                    val dlStatus = state.downloadStatusByUuid[chapter.uuid]
                                     ChapterRow(
                                         chapter = chapter,
                                         isRead = isRead,
                                         isLastRead = isLastRead,
+                                        downloadStatus = dlStatus,
                                         onClick = { openChapter(chapter) },
+                                        onDownloadClick = {
+                                            when (dlStatus) {
+                                                DownloadStatus.DONE -> {
+                                                    screenModel.deleteChapterDownload(chapter.uuid)
+                                                    context.toast("已删除离线缓存：${chapter.name}")
+                                                }
+                                                DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING -> {
+                                                    context.toast("正在下载中...")
+                                                }
+                                                else -> {
+                                                    screenModel.enqueueChapterDownload(chapter)
+                                                    context.toast("已加入离线下载：${chapter.name}")
+                                                }
+                                            }
+                                        },
                                     )
                                 }
                             }
@@ -691,7 +717,9 @@ private fun ChapterRow(
     chapter: ChapterSummaryDto,
     isRead: Boolean,
     isLastRead: Boolean,
+    downloadStatus: DownloadStatus?,
     onClick: () -> Unit,
+    onDownloadClick: () -> Unit,
 ) {
     val cm = MaterialTheme.cm
     val shape = RoundedCornerShape(CmRadius.sm)
@@ -707,7 +735,7 @@ private fun ChapterRow(
             .background(bgColor)
             .border(0.5.dp, cm.cardBorder, shape)
             .cmPressable(pressedScale = 0.985f, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -741,6 +769,7 @@ private fun ChapterRow(
             val meta = buildList {
                 if (chapter.datetimeCreated.isNotBlank()) add(chapter.datetimeCreated)
                 if (chapter.size > 0) add("${chapter.size} 页")
+                if (downloadStatus == DownloadStatus.DONE) add("已离线")
             }.joinToString(" · ")
             if (meta.isNotBlank()) {
                 Text(
@@ -750,13 +779,41 @@ private fun ChapterRow(
                 )
             }
         }
-        if (isRead) {
-            Icon(
-                imageVector = Icons.Rounded.Done,
-                contentDescription = "已读",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp),
-            )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (isRead) {
+                Icon(
+                    imageVector = Icons.Rounded.Done,
+                    contentDescription = "已读",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            IconButton(onClick = onDownloadClick) {
+                when (downloadStatus) {
+                    DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> {
+                        CircularProgressIndicator(
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    DownloadStatus.DONE -> {
+                        Icon(
+                            imageVector = Icons.Rounded.DownloadDone,
+                            contentDescription = "已离线（点击删除）",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    else -> {
+                        Icon(
+                            imageVector = Icons.Rounded.Download,
+                            contentDescription = "离线下载本话",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -770,6 +827,8 @@ class ComicDetailScreenModel(
     private val preferences: CopyMangaPreferences = koinGet(),
     private val bookshelfRepository: BookshelfRepository = koinGet(),
     private val historyRepository: HistoryRepository = koinGet(),
+    private val downloadRepository: DownloadRepository = koinGet(),
+    private val downloadManager: DownloadManager = koinGet(),
 ) : StateScreenModel<ComicDetailScreenModel.State>(State()) {
 
     init {
@@ -781,7 +840,19 @@ class ComicDetailScreenModel(
         screenModelScope.launch {
             bookshelfRepository.observeChapters(pathWord).collect { rows ->
                 val readSet = rows.filter { it.read == 1L }.mapTo(HashSet()) { it.chapter_uuid }
-                mutableState.update { it.copy(readChapterUuids = readSet) }
+                val pageMap = rows.associate { it.chapter_uuid to it.last_page_read.toInt() }
+                mutableState.update {
+                    it.copy(
+                        readChapterUuids = readSet,
+                        chapterLastPageByUuid = pageMap,
+                    )
+                }
+            }
+        }
+        screenModelScope.launch {
+            downloadRepository.observeForMedia(MediaType.COMIC, pathWord).collect { tasks ->
+                val map = tasks.associate { it.item_id to DownloadStatus.fromValue(it.status.toInt()) }
+                mutableState.update { it.copy(downloadStatusByUuid = map) }
             }
         }
         screenModelScope.launch {
@@ -976,6 +1047,18 @@ class ComicDetailScreenModel(
         }
     }
 
+    fun enqueueChapterDownload(chapter: ChapterSummaryDto) {
+        downloadManager.enqueueComicChapter(
+            comicPathWord = pathWord,
+            chapterUuid = chapter.uuid,
+            chapterName = chapter.name.ifBlank { "第 ${chapter.index + 1} 话" },
+        )
+    }
+
+    fun deleteChapterDownload(chapterUuid: String) {
+        downloadManager.deleteDownload(pathWord, chapterUuid)
+    }
+
     data class State(
         val isLoading: Boolean = true,
         val isRefreshing: Boolean = false,
@@ -989,6 +1072,8 @@ class ComicDetailScreenModel(
         val lastReadChapterUuid: String = "",
         val lastReadChapterName: String = "",
         val readChapterUuids: Set<String> = emptySet(),
+        val chapterLastPageByUuid: Map<String, Int> = emptyMap(),
+        val downloadStatusByUuid: Map<String, DownloadStatus> = emptyMap(),
         val error: String? = null,
     )
 }

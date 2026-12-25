@@ -126,6 +126,7 @@ import app.copymanga.client.ui.profile.LineSettingsScreen
 import app.copymanga.core.data.db.Media_history
 import app.copymanga.core.data.repository.HistoryRepository
 import app.copymanga.core.data.repository.MediaType
+import app.copymanga.feature.reader.ReaderEntry
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -230,13 +231,27 @@ data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
                         onOpenAllHistory = { navigator.push(HistoryScreen()) },
                         onResumeHistory = { entry ->
                             when (MediaType.fromValue(entry.media_type)) {
-                                MediaType.COMIC -> scope.launch {
-                                    CopyMangaNavigator.openComic(
-                                        navigator = navigator,
-                                        pathWord = entry.path_word,
-                                        title = entry.title,
-                                        cover = entry.cover,
+                                MediaType.COMIC -> if (entry.item_id.isNotBlank()) {
+                                    ReaderEntry.launch(
+                                        context = context,
+                                        params = ReaderEntry.LaunchParams(
+                                            comicPathWord = entry.path_word,
+                                            comicTitle = entry.title,
+                                            comicCover = entry.cover,
+                                            chapterUuid = entry.item_id,
+                                            chapterName = entry.item_name,
+                                            startPage = (entry.position_value - 1L).coerceAtLeast(0L).toInt(),
+                                        ),
                                     )
+                                } else {
+                                    scope.launch {
+                                        CopyMangaNavigator.openComic(
+                                            navigator = navigator,
+                                            pathWord = entry.path_word,
+                                            title = entry.title,
+                                            cover = entry.cover,
+                                        )
+                                    }
                                 }
                                 MediaType.NOVEL -> navigator.push(
                                     NovelDetailScreen(entry.path_word, entry.title, entry.cover),

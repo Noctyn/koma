@@ -43,6 +43,7 @@ dependencies {
     implementation(libs.androidx.compose.materialIcons)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.appCompat)
+    implementation(libs.androidx.core)
     implementation(libs.androidx.recyclerView)
 
     implementation(libs.bundles.coil)

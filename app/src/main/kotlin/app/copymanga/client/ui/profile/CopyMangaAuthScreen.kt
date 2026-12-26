@@ -21,6 +21,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.platform.LocalAutofillManager
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CameraAlt
@@ -84,6 +89,7 @@ class CopyMangaAuthScreen : Screen() {
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
+        val autofillManager = LocalAutofillManager.current
         val scope = rememberCoroutineScope()
         val apiService: CopyMangaApiService = remember { koinGet() }
 
@@ -145,7 +151,20 @@ class CopyMangaAuthScreen : Screen() {
                         label = { Text("用户名") },
                         singleLine = true,
                         shape = RoundedCornerShape(CmRadius.md),
-                        modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Email,
+                            autoCorrectEnabled = false,
+                            imeAction = ImeAction.Next,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics {
+                                contentType = if (mode == 0) {
+                                    ContentType.Username + ContentType.EmailAddress
+                                } else {
+                                    ContentType.NewUsername
+                                }
+                            },
                     )
                     Spacer(Modifier.height(14.dp))
                     OutlinedTextField(
@@ -157,6 +176,7 @@ class CopyMangaAuthScreen : Screen() {
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Password,
                             autoCorrectEnabled = false,
+                            imeAction = if (mode == 0) ImeAction.Done else ImeAction.Next,
                         ),
                         visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = {
@@ -167,7 +187,15 @@ class CopyMangaAuthScreen : Screen() {
                                 )
                             }
                         },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics {
+                                contentType = if (mode == 0) {
+                                    ContentType.Password
+                                } else {
+                                    ContentType.NewPassword
+                                }
+                            },
                     )
                     if (mode == 1) {
                         Spacer(Modifier.height(14.dp))
@@ -200,6 +228,7 @@ class CopyMangaAuthScreen : Screen() {
                                         apiService.login(username.trim(), password)
                                         runCatching { apiService.getMemberInfo() }
                                     }.onSuccess {
+                                        autofillManager?.commit()
                                         isLoading = false
                                         context.toast("登录成功")
                                         navigator.pop()
@@ -215,6 +244,7 @@ class CopyMangaAuthScreen : Screen() {
                                             apiService.login(username.trim(), password)
                                             runCatching { apiService.getMemberInfo() }
                                         }.onSuccess {
+                                            autofillManager?.commit()
                                             isLoading = false
                                             context.toast("注册并登录成功")
                                             navigator.pop()
@@ -254,6 +284,7 @@ class ProfileEditScreen : Screen() {
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
+        val autofillManager = LocalAutofillManager.current
         val scope = rememberCoroutineScope()
         val apiService: CopyMangaApiService = remember { koinGet() }
         val preferences: CopyMangaPreferences = remember { koinGet() }

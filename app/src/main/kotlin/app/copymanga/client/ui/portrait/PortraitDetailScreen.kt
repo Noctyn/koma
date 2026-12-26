@@ -1,18 +1,22 @@
 package app.copymanga.client.ui.portrait
 
+import android.app.Activity
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroidSize
@@ -34,10 +38,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.itemsIndexed as lazyRowItemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -48,14 +55,16 @@ import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -68,19 +77,28 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import java.io.File
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
@@ -341,15 +359,49 @@ class PortraitViewerScreen(
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
+        val view = LocalView.current
         val scope = rememberCoroutineScope()
         val apiService: CopyMangaApiService = remember { koinGet() }
         val pagerState = rememberPagerState(initialPage = initialIndex.coerceIn(0, (images.size - 1).coerceAtLeast(0))) {
             images.size
         }
+        val filmstripState = rememberLazyListState()
         var saving by remember { mutableStateOf(false) }
-        var showTopBar by remember { mutableStateOf(true) }
+        var sharing by remember { mutableStateOf(false) }
+        var showChrome by remember { mutableStateOf(true) }
+        var dismissDragY by remember { mutableFloatStateOf(0f) }
 
-        // Prefetch adjacent images (page - 1, page + 1)
+        val backdropAlpha by animateFloatAsState(
+            targetValue = (1f - (dismissDragY / 850f)).coerceIn(0.30f, 1f),
+            label = "portraitBackdropAlpha",
+        )
+
+        // True immersive system bars synced with showChrome
+        DisposableEffect(view, showChrome) {
+            val window = (context as? Activity)?.window
+            val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+            val prevLightStatus = controller?.isAppearanceLightStatusBars
+            val prevLightNav = controller?.isAppearanceLightNavigationBars
+            if (controller != null) {
+                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.isAppearanceLightStatusBars = false
+                controller.isAppearanceLightNavigationBars = false
+                if (showChrome) {
+                    controller.show(WindowInsetsCompat.Type.systemBars())
+                } else {
+                    controller.hide(WindowInsetsCompat.Type.systemBars())
+                }
+            }
+            onDispose {
+                if (controller != null) {
+                    controller.show(WindowInsetsCompat.Type.systemBars())
+                    if (prevLightStatus != null) controller.isAppearanceLightStatusBars = prevLightStatus
+                    if (prevLightNav != null) controller.isAppearanceLightNavigationBars = prevLightNav
+                }
+            }
+        }
+
+        // Prefetch adjacent images & sync filmstrip thumbnail strip
         LaunchedEffect(pagerState.currentPage, images) {
             val loader = SingletonImageLoader.get(context)
             listOf(pagerState.currentPage - 1, pagerState.currentPage + 1)
@@ -360,12 +412,15 @@ class PortraitViewerScreen(
                         .build()
                     loader.enqueue(request)
                 }
+            if (images.size > 1) {
+                filmstripState.animateScrollToItem((pagerState.currentPage - 2).coerceAtLeast(0))
+            }
         }
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black),
+                .background(Color.Black.copy(alpha = backdropAlpha)),
         ) {
             HorizontalPager(
                 state = pagerState,
@@ -384,13 +439,19 @@ class PortraitViewerScreen(
                     }
                 }
 
+                val dragScale = if (scale <= 1.01f && dismissDragY > 0f) {
+                    (1f - (dismissDragY / 1600f)).coerceIn(0.76f, 1f)
+                } else {
+                    1f
+                }
+
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .onSizeChanged { containerSize = it }
                         .pointerInput(page) {
                             detectTapGestures(
-                                onTap = { showTopBar = !showTopBar },
+                                onTap = { showChrome = !showChrome },
                                 onDoubleTap = { tapOffset ->
                                     if (scale > 1.01f) {
                                         scale = 1f
@@ -416,6 +477,7 @@ class PortraitViewerScreen(
                                 var zoom = 1f
                                 var pan = Offset.Zero
                                 var pastTouchSlop = false
+                                var isPullingToDismiss = false
                                 val touchSlop = viewConfiguration.touchSlop
 
                                 awaitFirstDown(requireUnconsumed = false)
@@ -435,11 +497,19 @@ class PortraitViewerScreen(
                                             val panMotion = pan.getDistance()
                                             if (zoomMotion > touchSlop || panMotion > touchSlop || pointerCount > 1) {
                                                 pastTouchSlop = true
+                                                if (pointerCount == 1 && scale <= 1.01f && pan.y > touchSlop && abs(pan.y) > abs(pan.x) * 1.4f) {
+                                                    isPullingToDismiss = true
+                                                }
                                             }
                                         }
 
                                         if (pastTouchSlop) {
-                                            if (pointerCount > 1 || zoomChange != 1f) {
+                                            if (isPullingToDismiss) {
+                                                dismissDragY = (dismissDragY + panChange.y).coerceAtLeast(0f)
+                                                event.changes.forEach { change ->
+                                                    if (change.positionChanged()) change.consume()
+                                                }
+                                            } else if (pointerCount > 1 || zoomChange != 1f) {
                                                 val nextScale = (scale * zoomChange).coerceIn(1f, 4f)
                                                 scale = nextScale
                                                 offset = clampViewerOffset(offset + panChange, nextScale, containerSize)
@@ -463,6 +533,15 @@ class PortraitViewerScreen(
                                         }
                                     }
                                 } while (!canceled && event.changes.any { it.pressed })
+
+                                if (isPullingToDismiss) {
+                                    if (dismissDragY > 210f) {
+                                        dismissDragY = 0f
+                                        navigator.pop()
+                                    } else {
+                                        dismissDragY = 0f
+                                    }
+                                }
                             }
                         },
                     contentAlignment = Alignment.Center,
@@ -488,77 +567,242 @@ class PortraitViewerScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer(
-                                    scaleX = scale,
-                                    scaleY = scale,
+                                    scaleX = scale * dragScale,
+                                    scaleY = scale * dragScale,
                                     translationX = offset.x,
-                                    translationY = offset.y,
+                                    translationY = offset.y + if (scale <= 1.01f) dismissDragY else 0f,
                                 ),
                         )
                     }
                 }
             }
 
-            // Top overlay bar
+            // Subtle immersive page pill when chrome is hidden
+            if (!showChrome && images.size > 1 && dismissDragY <= 1f) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0xB80A0E13),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 14.dp)
+                        .border(0.6.dp, Color.White.copy(alpha = 0.16f), CircleShape),
+                ) {
+                    Text(
+                        text = "${pagerState.currentPage + 1} / ${images.size}",
+                        color = Color.White.copy(alpha = 0.92f),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
+                    )
+                }
+            }
+
+            // Top frosted gradient bar
             AnimatedVisibility(
-                visible = showTopBar,
+                visible = showChrome && dismissDragY <= 1f,
                 enter = fadeIn() + slideInVertically { -it },
                 exit = fadeOut() + slideOutVertically { -it },
                 modifier = Modifier.align(Alignment.TopCenter),
             ) {
-                Surface(
-                    color = Color.Black.copy(alpha = 0.55f),
-                    modifier = Modifier.fillMaxWidth(),
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color(0xEE080C11), Color(0xB8080C11), Color.Transparent),
+                            ),
+                        )
+                        .statusBarsPadding()
+                        .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    PortraitGlassButton(
+                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "返回",
+                        onClick = { navigator.pop() },
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        IconButton(onClick = { navigator.pop() }) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = Color.White)
-                        }
                         Text(
                             text = title,
                             color = Color.White,
                             style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
                         )
                         Text(
-                            text = "${pagerState.currentPage + 1} / ${images.size}",
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.padding(horizontal = 8.dp),
+                            text = "第 ${pagerState.currentPage + 1} / ${images.size} 张 · 下拉可关闭",
+                            color = Color.White.copy(alpha = 0.72f),
+                            style = MaterialTheme.typography.labelSmall,
                         )
-                        IconButton(
-                            enabled = !saving && images.isNotEmpty(),
-                            onClick = {
-                                val url = images[pagerState.currentPage]
-                                scope.launch {
-                                    saving = true
-                                    val ok = saveImageToGallery(context, apiService, url)
-                                    saving = false
-                                    context.toast(if (ok) "已保存到系统相册" else "保存失败")
-                                }
-                            },
-                        ) {
-                            Icon(Icons.Rounded.Download, contentDescription = "保存图片", tint = Color.White)
+                    }
+                    PortraitGlassButton(
+                        icon = Icons.Rounded.Share,
+                        contentDescription = "分享图片",
+                        loading = sharing,
+                        enabled = !sharing && images.isNotEmpty(),
+                        onClick = {
+                            val url = images[pagerState.currentPage]
+                            scope.launch {
+                                sharing = true
+                                val ok = shareImage(context, apiService, url, "$title (${pagerState.currentPage + 1}/${images.size})")
+                                sharing = false
+                                if (!ok) context.toast("分享失败")
+                            }
+                        },
+                    )
+                    PortraitGlassButton(
+                        icon = Icons.Rounded.Download,
+                        contentDescription = "保存到相册",
+                        loading = saving,
+                        enabled = !saving && images.isNotEmpty(),
+                        onClick = {
+                            val url = images[pagerState.currentPage]
+                            scope.launch {
+                                saving = true
+                                val ok = saveImageToGallery(context, apiService, url)
+                                saving = false
+                                context.toast(if (ok) "已保存到系统相册" else "保存失败")
+                            }
+                        },
+                    )
+                }
+            }
+
+            // Bottom floating glass Thumbnail Filmstrip
+            AnimatedVisibility(
+                visible = showChrome && images.size > 1 && dismissDragY <= 1f,
+                enter = fadeIn() + slideInVertically { it },
+                exit = fadeOut() + slideOutVertically { it },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, Color(0xB8080C11), Color(0xEE080C11)),
+                            ),
+                        )
+                        .navigationBarsPadding()
+                        .padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 12.dp),
+                ) {
+                    val stripShape = RoundedCornerShape(20.dp)
+                    LazyRow(
+                        state = filmstripState,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(stripShape)
+                            .background(Color(0xE6111821))
+                            .border(0.6.dp, Color.White.copy(alpha = 0.14f), stripShape),
+                    ) {
+                        lazyRowItemsIndexed(images, key = { idx, url -> "thumb_${idx}_$url" }) { idx, thumbUrl ->
+                            val isSelected = pagerState.currentPage == idx
+                            val thumbShape = RoundedCornerShape(10.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 46.dp, height = 62.dp)
+                                    .clip(thumbShape)
+                                    .background(Color(0xFF1A222D))
+                                    .border(
+                                        width = if (isSelected) 2.dp else 0.5.dp,
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.14f),
+                                        shape = thumbShape,
+                                    )
+                                    .clickable {
+                                        scope.launch { pagerState.scrollToPage(idx) }
+                                    },
+                            ) {
+                                AsyncImage(
+                                    model = thumbUrl,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .alpha(if (isSelected) 1f else 0.58f),
+                                )
+                            }
                         }
                     }
                 }
             }
-
-            // Bottom subtle indicator
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 12.dp),
-            )
         }
+    }
+
+    @Composable
+    private fun PortraitGlassButton(
+        icon: ImageVector,
+        contentDescription: String,
+        onClick: () -> Unit,
+        loading: Boolean = false,
+        enabled: Boolean = true,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.12f))
+                .border(0.6.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                .clickable(enabled = enabled, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (loading) {
+                CircularProgressIndicator(
+                    color = Color.White,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(18.dp),
+                )
+            } else {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = Color.White,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
+        }
+    }
+
+    private suspend fun shareImage(
+        context: Context,
+        apiService: CopyMangaApiService,
+        url: String,
+        shareTitle: String,
+    ): Boolean {
+        val fileAndMime = withContext(Dispatchers.IO) {
+            runCatching {
+                val req = Request.Builder().url(url).get().build()
+                apiService.apiClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) error("HTTP ${resp.code}")
+                    val (mimeType, ext) = detectImageMimeAndExt(resp.header("Content-Type"), url)
+                    val dir = File(context.cacheDir, "shared_portraits").apply { mkdirs() }
+                    dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(8)?.forEach { it.delete() }
+                    val outFile = File(dir, "portrait_${System.currentTimeMillis()}.$ext")
+                    outFile.outputStream().use { out -> resp.body.byteStream().copyTo(out) }
+                    outFile to mimeType
+                }
+            }.getOrNull()
+        } ?: return false
+
+        val (file, mimeType) = fileAndMime
+        return runCatching {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.reader.fileprovider", file)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = mimeType
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_TEXT, shareTitle)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, "分享写真图片"))
+            true
+        }.getOrDefault(false)
     }
 
     private fun clampViewerOffset(raw: Offset, targetScale: Float, size: IntSize): Offset {

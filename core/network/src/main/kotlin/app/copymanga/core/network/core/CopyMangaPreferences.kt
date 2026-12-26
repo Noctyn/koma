@@ -46,6 +46,8 @@ class CopyMangaPreferences(
     private val searchHistoryOrderedPref = preferenceStore.getString("copymanga_search_history_ordered", "")
     private val novelFontSizePref = preferenceStore.getInt("copymanga_novel_font_size", 18)
     private val novelLineHeightPref = preferenceStore.getFloat("copymanga_novel_line_height", 1.7f)
+    private val novelParagraphSpacingPref = preferenceStore.getInt("copymanga_novel_para_spacing", 10)
+    private val novelFirstLineIndentPref = preferenceStore.getBoolean("copymanga_novel_first_indent", true)
     private val novelHorizontalPaddingPref = preferenceStore.getInt("copymanga_novel_padding", 20)
     private val novelThemePref = preferenceStore.getInt("copymanga_novel_theme", 0)
     private val novelPagedModePref = preferenceStore.getBoolean("copymanga_novel_paged_mode", false)
@@ -129,6 +131,8 @@ class CopyMangaPreferences(
     // Novel Reader Settings
     fun novelFontSize(): Pref<Int> = novelFontSizePref
     fun novelLineHeight(): Pref<Float> = novelLineHeightPref
+    fun novelParagraphSpacing(): Pref<Int> = novelParagraphSpacingPref
+    fun novelFirstLineIndent(): Pref<Boolean> = novelFirstLineIndentPref
     fun novelHorizontalPadding(): Pref<Int> = novelHorizontalPaddingPref
 
     /** 0 = Paper White, 1 = Warm Sepia, 2 = Eye-care Green, 3 = Soft Dark, 4 = AMOLED Black */

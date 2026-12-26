@@ -13,13 +13,17 @@ import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import tachiyomi.decoder.ImageDecoder
 import java.io.File
+import java.util.Locale
 import kotlin.math.abs
 
 /**
- * On-device image utilities for CopyManga V2 reader:
+ * On-device image utilities for CopyManga V2 reader backed by native [ImageDecoder] (AVIF/JXL/WebP/JPG/PNG)
+ * with [BitmapFactory] fallback:
  * - Wide/double-page detection, split, and auto-rotate (cached on disk)
  * - Fast page-edge background color extraction (for ReaderBackground.AUTO)
+ * - Image metadata summary (resolution + file size) for long-press inspection
  * - Save page to gallery (MediaStore) & system share (FileProvider)
  */
 object ImageProcessor {
@@ -28,15 +32,61 @@ object ImageProcessor {
         val files: List<File>,
         val isSplit: Boolean = false,
         val isRotated: Boolean = false,
+        val isWideSource: Boolean = false,
     )
 
     fun readImageDimensions(file: File): Pair<Int, Int>? {
         val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, opts)
-        return if (opts.outWidth > 0 && opts.outHeight > 0) {
-            opts.outWidth to opts.outHeight
+        if (opts.outWidth > 0 && opts.outHeight > 0) {
+            return opts.outWidth to opts.outHeight
+        }
+        // Fallback to native ImageDecoder for AVIF / JXL / HEIF
+        return runCatching {
+            file.inputStream().use { stream ->
+                val decoder = ImageDecoder.newInstance(stream, false) ?: return@use null
+                try {
+                    if (decoder.width > 0 && decoder.height > 0) decoder.width to decoder.height else null
+                } finally {
+                    decoder.recycle()
+                }
+            }
+        }.getOrNull()
+    }
+
+    private fun decodeBitmap(file: File, sampleSize: Int = 1): Bitmap? {
+        // Try native ImageDecoder first (handles AVIF/JXL/WebP/JPG/PNG reliably)
+        val native = runCatching {
+            file.inputStream().use { stream ->
+                val decoder = ImageDecoder.newInstance(stream, false) ?: return@use null
+                try {
+                    decoder.decode(sampleSize = sampleSize.coerceAtLeast(1))
+                } finally {
+                    decoder.recycle()
+                }
+            }
+        }.getOrNull()
+        if (native != null) return native
+
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize.coerceAtLeast(1)
+        }
+        return BitmapFactory.decodeFile(file.absolutePath, opts)
+    }
+
+    fun formatPageInfo(file: File): String {
+        val dims = readImageDimensions(file)
+        val bytes = file.length()
+        val sizeStr = when {
+            bytes >= 1024L * 1024L -> String.format(Locale.ROOT, "%.2f MB", bytes / (1024.0 * 1024.0))
+            bytes >= 1024L -> "${bytes / 1024L} KB"
+            else -> "$bytes B"
+        }
+        val ext = detectExtension(file).uppercase(Locale.ROOT)
+        return if (dims != null) {
+            "${dims.first} × ${dims.second} · $ext · $sizeStr"
         } else {
-            null
+            "$ext · $sizeStr"
         }
     }
 
@@ -58,13 +108,10 @@ object ImageProcessor {
         rotateInvert: Boolean,
         isRtlOrder: Boolean,
     ): ProcessedPages = withContext(Dispatchers.IO) {
-        if (!splitWide && !rotateWide) {
-            return@withContext ProcessedPages(listOf(sourceFile))
-        }
-        val dims = readImageDimensions(sourceFile) ?: return@withContext ProcessedPages(listOf(sourceFile))
-        val (w, h) = dims
-        if (w <= h * 1.15f) {
-            return@withContext ProcessedPages(listOf(sourceFile))
+        val dims = readImageDimensions(sourceFile)
+        val wide = dims != null && dims.first > dims.second * 1.15f
+        if (!wide || (!splitWide && !rotateWide)) {
+            return@withContext ProcessedPages(listOf(sourceFile), isWideSource = wide)
         }
 
         val outDir = File(context.cacheDir, "reader_processed").apply { mkdirs() }
@@ -75,10 +122,9 @@ object ImageProcessor {
             val firstFile = File(outDir, "${baseKey}_split_${if (rightFirst) "r1" else "l1"}.jpg")
             val secondFile = File(outDir, "${baseKey}_split_${if (rightFirst) "l2" else "r2"}.jpg")
             if (firstFile.exists() && firstFile.length() > 0L && secondFile.exists() && secondFile.length() > 0L) {
-                return@withContext ProcessedPages(listOf(firstFile, secondFile), isSplit = true)
+                return@withContext ProcessedPages(listOf(firstFile, secondFile), isSplit = true, isWideSource = true)
             }
-            val bitmap = BitmapFactory.decodeFile(sourceFile.absolutePath)
-                ?: return@withContext ProcessedPages(listOf(sourceFile))
+            val bitmap = decodeBitmap(sourceFile) ?: return@withContext ProcessedPages(listOf(sourceFile), isWideSource = true)
             try {
                 val halfW = bitmap.width / 2
                 val leftBmp = Bitmap.createBitmap(bitmap, 0, 0, halfW, bitmap.height)
@@ -91,7 +137,7 @@ object ImageProcessor {
                             bmp.compress(Bitmap.CompressFormat.JPEG, 92, out)
                         }
                     }
-                    return@withContext ProcessedPages(listOf(firstFile, secondFile), isSplit = true)
+                    return@withContext ProcessedPages(listOf(firstFile, secondFile), isSplit = true, isWideSource = true)
                 } finally {
                     leftBmp.recycle()
                     rightBmp.recycle()
@@ -105,10 +151,9 @@ object ImageProcessor {
             val angle = if (rotateInvert) -90f else 90f
             val rotFile = File(outDir, "${baseKey}_rot_${angle.toInt()}.jpg")
             if (rotFile.exists() && rotFile.length() > 0L) {
-                return@withContext ProcessedPages(listOf(rotFile), isRotated = true)
+                return@withContext ProcessedPages(listOf(rotFile), isRotated = true, isWideSource = true)
             }
-            val bitmap = BitmapFactory.decodeFile(sourceFile.absolutePath)
-                ?: return@withContext ProcessedPages(listOf(sourceFile))
+            val bitmap = decodeBitmap(sourceFile) ?: return@withContext ProcessedPages(listOf(sourceFile), isWideSource = true)
             try {
                 val matrix = Matrix().apply { postRotate(angle) }
                 val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
@@ -116,7 +161,7 @@ object ImageProcessor {
                     rotFile.outputStream().use { out ->
                         rotated.compress(Bitmap.CompressFormat.JPEG, 92, out)
                     }
-                    return@withContext ProcessedPages(listOf(rotFile), isRotated = true)
+                    return@withContext ProcessedPages(listOf(rotFile), isRotated = true, isWideSource = true)
                 } finally {
                     if (rotated !== bitmap) rotated.recycle()
                 }
@@ -125,24 +170,17 @@ object ImageProcessor {
             }
         }
 
-        ProcessedPages(listOf(sourceFile))
+        ProcessedPages(listOf(sourceFile), isWideSource = wide)
     }
 
     /**
-     * Samples the 4 borders of a heavily downscaled thumbnail to pick a matching background color
-     * (Komikku-style automatic page background).
+     * Samples the 4 borders of a heavily downscaled thumbnail to pick a matching background color.
      */
     suspend fun extractEdgeBackgroundColor(file: File): Int = withContext(Dispatchers.Default) {
         runCatching {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(file.absolutePath, bounds)
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching Color.BLACK
-            val sample = (maxOf(bounds.outWidth, bounds.outHeight) / 128).coerceAtLeast(1)
-            val opts = BitmapFactory.Options().apply {
-                inSampleSize = sample
-                inPreferredConfig = Bitmap.Config.RGB_565
-            }
-            val bmp = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return@runCatching Color.BLACK
+            val dims = readImageDimensions(file) ?: return@runCatching Color.BLACK
+            val sample = (maxOf(dims.first, dims.second) / 128).coerceAtLeast(1)
+            val bmp = decodeBitmap(file, sampleSize = sample) ?: return@runCatching Color.BLACK
             try {
                 val w = bmp.width
                 val h = bmp.height
@@ -190,7 +228,6 @@ object ImageProcessor {
                         val r = (rSum / count).toInt().coerceIn(0, 255)
                         val g = (gSum / count).toInt().coerceIn(0, 255)
                         val b = (bSum / count).toInt().coerceIn(0, 255)
-                        // If close to neutral gray/white/black, snap cleanly
                         val maxDiff = maxOf(abs(r - g), abs(g - b), abs(r - b))
                         if (maxDiff < 16 && r > 230) Color.WHITE
                         else if (maxDiff < 16 && r < 28) Color.BLACK
@@ -203,9 +240,6 @@ object ImageProcessor {
         }.getOrDefault(Color.BLACK)
     }
 
-    /**
-     * Saves the comic page image into the device's Pictures/CopyManga gallery via MediaStore.
-     */
     suspend fun savePageToGallery(
         context: Context,
         sourceFile: File,
@@ -248,9 +282,6 @@ object ImageProcessor {
         }
     }
 
-    /**
-     * Shares a comic page image via Android system share sheet using FileProvider.
-     */
     suspend fun sharePage(context: Context, sourceFile: File, title: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val shareDir = File(context.cacheDir, "reader_share").apply { mkdirs() }
@@ -285,6 +316,10 @@ object ImageProcessor {
                     "webp"
                 } else if (n >= 6 && h[0] == 'G'.code.toByte() && h[1] == 'I'.code.toByte() && h[2] == 'F'.code.toByte()) {
                     "gif"
+                } else if (n >= 12 && h[4] == 'f'.code.toByte() && h[5] == 't'.code.toByte() &&
+                    h[6] == 'y'.code.toByte() && h[7] == 'p'.code.toByte()
+                ) {
+                    "avif"
                 } else {
                     "jpg"
                 }

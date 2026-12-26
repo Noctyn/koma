@@ -37,7 +37,7 @@ data class ReaderChapterItem(
 )
 
 /**
- * Represents one fully loaded chapter inside the seamless multi-chapter reader window.
+ * Represents one fully loaded chapter inside the seamless multi-chapter reader sliding window.
  */
 data class ReaderChapterSession(
     val uuid: String,
@@ -51,8 +51,10 @@ data class ReaderChapterSession(
 }
 
 /**
- * Unified display item rendered by both [WebtoonViewer] and [PagerViewer] for seamless
- * multi-chapter reading and optional side-by-side double-page spreads.
+ * Unified display item rendered by both [WebtoonViewer] and [PagerViewer]:
+ * - [SinglePage]: normal full page (`splitHalf = -1`) or dynamic split half (`splitHalf = 0 / 1`) for pager wide-image split
+ * - [DoublePage]: side-by-side two-page spread (with solo support when `secondPage == null` for shifted cover or wide image)
+ * - [Transition]: chapter transition card between adjacent chapters
  */
 sealed interface ReaderDisplayItem {
     val stableKey: String
@@ -60,8 +62,9 @@ sealed interface ReaderDisplayItem {
     data class SinglePage(
         val session: ReaderChapterSession,
         val page: ReaderPage,
+        val splitHalf: Int = -1,
     ) : ReaderDisplayItem {
-        override val stableKey: String = "page:${session.uuid}:${page.index}"
+        override val stableKey: String = "page:${session.uuid}:${page.index}:$splitHalf"
     }
 
     data class DoublePage(

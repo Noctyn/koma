@@ -7,6 +7,7 @@ import android.graphics.Color as AndroidColor
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
@@ -225,6 +226,18 @@ class ReaderActivity : ComponentActivity() {
         window.attributes = lp
     }
 
+    private fun applyCutoutMode(shortEdges: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val lp = window.attributes
+            lp.layoutInDisplayCutoutMode = if (shortEdges) {
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            } else {
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+            }
+            window.attributes = lp
+        }
+    }
+
     private fun applyHardwareColorMatrix(view: View, grayscale: Boolean, inverted: Boolean) {
         if (!grayscale && !inverted) {
             view.setLayerType(View.LAYER_TYPE_NONE, null)
@@ -263,9 +276,11 @@ class ReaderActivity : ComponentActivity() {
     }
 
     private data class LongPressPageTarget(
+        val chapterUuid: String,
         val chapterName: String,
         val pageIndex: Int,
         val file: File,
+        val info: String,
     )
 
     @Composable
@@ -304,6 +319,8 @@ class ReaderActivity : ComponentActivity() {
             .collectAsState(initial = readerPrefs.dualPageRotateInvert().get())
         val doublePages by remember { readerPrefs.doublePages().changes() }
             .collectAsState(initial = readerPrefs.doublePages().get())
+        val shiftDoublePage by remember { readerPrefs.shiftDoublePage().changes() }
+            .collectAsState(initial = readerPrefs.shiftDoublePage().get())
 
         val sidePadding by remember { readerPrefs.webtoonSidePadding().changes() }
             .collectAsState(initial = readerPrefs.webtoonSidePadding().get())
@@ -326,6 +343,8 @@ class ReaderActivity : ComponentActivity() {
             .collectAsState(initial = readerPrefs.cropBorders().get())
         val keepScreenOn by remember { readerPrefs.keepScreenOn().changes() }
             .collectAsState(initial = readerPrefs.keepScreenOn().get())
+        val cutoutShortEdges by remember { readerPrefs.cutoutShortEdges().changes() }
+            .collectAsState(initial = readerPrefs.cutoutShortEdges().get())
         val showPageNumber by remember { readerPrefs.showPageNumber().changes() }
             .collectAsState(initial = readerPrefs.showPageNumber().get())
         val bgVal by remember { readerPrefs.backgroundColor().changes() }
@@ -381,12 +400,16 @@ class ReaderActivity : ComponentActivity() {
             )
         }
 
-        // Sync double-page spread flag into ViewModel (only active for horizontal pager modes)
         val effectiveDoublePages = doublePages &&
             (readingMode == ReadingMode.LEFT_TO_RIGHT || readingMode == ReadingMode.RIGHT_TO_LEFT) &&
             !dualPageSplit
-        LaunchedEffect(effectiveDoublePages) {
-            viewModel.setDoublePagesEnabled(effectiveDoublePages)
+        val effectivePagerSplit = dualPageSplit && readingMode != ReadingMode.WEBTOON
+        LaunchedEffect(effectiveDoublePages, shiftDoublePage, effectivePagerSplit) {
+            viewModel.updateLayoutFlags(
+                doublePages = effectiveDoublePages,
+                shiftDoublePage = shiftDoublePage,
+                pagerDualSplit = effectivePagerSplit,
+            )
         }
 
         var overlayVisible by remember { mutableStateOf(true) }
@@ -407,6 +430,7 @@ class ReaderActivity : ComponentActivity() {
         }
         LaunchedEffect(overlayVisible) { setImmersiveBars(overlayVisible) }
         LaunchedEffect(orientation) { applyOrientation(orientation) }
+        LaunchedEffect(cutoutShortEdges) { applyCutoutMode(cutoutShortEdges) }
         LaunchedEffect(customBrightness, customBrightnessValue) {
             applyBrightness(customBrightness, customBrightnessValue)
         }
@@ -441,9 +465,16 @@ class ReaderActivity : ComponentActivity() {
                                 context = ctx,
                                 onDisplayItemVisible = viewModel::onDisplayItemVisible,
                                 onToggleMenu = { overlayVisible = !overlayVisible },
+                                onHideMenu = { overlayVisible = false },
                                 onJumpToChapter = { uuid, name -> viewModel.loadChapter(uuid, name, startPage = 0) },
-                                onPageLongTap = { chName, pageIdx, file ->
-                                    longPressTarget = LongPressPageTarget(chName, pageIdx, file)
+                                onPageLongTap = { chUuid, chName, pageIdx, file ->
+                                    longPressTarget = LongPressPageTarget(
+                                        chapterUuid = chUuid,
+                                        chapterName = chName,
+                                        pageIndex = pageIdx,
+                                        file = file,
+                                        info = ImageProcessor.formatPageInfo(file),
+                                    )
                                 },
                             ).also { viewer ->
                                 activeWebtoonViewer = viewer
@@ -509,9 +540,17 @@ class ReaderActivity : ComponentActivity() {
                                 mode = readingMode,
                                 onDisplayItemVisible = viewModel::onDisplayItemVisible,
                                 onToggleMenu = { overlayVisible = !overlayVisible },
+                                onHideMenu = { overlayVisible = false },
                                 onJumpToChapter = { uuid, name -> viewModel.loadChapter(uuid, name, startPage = 0) },
-                                onPageLongTap = { chName, pageIdx, file ->
-                                    longPressTarget = LongPressPageTarget(chName, pageIdx, file)
+                                onWidePageDetected = viewModel::onWidePageDetected,
+                                onPageLongTap = { chUuid, chName, pageIdx, file ->
+                                    longPressTarget = LongPressPageTarget(
+                                        chapterUuid = chUuid,
+                                        chapterName = chName,
+                                        pageIndex = pageIdx,
+                                        file = file,
+                                        info = ImageProcessor.formatPageInfo(file),
+                                    )
                                 },
                             ).also { viewer ->
                                 activePagerViewer = viewer
@@ -820,6 +859,7 @@ class ReaderActivity : ComponentActivity() {
                     dualPageRotate = dualPageRotate,
                     dualPageRotateInvert = dualPageRotateInvert,
                     doublePages = doublePages,
+                    shiftDoublePage = shiftDoublePage,
                     sidePadding = sidePadding,
                     webtoonGaps = webtoonGaps,
                     webtoonDisableZoomOut = webtoonDisableZoomOut,
@@ -830,6 +870,7 @@ class ReaderActivity : ComponentActivity() {
                     volumeKeysInverted = volumeKeysInverted,
                     cropBorders = cropBorders,
                     keepScreenOn = keepScreenOn,
+                    cutoutShortEdges = cutoutShortEdges,
                     showPageNumber = showPageNumber,
                     background = readerBg,
                     customBrightness = customBrightness,
@@ -851,6 +892,7 @@ class ReaderActivity : ComponentActivity() {
                 onToggleDualPageRotate = { readerPrefs.dualPageRotateToFit().set(it) },
                 onToggleDualPageRotateInvert = { readerPrefs.dualPageRotateInvert().set(it) },
                 onToggleDoublePages = { readerPrefs.doublePages().set(it) },
+                onToggleShiftDoublePage = { readerPrefs.shiftDoublePage().set(it) },
                 onSidePaddingChange = { readerPrefs.webtoonSidePadding().set(it) },
                 onToggleWebtoonGaps = { readerPrefs.webtoonGaps().set(it) },
                 onToggleWebtoonDisableZoomOut = { readerPrefs.webtoonDisableZoomOut().set(it) },
@@ -868,6 +910,7 @@ class ReaderActivity : ComponentActivity() {
                 onToggleVolumeKeysInverted = { readerPrefs.volumeKeysInverted().set(it) },
                 onToggleCropBorders = { readerPrefs.cropBorders().set(it) },
                 onToggleKeepScreenOn = { readerPrefs.keepScreenOn().set(it) },
+                onToggleCutoutShortEdges = { readerPrefs.cutoutShortEdges().set(it) },
                 onToggleShowPageNumber = { readerPrefs.showPageNumber().set(it) },
                 onSelectBackground = { readerPrefs.backgroundColor().set(it.value) },
                 onToggleCustomBrightness = { readerPrefs.customBrightness().set(it) },
@@ -887,6 +930,7 @@ class ReaderActivity : ComponentActivity() {
             PageActionSheet(
                 chapterName = target.chapterName,
                 pageNumber = target.pageIndex + 1,
+                pageInfo = target.info,
                 onSaveToGallery = {
                     scope.launch {
                         ImageProcessor.savePageToGallery(
@@ -912,6 +956,10 @@ class ReaderActivity : ComponentActivity() {
                             Toast.makeText(this@ReaderActivity, "分享失败：${err.message}", Toast.LENGTH_SHORT).show()
                         }
                     }
+                },
+                onReloadPage = {
+                    viewModel.retryPage(target.chapterUuid, target.pageIndex)
+                    Toast.makeText(this@ReaderActivity, "正在重新加载第 ${target.pageIndex + 1} 页...", Toast.LENGTH_SHORT).show()
                 },
                 onDismiss = { longPressTarget = null },
             )

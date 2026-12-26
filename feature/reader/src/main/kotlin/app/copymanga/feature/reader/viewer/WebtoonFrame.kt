@@ -34,6 +34,8 @@ class WebtoonFrame(context: Context) : FrameLayout(context) {
             recycler?.zoomOutDisabled = value
         }
 
+    var onUserZoom: (() -> Unit)? = null
+
     private val recycler: WebtoonRecyclerView?
         get() = getChildAt(0) as? WebtoonRecyclerView
 
@@ -59,6 +61,7 @@ class WebtoonFrame(context: Context) : FrameLayout(context) {
     inner class ScaleListener : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
             recycler?.onScaleBegin()
+            onUserZoom?.invoke()
             return true
         }
 

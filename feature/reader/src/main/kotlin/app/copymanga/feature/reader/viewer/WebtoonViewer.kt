@@ -38,8 +38,9 @@ class WebtoonViewer(
     private val context: Context,
     private val onDisplayItemVisible: (ReaderDisplayItem) -> Unit,
     private val onToggleMenu: () -> Unit,
+    private val onHideMenu: () -> Unit,
     private val onJumpToChapter: (uuid: String, name: String) -> Unit,
-    private val onPageLongTap: (chapterName: String, pageIndex: Int, file: File) -> Unit,
+    private val onPageLongTap: (chapterUuid: String, chapterName: String, pageIndex: Int, file: File) -> Unit,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -90,7 +91,7 @@ class WebtoonViewer(
             if (item is ReaderDisplayItem.SinglePage) {
                 val file = (child as? ReaderPageView)?.getCurrentFile()
                 if (file != null) {
-                    onPageLongTap(item.session.name, item.page.index, file)
+                    onPageLongTap(item.session.uuid, item.session.name, item.page.index, file)
                     true
                 } else {
                     false
@@ -128,24 +129,36 @@ class WebtoonViewer(
 
     val container: WebtoonFrame = WebtoonFrame(context).apply {
         layoutParams = ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+        onUserZoom = { onHideMenu() }
         addView(recyclerView)
     }
 
     fun setItems(newItems: List<ReaderDisplayItem>, resetToPosition: Int? = null) {
-        val oldSize = items.size
+        val oldItems = items
+        val oldSize = oldItems.size
         val isPureAppend = resetToPosition == null &&
             oldSize > 0 &&
             newItems.size > oldSize &&
-            items.take(oldSize - 1).map { it.stableKey } == newItems.take(oldSize - 1).map { it.stableKey }
+            oldItems.take(oldSize - 1).map { it.stableKey } == newItems.take(oldSize - 1).map { it.stableKey }
+
+        // Detect pure prepend of previous chapter (or trimming) by matching first visible item's key
+        val firstVisPos = layoutManager.findFirstVisibleItemPosition()
+        val anchorKey = oldItems.getOrNull(firstVisPos)?.stableKey
+        val anchorTop = layoutManager.findViewByPosition(firstVisPos)?.top ?: 0
 
         items = newItems
         if (isPureAppend) {
-            // Seamlessly update old tail transition + insert newly preloaded chapter items without jumping scroll
             adapter.notifyItemChanged(oldSize - 1)
             adapter.notifyItemRangeInserted(oldSize, newItems.size - oldSize)
         } else {
             lastReportedKey = ""
             adapter.notifyDataSetChanged()
+            if (resetToPosition == null && anchorKey != null) {
+                val newAnchorIdx = newItems.indexOfFirst { it.stableKey == anchorKey }
+                if (newAnchorIdx >= 0) {
+                    layoutManager.scrollToPositionWithOffset(newAnchorIdx, anchorTop)
+                }
+            }
         }
 
         if (resetToPosition != null && newItems.isNotEmpty()) {

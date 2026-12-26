@@ -96,6 +96,8 @@ class ReaderPageView(
     var onRetryClick: (() -> Unit)? = null
     var onTap: ((x: Float, y: Float) -> Unit)? = null
     var onLongTap: ((File) -> Unit)? = null
+    var onWideImageDetected: (() -> Unit)? = null
+    var onUserZoom: (() -> Unit)? = null
 
     private val gestureDetector = GestureDetector(
         context,
@@ -161,7 +163,7 @@ class ReaderPageView(
 
     fun getCurrentFile(): File? = currentSourceFile
 
-    fun render(status: PageStatus, pageNumber: Int, config: ReaderPageConfig) {
+    fun render(status: PageStatus, pageNumber: Int, config: ReaderPageConfig, splitHalf: Int = -1) {
         currentConfig = config
         if (!config.autoBackground) {
             setBackgroundColor(config.fallbackBgColor)
@@ -200,7 +202,7 @@ class ReaderPageView(
                     append("|crop=").append(config.cropBorders)
                     append("|scale=").append(config.scaleType.value)
                     append("|zoom=").append(config.zoomStartPosition.value)
-                    append("|split=").append(config.dualPageSplit).append(config.dualPageSplitInvert)
+                    append("|split=").append(config.dualPageSplit).append(config.dualPageSplitInvert).append(':').append(splitHalf)
                     append("|rot=").append(config.dualPageRotateToFit).append(config.dualPageRotateInvert)
                     append("|rtl=").append(config.isRtl)
                     append("|autoBg=").append(config.autoBackground)
@@ -224,12 +226,17 @@ class ReaderPageView(
                             rotateInvert = config.dualPageRotateInvert,
                             isRtlOrder = config.isRtl,
                         )
+                        if (processed.isWideSource) {
+                            onWideImageDetected?.invoke()
+                        }
                         if (config.autoBackground) {
                             val bg = ImageProcessor.extractEdgeBackgroundColor(status.file)
                             setBackgroundColor(bg)
                         }
                         if (processed.files.size > 1 && isWebtoon) {
                             showStackedSplitImages(processed.files, config)
+                        } else if (processed.files.size > 1 && splitHalf in processed.files.indices) {
+                            showSingleStaticImage(processed.files[splitHalf], config)
                         } else {
                             showSingleStaticImage(processed.files.first(), config)
                         }
@@ -320,6 +327,17 @@ class ReaderPageView(
                         gestureDetector.onTouchEvent(ev)
                         false
                     }
+                    setOnStateChangedListener(
+                        object : SubsamplingScaleImageView.DefaultOnStateChangedListener() {
+                            override fun onScaleChanged(newScale: Float, origin: Int) {
+                                if (origin == SubsamplingScaleImageView.ORIGIN_TOUCH ||
+                                    origin == SubsamplingScaleImageView.ORIGIN_DOUBLE_TAP_ZOOM
+                                ) {
+                                    onUserZoom?.invoke()
+                                }
+                            }
+                        },
+                    )
                 }
             }
             imageContainer = created

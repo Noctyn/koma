@@ -41,8 +41,10 @@ class PagerViewer(
     mode: ReadingMode,
     private val onDisplayItemVisible: (ReaderDisplayItem) -> Unit,
     private val onToggleMenu: () -> Unit,
+    private val onHideMenu: () -> Unit,
     private val onJumpToChapter: (uuid: String, name: String) -> Unit,
-    private val onPageLongTap: (chapterName: String, pageIndex: Int, file: File) -> Unit,
+    private val onWidePageDetected: (chapterUuid: String, pageIndex: Int) -> Unit,
+    private val onPageLongTap: (chapterUuid: String, chapterName: String, pageIndex: Int, file: File) -> Unit,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val isRtl = mode == ReadingMode.RIGHT_TO_LEFT
@@ -105,14 +107,25 @@ class PagerViewer(
     }
 
     fun setItems(newItems: List<ReaderDisplayItem>, resetToPosition: Int? = null) {
-        val currentKey = items.getOrNull(adapterToDisplayIndex(pager.currentItem))?.stableKey
+        val currentItem = items.getOrNull(adapterToDisplayIndex(pager.currentItem))
         items = newItems
         adapter.notifyDataSetChanged()
         if (newItems.isEmpty()) return
 
         val targetDisplayIndex = when {
             resetToPosition != null -> resetToPosition.coerceIn(0, newItems.lastIndex)
-            currentKey != null -> newItems.indexOfFirst { it.stableKey == currentKey }.takeIf { it >= 0 } ?: 0
+            currentItem != null -> {
+                newItems.indexOfFirst { it.stableKey == currentItem.stableKey }.takeIf { it >= 0 }
+                    ?: if (currentItem is ReaderDisplayItem.SinglePage) {
+                        newItems.indexOfFirst {
+                            it is ReaderDisplayItem.SinglePage &&
+                                it.session.uuid == currentItem.session.uuid &&
+                                it.page.index == currentItem.page.index
+                        }.takeIf { it >= 0 } ?: 0
+                    } else {
+                        0
+                    }
+            }
             else -> 0
         }
         val targetAdapterIndex = displayToAdapterIndex(targetDisplayIndex)
@@ -240,12 +253,14 @@ class PagerViewer(
                     val pv = ReaderPageView(container.context, isWebtoon = false).apply {
                         onRetryClick = { item.session.loader.retryPage(item.page.index) }
                         onTap = { x, y -> handleTap(width, height, x, y) }
-                        onLongTap = { file -> onPageLongTap(item.session.name, item.page.index, file) }
+                        onUserZoom = { onHideMenu() }
+                        onWideImageDetected = { onWidePageDetected(item.session.uuid, item.page.index) }
+                        onLongTap = { file -> onPageLongTap(item.session.uuid, item.session.name, item.page.index, file) }
                     }
                     item.session.loader.loadPage(item.page.index, preloadFollowing = false)
                     val job = scope.launch {
                         item.page.status.collect { status ->
-                            pv.render(status, item.page.index + 1, pageConfig)
+                            pv.render(status, item.page.index + 1, pageConfig, splitHalf = item.splitHalf)
                         }
                     }
                     activeJobs[pv] = listOf(job)
@@ -256,7 +271,9 @@ class PagerViewer(
                     spread.setHasSecondPage(item.secondPage != null)
                     spread.firstView.onRetryClick = { item.session.loader.retryPage(item.firstPage.index) }
                     spread.firstView.onTap = { x, y -> handleTap(spread.width, spread.height, x, y) }
-                    spread.firstView.onLongTap = { f -> onPageLongTap(item.session.name, item.firstPage.index, f) }
+                    spread.firstView.onUserZoom = { onHideMenu() }
+                    spread.firstView.onWideImageDetected = { onWidePageDetected(item.session.uuid, item.firstPage.index) }
+                    spread.firstView.onLongTap = { f -> onPageLongTap(item.session.uuid, item.session.name, item.firstPage.index, f) }
                     item.session.loader.loadPage(item.firstPage.index, preloadFollowing = false)
 
                     val jobs = mutableListOf<Job>()
@@ -271,7 +288,9 @@ class PagerViewer(
                             val offsetX = if (isRtl) x else x + spread.width / 2f
                             handleTap(spread.width, spread.height, offsetX, y)
                         }
-                        spread.secondView.onLongTap = { f -> onPageLongTap(item.session.name, second.index, f) }
+                        spread.secondView.onUserZoom = { onHideMenu() }
+                        spread.secondView.onWideImageDetected = { onWidePageDetected(item.session.uuid, second.index) }
+                        spread.secondView.onLongTap = { f -> onPageLongTap(item.session.uuid, item.session.name, second.index, f) }
                         item.session.loader.loadPage(second.index, preloadFollowing = false)
                         jobs += scope.launch {
                             second.status.collect { status ->

@@ -56,11 +56,17 @@ class ReaderViewModel(
 
     private var loadChapterJob: Job? = null
     private var preloadNextJob: Job? = null
+    private var preloadPrevJob: Job? = null
     private var roastJob: Job? = null
     private var lastSavedKey: String = ""
     private var lastSavedAtMs: Long = 0L
 
     private var doublePagesEnabled: Boolean = false
+    private var shiftDoublePageEnabled: Boolean = false
+    private var pagerDualSplitEnabled: Boolean = false
+
+    /** Page keys ("chapterUuid:pageIndex") detected as wide double-page scans. */
+    private val widePageKeys = HashSet<String>()
 
     init {
         scope.launch {
@@ -76,10 +82,42 @@ class ReaderViewModel(
         }
     }
 
-    fun setDoublePagesEnabled(enabled: Boolean) {
-        if (doublePagesEnabled == enabled) return
-        doublePagesEnabled = enabled
+    fun updateLayoutFlags(
+        doublePages: Boolean,
+        shiftDoublePage: Boolean,
+        pagerDualSplit: Boolean,
+    ) {
+        if (
+            doublePagesEnabled == doublePages &&
+            shiftDoublePageEnabled == shiftDoublePage &&
+            pagerDualSplitEnabled == pagerDualSplit
+        ) {
+            return
+        }
+        doublePagesEnabled = doublePages
+        shiftDoublePageEnabled = shiftDoublePage
+        pagerDualSplitEnabled = pagerDualSplit
         rebuildDisplayItems(bumpResetRevision = true)
+    }
+
+    /**
+     * Called when a decoded page is detected as a wide double-page scan.
+     * - In Pager + `dualPageSplit`, dynamically splits it into 2 virtual half-pages (`splitHalf = 0 / 1`).
+     * - In Pager + `doublePages`, makes the wide page stand solo so it is never paired with another page.
+     */
+    fun onWidePageDetected(chapterUuid: String, pageIndex: Int) {
+        val key = "$chapterUuid:$pageIndex"
+        if (!widePageKeys.add(key)) return
+        if (pagerDualSplitEnabled || doublePagesEnabled) {
+            rebuildDisplayItems(bumpResetRevision = false)
+        }
+    }
+
+    fun retryPage(chapterUuid: String, pageIndex: Int) {
+        _state.value.loadedSessions
+            .firstOrNull { it.uuid == chapterUuid }
+            ?.loader
+            ?.retryPage(pageIndex)
     }
 
     private suspend fun loadChapterList() {
@@ -174,8 +212,10 @@ class ReaderViewModel(
         if (chapterUuid.isBlank()) return
         loadChapterJob?.cancel()
         preloadNextJob?.cancel()
+        preloadPrevJob?.cancel()
         loadChapterJob = scope.launch {
             val oldSessions = _state.value.loadedSessions
+            widePageKeys.clear()
             _state.update {
                 it.copy(
                     chapterUuid = chapterUuid,
@@ -183,6 +223,8 @@ class ReaderViewModel(
                         it.chapters.firstOrNull { c -> c.uuid == chapterUuid }?.name ?: it.chapterName
                     },
                     isLoading = true,
+                    isPreloadingNext = false,
+                    isPreloadingPrev = false,
                     error = null,
                     loadedSessions = emptyList(),
                     displayItems = emptyList(),
@@ -228,10 +270,6 @@ class ReaderViewModel(
         }
     }
 
-    /**
-     * Automatically preloads the next chapter and seamlessly appends it after a [ReaderDisplayItem.Transition]
-     * so webtoon and paged reading flow continuously across chapter boundaries without interruption.
-     */
     fun preloadNextChapterIfNeeded() {
         val st = _state.value
         val tailSession = st.loadedSessions.lastOrNull() ?: return
@@ -264,20 +302,73 @@ class ReaderViewModel(
         }
     }
 
+    fun preloadPrevChapterIfNeeded() {
+        val st = _state.value
+        val headSession = st.loadedSessions.firstOrNull() ?: return
+        val prevUuid = resolvePrevChapterUuid(headSession) ?: return
+        if (st.loadedSessions.any { it.uuid == prevUuid }) return
+        if (preloadPrevJob?.isActive == true) return
+
+        preloadPrevJob = scope.launch {
+            _state.update { it.copy(isPreloadingPrev = true) }
+            rebuildDisplayItems(bumpResetRevision = false)
+            val hintName = _state.value.chapters.firstOrNull { it.uuid == prevUuid }?.name.orEmpty()
+            val result = fetchChapterSession(prevUuid, hintName)
+            val prevSession = result.getOrNull()
+            if (prevSession != null) {
+                prevSession.loader.loadPage(prevSession.pages.lastIndex, preloadFollowing = false)
+                _state.update { prev ->
+                    if (prev.loadedSessions.any { it.uuid == prevSession.uuid }) {
+                        prev.copy(isPreloadingPrev = false)
+                    } else {
+                        prev.copy(
+                            loadedSessions = listOf(prevSession) + prev.loadedSessions,
+                            isPreloadingPrev = false,
+                        )
+                    }
+                }
+            } else {
+                _state.update { it.copy(isPreloadingPrev = false) }
+            }
+            rebuildDisplayItems(bumpResetRevision = false)
+        }
+    }
+
     /**
-     * Called by viewers whenever the visible item changes (supporting seamless cross-chapter tracking).
+     * Trims chapters more than 1 step away from [activeUuid] so binge-reading 50+ chapters
+     * continuously uses constant O(1) memory and never leaks [CopyMangaPageLoader] scopes.
      */
+    private fun trimDistantSessions(activeUuid: String) {
+        val sessions = _state.value.loadedSessions
+        if (sessions.size <= 3) return
+        val activeIdx = sessions.indexOfFirst { it.uuid == activeUuid }
+        if (activeIdx < 0) return
+
+        val keepStart = (activeIdx - 1).coerceAtLeast(0)
+        val keepEnd = (activeIdx + 1).coerceAtMost(sessions.lastIndex)
+        if (keepStart == 0 && keepEnd == sessions.lastIndex) return
+
+        val kept = sessions.subList(keepStart, keepEnd + 1)
+        val evicted = sessions.filter { s -> kept.none { it.uuid == s.uuid } }
+        if (evicted.isEmpty()) return
+
+        evicted.forEach { s ->
+            s.loader.recycle()
+            widePageKeys.removeAll { it.startsWith("${s.uuid}:") }
+        }
+        _state.update { it.copy(loadedSessions = kept) }
+        rebuildDisplayItems(bumpResetRevision = false)
+    }
+
     fun onDisplayItemVisible(item: ReaderDisplayItem) {
         when (item) {
-            is ReaderDisplayItem.SinglePage -> {
-                onSessionPageVisible(item.session, item.page.index)
-            }
-            is ReaderDisplayItem.DoublePage -> {
-                onSessionPageVisible(item.session, item.firstPage.index)
-            }
+            is ReaderDisplayItem.SinglePage -> onSessionPageVisible(item.session, item.page.index)
+            is ReaderDisplayItem.DoublePage -> onSessionPageVisible(item.session, item.firstPage.index)
             is ReaderDisplayItem.Transition -> {
                 if (item.isNext && !item.isLoaded && item.toChapterUuid != null) {
                     preloadNextChapterIfNeeded()
+                } else if (!item.isNext && !item.isLoaded && item.toChapterUuid != null) {
+                    preloadPrevChapterIfNeeded()
                 }
             }
         }
@@ -304,10 +395,18 @@ class ReaderViewModel(
         }
         persistProgress(session, clamped, force = switchedChapter || clamped >= total - 1)
 
-        // Trigger seamless preload when approaching the end of the tail chapter
-        val tail = _state.value.loadedSessions.lastOrNull()
+        if (switchedChapter) {
+            trimDistantSessions(session.uuid)
+        }
+
+        val sessions = _state.value.loadedSessions
+        val tail = sessions.lastOrNull()
         if (tail != null && tail.uuid == session.uuid && clamped >= (total - 3).coerceAtLeast(0)) {
             preloadNextChapterIfNeeded()
+        }
+        val head = sessions.firstOrNull()
+        if (head != null && head.uuid == session.uuid && clamped <= 1 && switchedChapter) {
+            preloadPrevChapterIfNeeded()
         }
     }
 
@@ -326,6 +425,7 @@ class ReaderViewModel(
                         toChapterUuid = prevUuid,
                         toChapterName = prevName,
                         isNext = false,
+                        isPreloading = st.isPreloadingPrev,
                         isLoaded = false,
                     )
                 }
@@ -335,13 +435,31 @@ class ReaderViewModel(
                 var i = 0
                 while (i < session.pages.size) {
                     val p1 = session.pages[i]
-                    val p2 = session.pages.getOrNull(i + 1)
-                    items += ReaderDisplayItem.DoublePage(session, p1, p2)
-                    i += 2
+                    val p1Wide = "${session.uuid}:${p1.index}" in widePageKeys
+                    if ((shiftDoublePageEnabled && i == 0) || p1Wide) {
+                        items += ReaderDisplayItem.DoublePage(session, p1, null)
+                        i += 1
+                    } else {
+                        val p2 = session.pages.getOrNull(i + 1)
+                        val p2Wide = p2 != null && "${session.uuid}:${p2.index}" in widePageKeys
+                        if (p2 == null || p2Wide) {
+                            items += ReaderDisplayItem.DoublePage(session, p1, null)
+                            i += 1
+                        } else {
+                            items += ReaderDisplayItem.DoublePage(session, p1, p2)
+                            i += 2
+                        }
+                    }
                 }
             } else {
                 session.pages.forEach { page ->
-                    items += ReaderDisplayItem.SinglePage(session, page)
+                    val isSplit = pagerDualSplitEnabled && "${session.uuid}:${page.index}" in widePageKeys
+                    if (isSplit) {
+                        items += ReaderDisplayItem.SinglePage(session, page, splitHalf = 0)
+                        items += ReaderDisplayItem.SinglePage(session, page, splitHalf = 1)
+                    } else {
+                        items += ReaderDisplayItem.SinglePage(session, page, splitHalf = -1)
+                    }
                 }
             }
 
@@ -372,7 +490,6 @@ class ReaderViewModel(
         }
     }
 
-    /** Finds the adapter index inside [State.displayItems] matching (chapterUuid, pageIndex). */
     fun findDisplayIndexForPage(chapterUuid: String, pageIndex: Int): Int {
         val items = _state.value.displayItems
         val direct = items.indexOfFirst { item ->
@@ -469,8 +586,6 @@ class ReaderViewModel(
         return session.apiNextUuid
     }
 
-    // ---- Chapter Roasts (吐槽) ----
-
     fun loadRoasts() {
         val chapterUuid = _state.value.chapterUuid
         if (chapterUuid.isBlank()) return
@@ -533,6 +648,7 @@ class ReaderViewModel(
         val chapterName: String = "",
         val isLoading: Boolean = true,
         val isPreloadingNext: Boolean = false,
+        val isPreloadingPrev: Boolean = false,
         val error: String? = null,
         val loadedSessions: List<ReaderChapterSession> = emptyList(),
         val displayItems: List<ReaderDisplayItem> = emptyList(),

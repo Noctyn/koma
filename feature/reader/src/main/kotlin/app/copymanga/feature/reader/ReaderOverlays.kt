@@ -31,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
@@ -91,6 +92,7 @@ data class ReaderSettingsSnapshot(
     val dualPageRotate: Boolean,
     val dualPageRotateInvert: Boolean,
     val doublePages: Boolean,
+    val shiftDoublePage: Boolean,
     val sidePadding: Int,
     val webtoonGaps: Boolean,
     val webtoonDisableZoomOut: Boolean,
@@ -101,6 +103,7 @@ data class ReaderSettingsSnapshot(
     val volumeKeysInverted: Boolean,
     val cropBorders: Boolean,
     val keepScreenOn: Boolean,
+    val cutoutShortEdges: Boolean,
     val showPageNumber: Boolean,
     val background: ReaderBackground,
     val customBrightness: Boolean,
@@ -235,8 +238,10 @@ private fun ZoneLegendDot(color: Color, label: String) {
 fun PageActionSheet(
     chapterName: String,
     pageNumber: Int,
+    pageInfo: String,
     onSaveToGallery: () -> Unit,
     onShareImage: () -> Unit,
+    onReloadPage: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -247,11 +252,20 @@ fun PageActionSheet(
                 .padding(horizontal = 20.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                text = "$chapterName · 第 $pageNumber 页",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "$chapterName · 第 $pageNumber 页",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                if (pageInfo.isNotBlank()) {
+                    Text(
+                        text = pageInfo,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             HorizontalDivider()
             Row(
                 modifier = Modifier
@@ -297,6 +311,28 @@ fun PageActionSheet(
                     )
                 }
             }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable {
+                        onDismiss()
+                        onReloadPage()
+                    }
+                    .padding(vertical = 12.dp, horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(Icons.Rounded.Refresh, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Column {
+                    Text("重新加载本页", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    Text(
+                        "强制从当前画质线路重新拉取此页",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             Spacer(Modifier.height(16.dp))
         }
     }
@@ -323,6 +359,7 @@ fun ReaderSettingsSheet(
     onToggleDualPageRotate: (Boolean) -> Unit,
     onToggleDualPageRotateInvert: (Boolean) -> Unit,
     onToggleDoublePages: (Boolean) -> Unit,
+    onToggleShiftDoublePage: (Boolean) -> Unit,
     onSidePaddingChange: (Int) -> Unit,
     onToggleWebtoonGaps: (Boolean) -> Unit,
     onToggleWebtoonDisableZoomOut: (Boolean) -> Unit,
@@ -334,6 +371,7 @@ fun ReaderSettingsSheet(
     onToggleVolumeKeysInverted: (Boolean) -> Unit,
     onToggleCropBorders: (Boolean) -> Unit,
     onToggleKeepScreenOn: (Boolean) -> Unit,
+    onToggleCutoutShortEdges: (Boolean) -> Unit,
     onToggleShowPageNumber: (Boolean) -> Unit,
     onSelectBackground: (ReaderBackground) -> Unit,
     onToggleCustomBrightness: (Boolean) -> Unit,
@@ -464,6 +502,9 @@ fun ReaderSettingsSheet(
                             SettingSwitchRow("横屏/跨页宽图自动放大", snapshot.landscapeZoom, onToggleLandscapeZoom)
                             SettingSwitchRow("双击画面放大/还原", snapshot.doubleTapZoom, onToggleDoubleTapZoom)
                             SettingSwitchRow("双页并排显示（平板/横屏推荐）", snapshot.doublePages, onToggleDoublePages)
+                            if (snapshot.doublePages) {
+                                SettingSwitchRow("封面单页偏移（对齐日漫双页跨图）", snapshot.shiftDoublePage, onToggleShiftDoublePage)
+                            }
                             SettingSwitchRow("宽图自动拆分双页", snapshot.dualPageSplit, onToggleDualPageSplit)
                             if (snapshot.dualPageSplit) {
                                 SettingSwitchRow("反转宽图拆分顺序", snapshot.dualPageSplitInvert, onToggleDualPageSplitInvert)
@@ -527,6 +568,7 @@ fun ReaderSettingsSheet(
                             SettingSwitchRow("反转音量键上下方向", snapshot.volumeKeysInverted, onToggleVolumeKeysInverted)
                         }
                         SettingSwitchRow("阅读时保持屏幕常亮", snapshot.keepScreenOn, onToggleKeepScreenOn)
+                        SettingSwitchRow("延伸绘制至刘海/挖孔区域", snapshot.cutoutShortEdges, onToggleCutoutShortEdges)
                         SettingSwitchRow("底部常驻页码胶囊", snapshot.showPageNumber, onToggleShowPageNumber)
                     }
 

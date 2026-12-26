@@ -120,6 +120,7 @@ class ReaderPreferences(private val store: PrefStore) {
     fun dualPageRotateToFit() = store.getBoolean("reader_dual_page_rotate", false)
     fun dualPageRotateInvert() = store.getBoolean("reader_dual_page_rotate_invert", false)
     fun doublePages() = store.getBoolean("reader_double_pages", false)
+    fun shiftDoublePage() = store.getBoolean("reader_shift_double_page", false)
 
     // ---- Webtoon Behavior ----
     fun webtoonSidePadding() = store.getInt("reader_webtoon_side_padding", 0)
@@ -134,6 +135,7 @@ class ReaderPreferences(private val store: PrefStore) {
     fun volumeKeysEnabled() = store.getBoolean("reader_volume_keys", false)
     fun volumeKeysInverted() = store.getBoolean("reader_volume_keys_inverted", false)
     fun keepScreenOn() = store.getBoolean("reader_keep_screen_on", true)
+    fun cutoutShortEdges() = store.getBoolean("reader_cutout_short_edges", true)
     fun showPageNumber() = store.getBoolean("reader_show_page_number", true)
     fun preloadPages() = store.getInt("reader_preload_pages", 3)
 

@@ -4,14 +4,20 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillAlpha="0.45"
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M59,30 H74 C77.9,30 81,33.1 81,37 V46.5 C81,49.4 78.9,51.8 76,52.3 L68,53.7 C69.8,50.8 70.6,47.2 69.8,43.2 C68.8,37.9 64.8,32.8 59,30 Z" />
+    <!-- Left tall panel -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M68,39.5 C64.2,33.6 57.6,30 49.6,30 C36.2,30 27,39.9 27,54 C27,68.1 36.2,78 49.6,78 H70 C74.4,78 78,74.4 78,70 V67.5 C78,65 76,63 73.5,63 H50.8 C44.5,63 40.5,59.3 40.5,54 C40.5,48.7 44.5,45 50.8,45 H64.8 C67.7,45 69.5,41.9 68,39.5 Z" />
+        android:pathData="M38,26 H46.5 C48.2,26 49.5,27.2 49.8,28.8 L53.4,57.4 C53.7,59.2 52.5,60.8 50.7,61.1 L28.4,65.2 C26.6,65.5 25,64.1 25,62.3 V39 C25,31.8 30.8,26 38,26 Z" />
+    <!-- Bottom wide panel -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M71.5,49.4 A4.6,4.6 0 1,1 71.5,58.6 A4.6,4.6 0 1,1 71.5,49.4 Z" />
+        android:pathData="M27.8,69.5 L79.8,60.1 C81.6,59.8 83,61.2 83,63.0 V69 C83,76.2 77.2,82 70,82 H38 C30.8,82 25,76.2 25,69 V72.7 C25,71.1 26.2,69.8 27.8,69.5 Z" />
+    <!-- Top-right hero panel with folded corner -->
+    <path
+        android:fillAlpha="0.65"
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M56.2,26 H70.2 L83,38.8 V53.4 C83,55.1 81.8,56.5 80.1,56.8 L60.3,60.4 C58.5,60.7 56.8,59.5 56.5,57.7 L53.0,29.5 C52.8,27.6 54.3,26 56.2,26 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M70.2,26 V35.2 C70.2,37.2 71.8,38.8 73.8,38.8 H83 Z" />
 </vector>

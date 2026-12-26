@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import timber.log.Timber
 
@@ -97,6 +98,7 @@ class ReaderViewModel(
         doublePagesEnabled = doublePages
         shiftDoublePageEnabled = shiftDoublePage
         pagerDualSplitEnabled = pagerDualSplit
+        _state.update { it.copy(initialTargetPage = it.currentPage) }
         rebuildDisplayItems(bumpResetRevision = true)
     }
 
@@ -159,15 +161,23 @@ class ReaderViewModel(
         chapterUuid: String,
         chapterNameHint: String,
     ): Result<ReaderChapterSession> {
-        val isDownloaded = storage.isChapterDownloaded(comicPathWord, chapterUuid)
-        val contentResult = runCatching {
-            apiService.getChapterContent(comicPathWord, chapterUuid)
+        val isDownloaded = withContext(Dispatchers.IO) {
+            storage.isChapterDownloaded(comicPathWord, chapterUuid)
         }
-        val dto = contentResult.getOrNull()
-        if (dto == null && !isDownloaded) {
-            val err = contentResult.exceptionOrNull()
-            if (err is CancellationException) throw err
-            return Result.failure(err ?: IllegalStateException("加载章节内容失败"))
+        // Offline-first: if the chapter is already downloaded, open immediately without blocking on network.
+        val dto = if (isDownloaded) {
+            null
+        } else {
+            val contentResult = runCatching {
+                apiService.getChapterContent(comicPathWord, chapterUuid)
+            }
+            val fetched = contentResult.getOrNull()
+            if (fetched == null) {
+                val err = contentResult.exceptionOrNull()
+                if (err is CancellationException) throw err
+                return Result.failure(err ?: IllegalStateException("加载章节内容失败"))
+            }
+            fetched
         }
 
         val orderedUrls = if (dto != null) {
@@ -179,15 +189,17 @@ class ReaderViewModel(
             ?: chapterNameHint.ifBlank {
                 _state.value.chapters.firstOrNull { it.uuid == chapterUuid }?.name ?: chapterUuid
             }
-        val loader = CopyMangaPageLoader(
-            comicPathWord = comicPathWord,
-            chapterUuid = chapterUuid,
-            rawPageUrls = orderedUrls,
-            storage = storage,
-            preferences = copyMangaPreferences,
-            baseClient = baseClient,
-            preloadCount = readerPreferences.preloadPages().get().coerceIn(1, 6),
-        )
+        val loader = withContext(Dispatchers.IO) {
+            CopyMangaPageLoader(
+                comicPathWord = comicPathWord,
+                chapterUuid = chapterUuid,
+                rawPageUrls = orderedUrls,
+                storage = storage,
+                preferences = copyMangaPreferences,
+                baseClient = baseClient,
+                preloadCount = readerPreferences.preloadPages().get().coerceIn(1, 6),
+            )
+        }
         if (loader.pages.isEmpty()) {
             loader.recycle()
             return Result.failure(IllegalStateException("本话暂无可显示图片"))
@@ -208,6 +220,7 @@ class ReaderViewModel(
         chapterUuid: String,
         chapterNameHint: String = "",
         startPage: Int = 0,
+        clearCacheFirst: Boolean = false,
     ) {
         if (chapterUuid.isBlank()) return
         loadChapterJob?.cancel()
@@ -234,6 +247,11 @@ class ReaderViewModel(
                 )
             }
             oldSessions.forEach { it.loader.recycle() }
+            if (clearCacheFirst) {
+                withContext(Dispatchers.IO) {
+                    storage.clearChapterCache(comicPathWord, chapterUuid)
+                }
+            }
 
             val result = fetchChapterSession(chapterUuid, chapterNameHint)
             val session = result.getOrNull()
@@ -284,16 +302,23 @@ class ReaderViewModel(
             val result = fetchChapterSession(nextUuid, hintName)
             val nextSession = result.getOrNull()
             if (nextSession != null) {
-                nextSession.loader.loadPage(0, preloadFollowing = true)
+                var added = false
                 _state.update { prev ->
                     if (prev.loadedSessions.any { it.uuid == nextSession.uuid }) {
+                        added = false
                         prev.copy(isPreloadingNext = false)
                     } else {
+                        added = true
                         prev.copy(
                             loadedSessions = prev.loadedSessions + nextSession,
                             isPreloadingNext = false,
                         )
                     }
+                }
+                if (added) {
+                    nextSession.loader.loadPage(0, preloadFollowing = true)
+                } else {
+                    nextSession.loader.recycle()
                 }
             } else {
                 _state.update { it.copy(isPreloadingNext = false) }
@@ -316,16 +341,23 @@ class ReaderViewModel(
             val result = fetchChapterSession(prevUuid, hintName)
             val prevSession = result.getOrNull()
             if (prevSession != null) {
-                prevSession.loader.loadPage(prevSession.pages.lastIndex, preloadFollowing = false)
+                var added = false
                 _state.update { prev ->
                     if (prev.loadedSessions.any { it.uuid == prevSession.uuid }) {
+                        added = false
                         prev.copy(isPreloadingPrev = false)
                     } else {
+                        added = true
                         prev.copy(
                             loadedSessions = listOf(prevSession) + prev.loadedSessions,
                             isPreloadingPrev = false,
                         )
                     }
+                }
+                if (added) {
+                    prevSession.loader.loadPage(prevSession.pages.lastIndex, preloadFollowing = false)
+                } else {
+                    prevSession.loader.recycle()
                 }
             } else {
                 _state.update { it.copy(isPreloadingPrev = false) }
@@ -510,14 +542,19 @@ class ReaderViewModel(
     fun hotReloadCurrentChapter() {
         val current = _state.value
         val keepPage = current.currentPage
-        scope.launch(Dispatchers.IO) {
-            storage.clearChapterCache(comicPathWord, current.chapterUuid)
-        }
         loadChapter(
             chapterUuid = current.chapterUuid,
             chapterNameHint = current.chapterName,
             startPage = keepPage,
+            clearCacheFirst = true,
         )
+    }
+
+    fun flushProgress() {
+        val cur = _state.value.loadedSessions.firstOrNull { it.uuid == _state.value.chapterUuid }
+        if (cur != null) {
+            persistProgress(cur, _state.value.currentPage, force = true)
+        }
     }
 
     private fun persistProgress(session: ReaderChapterSession, pageIndex: Int, force: Boolean) {
@@ -528,13 +565,15 @@ class ReaderViewModel(
         lastSavedKey = key
         lastSavedAtMs = now
         val isFinished = total > 0 && pageIndex >= total - 1
+        val titleSnapshot = _state.value.comicTitle
 
-        scope.launch(Dispatchers.IO) {
+        // Use process-lived IO scope so final persistence on exit is never cancelled by scope.cancel().
+        persistScope.launch {
             runCatching {
                 historyRepository.recordProgress(
                     type = MediaType.COMIC,
                     pathWord = comicPathWord,
-                    title = _state.value.comicTitle,
+                    title = titleSnapshot,
                     cover = comicCover,
                     itemId = session.uuid,
                     itemName = session.name,
@@ -666,4 +705,8 @@ class ReaderViewModel(
         val roastTotal: Int = 0,
         val roastError: String? = null,
     )
+
+    companion object {
+        private val persistScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    }
 }

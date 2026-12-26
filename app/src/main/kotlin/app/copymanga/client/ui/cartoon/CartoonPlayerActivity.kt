@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.OptIn
@@ -474,16 +475,32 @@ class CartoonPlayerActivity : ComponentActivity() {
             loadStream(initialChapterUuid, initialChapterName, 0, preservePosition = false)
         }
 
-        // Live position ticker (300ms)
-        LaunchedEffect(exoPlayer) {
+        // Handle system Back: close open drawer / flash lock indicator / exit landscape before finishing
+        BackHandler(enabled = activeDrawer != PlayerDrawerTab.NONE || isLocked || isLandscape) {
+            when {
+                activeDrawer != PlayerDrawerTab.NONE -> activeDrawer = PlayerDrawerTab.NONE
+                isLocked -> lockIndicatorVisible = true
+                isLandscape -> onToggleOrientation()
+            }
+        }
+
+        // Live position ticker (300ms, only runs while actively playing)
+        LaunchedEffect(exoPlayer, isPlaying) {
+            if (!isScrubbing && activeGesture != GestureType.SEEK) {
+                currentPosMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+                val d = exoPlayer.duration
+                if (d > 0L) durationMs = d
+                bufferedPosMs = exoPlayer.bufferedPosition.coerceAtLeast(0L)
+            }
+            if (!isPlaying) return@LaunchedEffect
             while (true) {
+                delay(300L)
                 if (!isScrubbing && activeGesture != GestureType.SEEK) {
                     currentPosMs = exoPlayer.currentPosition.coerceAtLeast(0L)
                     val d = exoPlayer.duration
                     if (d > 0L) durationMs = d
                     bufferedPosMs = exoPlayer.bufferedPosition.coerceAtLeast(0L)
                 }
-                delay(300L)
             }
         }
 
@@ -559,6 +576,9 @@ class CartoonPlayerActivity : ComponentActivity() {
                         if (pv.resizeMode != resizeOption.media3Mode) {
                             pv.resizeMode = resizeOption.media3Mode
                         }
+                    },
+                    onRelease = { pv ->
+                        pv.player = null
                     },
                     modifier = Modifier.fillMaxSize(),
                 )

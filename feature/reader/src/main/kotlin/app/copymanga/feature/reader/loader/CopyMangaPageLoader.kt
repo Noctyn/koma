@@ -4,6 +4,7 @@ import app.copymanga.core.data.download.ChapterStorage
 import app.copymanga.core.network.core.CopyMangaCdnInterceptor
 import app.copymanga.core.network.core.CopyMangaCrypto
 import app.copymanga.core.network.core.CopyMangaPreferences
+import app.copymanga.core.network.core.awaitResponse
 import app.copymanga.feature.reader.model.PageStatus
 import app.copymanga.feature.reader.model.ReaderPage
 import kotlinx.coroutines.CancellationException
@@ -12,9 +13,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlin.coroutines.coroutineContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -92,30 +95,31 @@ class CopyMangaPageLoader(
         if (!forceRetry && (current is PageStatus.Ready || current is PageStatus.Loading)) return
         if (inFlight[index]?.isActive == true) return
 
-        // Tier 1: Persistent offline download
-        val offlineFile = storage.getOfflinePageFile(comicPathWord, chapterUuid, index)
-        if (offlineFile.exists() && offlineFile.length() > 0L) {
-            page.updateStatus(PageStatus.Ready(offlineFile, isAnimatedFile(offlineFile)))
-            return
-        }
-
-        // Tier 2: Bounded disk cache
-        val cacheFile = storage.getCachePageFile(comicPathWord, chapterUuid, qualityKey, index)
-        if (!forceRetry && cacheFile.exists() && cacheFile.length() > 0L) {
-            page.updateStatus(PageStatus.Ready(cacheFile, isAnimatedFile(cacheFile)))
-            return
-        }
-
-        if (page.url.isBlank()) {
-            page.updateStatus(PageStatus.Error("图片地址为空"))
-            return
-        }
-
-        // Tier 3: Network download
-        page.updateStatus(PageStatus.Loading(0))
         val job = scope.launch {
             try {
+                // Tier 1: Persistent offline download (checked off Main thread)
+                val offlineFile = storage.getOfflinePageFile(comicPathWord, chapterUuid, index)
+                if (offlineFile.exists() && offlineFile.length() > 0L) {
+                    page.updateStatus(PageStatus.Ready(offlineFile, isAnimatedFile(offlineFile)))
+                    return@launch
+                }
+
+                // Tier 2: Bounded disk cache (checked off Main thread)
+                val cacheFile = storage.getCachePageFile(comicPathWord, chapterUuid, qualityKey, index)
+                if (!forceRetry && cacheFile.exists() && cacheFile.length() > 0L) {
+                    page.updateStatus(PageStatus.Ready(cacheFile, isAnimatedFile(cacheFile)))
+                    return@launch
+                }
+
+                if (page.url.isBlank()) {
+                    page.updateStatus(PageStatus.Error("图片地址为空"))
+                    return@launch
+                }
+
+                // Tier 3: Network download
+                page.updateStatus(PageStatus.Loading(0))
                 semaphore.withPermit {
+                    coroutineContext.ensureActive()
                     if (!forceRetry && cacheFile.exists() && cacheFile.length() > 0L) {
                         page.updateStatus(PageStatus.Ready(cacheFile, isAnimatedFile(cacheFile)))
                         return@withPermit
@@ -136,45 +140,51 @@ class CopyMangaPageLoader(
         inFlight[index] = job
     }
 
-    private fun downloadToFile(url: String, target: File, onProgress: (Int) -> Unit) {
+    private suspend fun downloadToFile(url: String, target: File, onProgress: (Int) -> Unit) {
         val parent = target.parentFile?.apply { mkdirs() } ?: return
         val req = Request.Builder().url(url).get().build()
-        imageClient.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) {
-                throw IOException("HTTP ${resp.code}")
-            }
-            val body = resp.body
-            val totalBytes = body.contentLength()
-            val tmp = File(parent, "${target.name}.tmp")
-            var downloaded = 0L
-            var lastReported = -1
-            tmp.outputStream().use { out ->
-                body.byteStream().use { input ->
-                    val buf = ByteArray(16 * 1024)
-                    while (true) {
-                        val read = input.read(buf)
-                        if (read == -1) break
-                        out.write(buf, 0, read)
-                        downloaded += read
-                        if (totalBytes > 0L) {
-                            val pct = ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
-                            if (pct - lastReported >= 5) {
-                                lastReported = pct
-                                onProgress(pct)
+        val tmp = File(parent, "${target.name}.tmp")
+        try {
+            imageClient.newCall(req).awaitResponse().use { resp ->
+                if (!resp.isSuccessful) {
+                    throw IOException("HTTP ${resp.code}")
+                }
+                val body = resp.body
+                val totalBytes = body.contentLength()
+                var downloaded = 0L
+                var lastReported = -1
+                tmp.outputStream().use { out ->
+                    body.byteStream().use { input ->
+                        val buf = ByteArray(16 * 1024)
+                        while (true) {
+                            coroutineContext.ensureActive()
+                            val read = input.read(buf)
+                            if (read == -1) break
+                            out.write(buf, 0, read)
+                            downloaded += read
+                            if (totalBytes > 0L) {
+                                val pct = ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
+                                if (pct - lastReported >= 5) {
+                                    lastReported = pct
+                                    onProgress(pct)
+                                }
                             }
                         }
                     }
                 }
+                if (tmp.length() == 0L) {
+                    tmp.delete()
+                    throw IOException("空图片响应")
+                }
+                if (target.exists()) target.delete()
+                if (!tmp.renameTo(target)) {
+                    tmp.copyTo(target, overwrite = true)
+                    tmp.delete()
+                }
             }
-            if (tmp.length() == 0L) {
-                tmp.delete()
-                throw IOException("空图片响应")
-            }
-            if (target.exists()) target.delete()
-            if (!tmp.renameTo(target)) {
-                tmp.copyTo(target, overwrite = true)
-                tmp.delete()
-            }
+        } catch (t: Throwable) {
+            tmp.delete()
+            throw t
         }
     }
 

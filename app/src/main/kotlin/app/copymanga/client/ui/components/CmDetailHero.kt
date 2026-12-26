@@ -1,5 +1,6 @@
 package app.copymanga.client.ui.components
 
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
@@ -55,6 +56,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -62,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import dev.chrisbanes.haze.HazeState
 import app.copymanga.client.ui.design.CmRadius
 import app.copymanga.client.ui.design.CmSpace
@@ -91,10 +94,18 @@ fun CmDetailHero(
             .fillMaxWidth()
             .clipToBounds(),
     ) {
-        // Atmospheric blurred backdrop
+        // Atmospheric blurred backdrop (downsampled to avoid decoding full-res cover twice)
+        val context = LocalContext.current
+        val supportsRenderBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
         if (!coverUrl.isNullOrBlank()) {
+            val backdropRequest = remember(coverUrl, context) {
+                ImageRequest.Builder(context)
+                    .data(coverUrl)
+                    .size(120, 160)
+                    .build()
+            }
             AsyncImage(
-                model = coverUrl,
+                model = backdropRequest,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -104,11 +115,16 @@ fun CmDetailHero(
                         scaleY = 1.15f
                         compositingStrategy = CompositingStrategy.Offscreen
                     }
-                    .blur(28.dp)
+                    .then(if (supportsRenderBlur) Modifier.blur(28.dp) else Modifier)
                     .drawWithCache {
+                        val topAlpha = if (supportsRenderBlur) {
+                            if (isDark) 0.52f else 0.36f
+                        } else {
+                            if (isDark) 0.28f else 0.18f
+                        }
                         val maskBrush = Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = if (isDark) 0.52f else 0.36f),
-                            0.65f to Color.Black.copy(alpha = 0.20f),
+                            0f to Color.Black.copy(alpha = topAlpha),
+                            0.65f to Color.Black.copy(alpha = if (supportsRenderBlur) 0.20f else 0.08f),
                             1f to Color.Transparent,
                         )
                         onDrawWithContent {

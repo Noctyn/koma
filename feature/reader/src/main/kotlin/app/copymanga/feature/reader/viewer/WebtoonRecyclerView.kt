@@ -54,11 +54,12 @@ class WebtoonRecyclerView @JvmOverloads constructor(
 
     private var isManuallyScrolling = false
     private var tapDuringManualScroll = false
+    private var activeAnimator: AnimatorSet? = null
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         halfWidth = MeasureSpec.getSize(widthSpec) / 2
         halfHeight = MeasureSpec.getSize(heightSpec) / 2
-        if (!heightSet) {
+        if (!heightSet || currentScale == DEFAULT_RATE) {
             originalHeight = MeasureSpec.getSize(heightSpec)
             heightSet = true
         }
@@ -67,10 +68,18 @@ class WebtoonRecyclerView @JvmOverloads constructor(
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+            activeAnimator?.cancel()
+            activeAnimator = null
             tapDuringManualScroll = isManuallyScrolling
         }
         detector.onTouchEvent(e)
         return super.onTouchEvent(e)
+    }
+
+    override fun onDetachedFromWindow() {
+        activeAnimator?.cancel()
+        activeAnimator = null
+        super.onDetachedFromWindow()
     }
 
     override fun onScrolled(dx: Int, dy: Int) {
@@ -112,8 +121,10 @@ class WebtoonRecyclerView @JvmOverloads constructor(
         fromY: Float,
         toY: Float,
     ) {
+        activeAnimator?.cancel()
         isZooming = true
         val animatorSet = AnimatorSet()
+        activeAnimator = animatorSet
         val tx = ValueAnimator.ofFloat(fromX, toX).apply {
             addUpdateListener { x = it.animatedValue as Float }
         }
@@ -138,8 +149,10 @@ class WebtoonRecyclerView @JvmOverloads constructor(
 
     fun zoomFling(velocityX: Int, velocityY: Int): Boolean {
         if (currentScale <= 1f) return false
+        activeAnimator?.cancel()
         val distanceTimeFactor = 0.4f
         val animatorSet = AnimatorSet()
+        activeAnimator = animatorSet
         if (velocityX != 0) {
             val dx = distanceTimeFactor * velocityX / 2f
             val tx = ValueAnimator.ofFloat(x, getPositionX(x + dx)).apply {
@@ -178,8 +191,13 @@ class WebtoonRecyclerView @JvmOverloads constructor(
     fun scaleTo(scale: Float) {
         currentScale = scale.coerceIn(minRate, MAX_SCALE_RATE)
         setScaleRate(currentScale)
+        var heightChanged = false
         layoutParams?.let { lp ->
-            lp.height = if (currentScale < 1f) (originalHeight / currentScale).toInt() else originalHeight
+            val targetHeight = if (currentScale < 1f) (originalHeight / currentScale).toInt() else originalHeight
+            if (lp.height != targetHeight) {
+                lp.height = targetHeight
+                heightChanged = true
+            }
             halfHeight = lp.height / 2
         }
         if (currentScale != DEFAULT_RATE) {
@@ -189,7 +207,9 @@ class WebtoonRecyclerView @JvmOverloads constructor(
             x = 0f
             y = 0f
         }
-        requestLayout()
+        if (heightChanged) {
+            requestLayout()
+        }
     }
 
     fun onScaleBegin() {

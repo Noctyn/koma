@@ -5,6 +5,9 @@ import app.copymanga.core.network.core.CopyMangaConstants
 import app.copymanga.core.network.core.CopyMangaCrypto
 import app.copymanga.core.network.core.CopyMangaLineManager
 import app.copymanga.core.network.core.CopyMangaPreferences
+import app.copymanga.core.network.core.awaitResponse
+import app.copymanga.core.network.core.isPreSendConnectionFailure
+import app.copymanga.core.network.core.suspendRunCatching
 import app.copymanga.core.network.dto.ApiResponse
 import app.copymanga.core.network.dto.AppVersionDto
 import app.copymanga.core.network.dto.BookDetailResultsDto
@@ -51,8 +54,11 @@ import app.copymanga.core.network.dto.RoastItemDto
 import app.copymanga.core.network.dto.TopicDetailResultsDto
 import app.copymanga.core.network.dto.TopicItemDto
 import app.copymanga.core.network.dto.UploadImageResultsDto
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -69,7 +75,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.nio.charset.Charset
-import java.util.concurrent.ConcurrentHashMap
+import java.util.Collections
 import java.util.concurrent.TimeUnit
 
 class CopyMangaApiException(
@@ -91,19 +97,24 @@ class CopyMangaApiService(
     }
     val apiClient: OkHttpClient = baseClient.newBuilder()
         .addInterceptor(CopyMangaAuthInterceptor(preferences))
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(25, TimeUnit.SECONDS)
         .build()
 
     private val rawClient: OkHttpClient = baseClient.newBuilder()
-        .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
 
-    private val comicUuidCache = ConcurrentHashMap<String, String>()
-    private val bookUuidCache = ConcurrentHashMap<String, String>()
-    private val authorPathCache = ConcurrentHashMap<String, String>()
-    private val themePathCache = ConcurrentHashMap<String, String>()
+    private fun newBoundedCache(maxSize: Int = 2000): MutableMap<String, String> =
+        Collections.synchronizedMap(
+            object : LinkedHashMap<String, String>(64, 0.75f, true) {
+                override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean =
+                    size > maxSize
+            },
+        )
+
+    private val comicUuidCache = newBoundedCache()
+    private val bookUuidCache = newBoundedCache()
+    private val authorPathCache = newBoundedCache()
+    private val themePathCache = newBoundedCache(512)
 
     fun getCachedAuthorPathWord(name: String): String? =
         authorPathCache[name.trim().lowercase()]?.takeIf(String::isNotBlank)
@@ -166,7 +177,7 @@ class CopyMangaApiService(
     // ==================== Home, Discovery & Comics ====================
 
     suspend fun getHomeIndex(): HomeIndexResultsDto {
-        val primary = runCatching {
+        val primary = suspendRunCatching {
             get(
                 path = "/api/v3/h5/homeIndex",
                 serializer = HomeIndexResultsDto.serializer(),
@@ -277,19 +288,27 @@ class CopyMangaApiService(
         val seen = HashSet<String>()
         var offset = 0
         val pageSize = 500
-        while (true) {
-            val res = getComicThemes(limit = pageSize, offset = offset)
-            if (res.list.isEmpty()) break
-            res.list.forEach { tag ->
-                val key = tag.pathWord.ifBlank { tag.name }
-                if (seen.add(key)) {
-                    all += tag
+        var pages = 0
+        val fetched = suspendRunCatching {
+            while (pages < 10) {
+                pages++
+                val res = getComicThemes(limit = pageSize, offset = offset)
+                if (res.list.isEmpty()) break
+                var addedAny = false
+                res.list.forEach { tag ->
+                    val key = tag.pathWord.ifBlank { tag.name }
+                    if (seen.add(key)) {
+                        all += tag
+                        addedAny = true
+                    }
                 }
+                if (!addedAny || all.size >= res.total || res.list.size < pageSize) break
+                offset += res.list.size
             }
-            if (all.size >= res.total || res.list.size < pageSize) break
-            offset += res.list.size
-        }
-        return all
+            all
+        }.getOrNull()
+        if (!fetched.isNullOrEmpty()) return fetched
+        return getComicFilterTags().theme
     }
 
     suspend fun getComics(
@@ -337,7 +356,7 @@ class CopyMangaApiService(
             "platform" to "3",
         )
         if (qType.isNotBlank()) query["q_type"] = qType
-        return runCatching {
+        return suspendRunCatching {
             get(
                 path = "/api/v3/search/comic",
                 query = query,
@@ -438,7 +457,7 @@ class CopyMangaApiService(
             if (reqId.isNotBlank()) put("request_id", reqId)
             put("platform", "3")
         }
-        val chapter2Result = runCatching {
+        val chapter2Result = suspendRunCatching {
             get(
                 path = "/api/v3/comic/$pathWord/chapter2/$chapterUuid",
                 query = chapter2Query,
@@ -457,18 +476,13 @@ class CopyMangaApiService(
             if (reqId.isNotBlank()) put("request_id", reqId)
             put("platform", "3")
         }
-        return runCatching {
+        return suspendRunCatching {
             get(
                 path = "/api/v3/comic/$pathWord/chapter/$chapterUuid",
                 query = chapter1Query,
                 serializer = ChapterContentResultsDto.serializer(),
             )
         }.getOrElse { fallbackErr ->
-            chapter2Result.exceptionOrNull()?.let { primaryErr ->
-                if (primaryErr is CopyMangaApiException && primaryErr.code == 210) {
-                    throw fallbackErr
-                }
-            }
             throw fallbackErr
         }
     }
@@ -608,12 +622,18 @@ class CopyMangaApiService(
         withContext(Dispatchers.IO) {
             val req = Request.Builder()
                 .url(txtUrl)
-                .header("User-Agent", "COPY/${app.copymanga.core.network.core.CopyMangaConstants.APP_VERSION}")
+                .header("User-Agent", "COPY/${CopyMangaConstants.APP_VERSION}")
+                .header("referer", "com.copymanga.app-${CopyMangaConstants.APP_VERSION}")
                 .get()
                 .build()
-            rawClient.newCall(req).execute().use { resp ->
+            rawClient.newCall(req).awaitResponse().use { resp ->
                 if (!resp.isSuccessful) {
                     throw CopyMangaApiException(resp.code, "下载轻小说正文失败 (${resp.code})")
+                }
+                val contentLength = resp.body.contentLength()
+                val maxBytes = 32L * 1024L * 1024L
+                if (contentLength > maxBytes) {
+                    throw CopyMangaApiException(-1, "轻小说文件过大 (${contentLength / (1024 * 1024)}MB)")
                 }
                 val bytes = resp.body.bytes()
                 val charset = runCatching { Charset.forName(preferredEncoding) }.getOrDefault(Charsets.UTF_8)
@@ -781,7 +801,10 @@ class CopyMangaApiService(
                     "platform" to "3",
                 ),
                 serializer = LoginResultsDto.serializer(),
+                retryOnIoError = true,
             )
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             if (e is CopyMangaApiException && !isCooldownOrRiskControlError(e)) throw e
             // If CopyManga App hosts hit the 210 copyApp IP cooldown or dropped connection,
@@ -813,6 +836,7 @@ class CopyMangaApiService(
         )
         var lastError: Throwable? = null
         for (host in webHosts) {
+            coroutineContext.ensureActive()
             try {
                 val formBody = FormBody.Builder()
                     .add("username", username)
@@ -835,7 +859,7 @@ class CopyMangaApiService(
                     .header("Origin", CopyMangaConstants.WEB_AUTH_HOST)
                     .post(formBody)
                     .build()
-                apiClient.newCall(req).execute().use { response ->
+                apiClient.newCall(req).awaitResponse().use { response ->
                     val rawBody = response.body.string()
                     val trimmed = rawBody.trimStart()
                     if (!response.isSuccessful && (trimmed.isBlank() || trimmed.startsWith("<"))) {
@@ -896,7 +920,9 @@ class CopyMangaApiService(
     }
 
     suspend fun logout() {
-        runCatching { postForm("/api/v3/logout", emptyMap(), JsonElement.serializer()) }
+        suspendRunCatching {
+            postForm("/api/v3/logout", emptyMap(), JsonElement.serializer(), retryOnIoError = true)
+        }
         preferences.clearSession()
     }
 
@@ -922,7 +948,7 @@ class CopyMangaApiService(
             put("nickname", nickname)
             if (!avatarPath.isNullOrBlank()) put("avatar", avatarPath)
         }
-        postForm("/api/v3/member/update/infon", body, JsonElement.serializer())
+        postForm("/api/v3/member/update/infon", body, JsonElement.serializer(), retryOnIoError = true)
         preferences.nickname().set(nickname)
     }
 
@@ -931,6 +957,7 @@ class CopyMangaApiService(
             var lastError: Throwable? = null
             val candidates = resolveCandidateHosts("/api/v3/upload/image/")
             for (candidate in candidates) {
+                coroutineContext.ensureActive()
                 val url = "$candidate/api/v3/upload/image/".toHttpUrlOrNull() ?: continue
                 try {
                     val multipart = MultipartBody.Builder()
@@ -953,6 +980,7 @@ class CopyMangaApiService(
                     if (isNonRetryableClientError(e.code)) throw e
                     lastError = e
                 } catch (e: IOException) {
+                    if (!isPreSendConnectionFailure(e)) throw e
                     lastError = e
                 }
             }
@@ -965,6 +993,7 @@ class CopyMangaApiService(
             "/api/v3/member/collect/comic",
             mapOf("comic_id" to comicId, "is_collect" to if (isCollect) "1" else "0", "is_free" to "1"),
             JsonElement.serializer(),
+            retryOnIoError = true,
         )
     }
 
@@ -973,6 +1002,7 @@ class CopyMangaApiService(
             "/api/v3/member/collect/book",
             mapOf("book_id" to bookId, "is_collect" to if (isCollect) "1" else "0"),
             JsonElement.serializer(),
+            retryOnIoError = true,
         )
     }
 
@@ -981,6 +1011,7 @@ class CopyMangaApiService(
             "/api/v3/member/collect/cartoon",
             mapOf("cartoon_id" to cartoonId, "is_collect" to if (isCollect) "1" else "0"),
             JsonElement.serializer(),
+            retryOnIoError = true,
         )
     }
 
@@ -989,6 +1020,7 @@ class CopyMangaApiService(
             "/api/v3/member/collect/post",
             mapOf("post_id" to postId, "is_collect" to if (isCollect) "1" else "0"),
             JsonElement.serializer(),
+            retryOnIoError = true,
         )
     }
 
@@ -1026,6 +1058,7 @@ class CopyMangaApiService(
             "/api/v3/member/collects/delete",
             mapOf("ids" to ids.joinToString(",")),
             JsonElement.serializer(),
+            retryOnIoError = true,
         )
     }
 
@@ -1140,6 +1173,7 @@ class CopyMangaApiService(
         val candidates = resolveCandidateHosts(path)
 
         for (candidate in candidates) {
+            coroutineContext.ensureActive()
             val baseHttpUrl = "$candidate$path".toHttpUrlOrNull() ?: continue
             try {
                 val urlBuilder = baseHttpUrl.newBuilder()
@@ -1152,6 +1186,7 @@ class CopyMangaApiService(
             } catch (e: CopyMangaApiException) {
                 if (e.code == 401) throw e
                 if (e.code == 210) {
+                    if (!isCooldownOrRiskControlError(e)) throw e
                     preferences.rotateDeviceFingerprint()
                     lastError = e
                     continue
@@ -1186,12 +1221,14 @@ class CopyMangaApiService(
         path: String,
         form: Map<String, String>,
         serializer: KSerializer<T>,
+        retryOnIoError: Boolean = false,
     ): T = withContext(Dispatchers.IO) {
         var lastError: Throwable? = null
         val host = lineManager.getActiveApiHost()
         val candidates = resolveCandidateHosts(path)
 
         for (candidate in candidates) {
+            coroutineContext.ensureActive()
             val targetUrl = "$candidate$path".toHttpUrlOrNull() ?: continue
             try {
                 val bodyBuilder = FormBody.Builder()
@@ -1214,6 +1251,9 @@ class CopyMangaApiService(
                 if (isNonRetryableClientError(e.code)) throw e
                 lastError = e
             } catch (e: IOException) {
+                if (!retryOnIoError && !isPreSendConnectionFailure(e)) {
+                    throw e
+                }
                 if (lastError !is CopyMangaApiException) {
                     lastError = e
                 }
@@ -1222,8 +1262,8 @@ class CopyMangaApiService(
         throw lastError ?: CopyMangaApiException(-1, "网络连接失败，请切换线路重试")
     }
 
-    private fun <T> executeAndParse(request: Request, serializer: KSerializer<T>): T {
-        apiClient.newCall(request).execute().use { response ->
+    private suspend fun <T> executeAndParse(request: Request, serializer: KSerializer<T>): T {
+        apiClient.newCall(request).awaitResponse().use { response ->
             val rawBody = response.body.string()
             if (response.code == 401) {
                 throw CopyMangaApiException(401, "请先登录拷贝漫画账号")

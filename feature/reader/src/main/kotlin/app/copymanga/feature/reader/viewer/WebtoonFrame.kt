@@ -36,6 +36,8 @@ class WebtoonFrame(context: Context) : FrameLayout(context) {
 
     var onUserZoom: (() -> Unit)? = null
 
+    private val recyclerRect = Rect()
+
     private val recycler: WebtoonRecyclerView?
         get() = getChildAt(0) as? WebtoonRecyclerView
 
@@ -43,7 +45,6 @@ class WebtoonFrame(context: Context) : FrameLayout(context) {
         scaleDetector.onTouchEvent(ev)
         flingDetector.onTouchEvent(ev)
 
-        val recyclerRect = Rect()
         recycler?.getHitRect(recyclerRect) ?: return super.dispatchTouchEvent(ev)
         recyclerRect.inset(1, 1)
 

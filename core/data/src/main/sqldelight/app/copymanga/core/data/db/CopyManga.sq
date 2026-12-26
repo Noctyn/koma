@@ -20,6 +20,7 @@ CREATE TABLE bookshelf_item (
 );
 
 CREATE INDEX bookshelf_favorite_type_idx ON bookshelf_item(favorite, media_type, updated_at DESC);
+CREATE INDEX bookshelf_favorite_category_idx ON bookshelf_item(favorite, category_id, updated_at DESC);
 
 -- 2. 漫画章节缓存表（支持多分组 default/tankobon 与 话/卷/番外 类型）
 CREATE TABLE comic_chapter (
@@ -56,6 +57,7 @@ CREATE TABLE media_history (
 );
 
 CREATE INDEX media_history_type_updated_idx ON media_history(media_type, updated_at DESC);
+CREATE INDEX media_history_updated_idx ON media_history(updated_at DESC);
 
 -- 4. 书架自定义分组表
 CREATE TABLE bookshelf_category (
@@ -80,6 +82,7 @@ CREATE TABLE download_task (
 );
 
 CREATE INDEX download_task_status_idx ON download_task(status, updated_at DESC);
+CREATE INDEX download_task_updated_idx ON download_task(updated_at DESC, id DESC);
 
 -- ============================================================================
 -- Queries: bookshelf_item
@@ -97,7 +100,7 @@ ON CONFLICT(media_type, path_word) DO UPDATE SET
     author = CASE WHEN excluded.author != '' THEN excluded.author ELSE bookshelf_item.author END,
     status = excluded.status,
     favorite = excluded.favorite,
-    category_id = excluded.category_id,
+    category_id = CASE WHEN excluded.category_id != 0 THEN excluded.category_id ELSE bookshelf_item.category_id END,
     last_chapter_name = CASE WHEN excluded.last_chapter_name != '' THEN excluded.last_chapter_name ELSE bookshelf_item.last_chapter_name END,
     updated_at = excluded.updated_at;
 
@@ -249,6 +252,11 @@ updateCategoryOrder:
 UPDATE bookshelf_category
 SET sort_order = ?
 WHERE id = ?;
+
+clearCategoryFromItems:
+UPDATE bookshelf_item
+SET category_id = 0
+WHERE category_id = ?;
 
 deleteCategory:
 DELETE FROM bookshelf_category

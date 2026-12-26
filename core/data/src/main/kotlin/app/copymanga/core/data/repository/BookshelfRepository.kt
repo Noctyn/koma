@@ -167,6 +167,9 @@ class BookshelfRepository(
     }
 
     suspend fun deleteCategory(id: Long) = withContext(Dispatchers.IO) {
-        queries.deleteCategory(id)
+        queries.transaction {
+            queries.clearCategoryFromItems(id)
+            queries.deleteCategory(id)
+        }
     }
 }

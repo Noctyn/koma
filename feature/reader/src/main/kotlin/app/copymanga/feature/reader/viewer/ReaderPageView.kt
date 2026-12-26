@@ -81,6 +81,9 @@ class ReaderPageView(
 
     private val viewScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var processJob: Job? = null
+    private var bgColorJob: Job? = null
+    private var animatedDisposable: coil3.request.Disposable? = null
+    private val webtoonMinHeightPx: Int = (280 * resources.displayMetrics.density).toInt()
 
     private var imageContainer: View? = null
     private var primarySsiv: SubsamplingScaleImageView? = null
@@ -213,32 +216,40 @@ class ReaderPageView(
                 }
                 loadedSignature = sig
                 processJob?.cancel()
+                bgColorJob?.cancel()
                 if (status.isAnimated) {
                     showAnimatedImage(status.file)
                 } else {
-                    processJob = viewScope.launch {
-                        val processed = ImageProcessor.processForDisplay(
-                            context = context,
-                            sourceFile = status.file,
-                            splitWide = config.dualPageSplit,
-                            splitInvert = config.dualPageSplitInvert,
-                            rotateWide = config.dualPageRotateToFit,
-                            rotateInvert = config.dualPageRotateInvert,
-                            isRtlOrder = config.isRtl,
-                        )
-                        if (processed.isWideSource) {
-                            onWideImageDetected?.invoke()
-                        }
-                        if (config.autoBackground) {
+                    if (config.autoBackground) {
+                        bgColorJob = viewScope.launch {
                             val bg = ImageProcessor.extractEdgeBackgroundColor(status.file)
                             setBackgroundColor(bg)
                         }
-                        if (processed.files.size > 1 && isWebtoon) {
-                            showStackedSplitImages(processed.files, config)
-                        } else if (processed.files.size > 1 && splitHalf in processed.files.indices) {
-                            showSingleStaticImage(processed.files[splitHalf], config)
-                        } else {
-                            showSingleStaticImage(processed.files.first(), config)
+                    }
+                    val needsProcess = config.dualPageSplit || config.dualPageRotateToFit || onWideImageDetected != null
+                    if (!needsProcess) {
+                        showSingleStaticImage(status.file, config)
+                    } else {
+                        processJob = viewScope.launch {
+                            val processed = ImageProcessor.processForDisplay(
+                                context = context,
+                                sourceFile = status.file,
+                                splitWide = config.dualPageSplit,
+                                splitInvert = config.dualPageSplitInvert,
+                                rotateWide = config.dualPageRotateToFit,
+                                rotateInvert = config.dualPageRotateInvert,
+                                isRtlOrder = config.isRtl,
+                            )
+                            if (processed.isWideSource) {
+                                onWideImageDetected?.invoke()
+                            }
+                            if (processed.files.size > 1 && isWebtoon) {
+                                showStackedSplitImages(processed.files, config)
+                            } else if (processed.files.size > 1 && splitHalf in processed.files.indices) {
+                                showSingleStaticImage(processed.files[splitHalf], config)
+                            } else {
+                                showSingleStaticImage(processed.files.first(), config)
+                            }
                         }
                     }
                 }
@@ -463,7 +474,8 @@ class ReaderPageView(
                 },
             )
             .build()
-        context.imageLoader.enqueue(request)
+        animatedDisposable?.dispose()
+        animatedDisposable = context.imageLoader.enqueue(request)
     }
 
     private fun resolveSsivScaleType(config: ReaderPageConfig): Int {
@@ -493,9 +505,15 @@ class ReaderPageView(
     }
 
     private fun clearImageContainer() {
+        animatedDisposable?.dispose()
+        animatedDisposable = null
         when (val v = imageContainer) {
             is SubsamplingScaleImageView -> v.recycle()
-            is AppCompatImageView -> v.dispose()
+            is AppCompatImageView -> {
+                (v.drawable as? Animatable)?.stop()
+                v.setImageDrawable(null)
+                v.dispose()
+            }
             is LinearLayout -> {
                 for (i in 0 until v.childCount) {
                     (v.getChildAt(i) as? SubsamplingScaleImageView)?.recycle()
@@ -510,9 +528,22 @@ class ReaderPageView(
     fun recycle() {
         processJob?.cancel()
         processJob = null
+        bgColorJob?.cancel()
+        bgColorJob = null
         loadedSignature = null
         currentSourceFile = null
+        if (isWebtoon) {
+            minimumHeight = webtoonMinHeightPx
+        }
         clearImageContainer()
+    }
+
+    override fun onDetachedFromWindow() {
+        processJob?.cancel()
+        bgColorJob?.cancel()
+        animatedDisposable?.dispose()
+        animatedDisposable = null
+        super.onDetachedFromWindow()
     }
 }
 

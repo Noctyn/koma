@@ -31,16 +31,18 @@ class CopyMangaAuthInterceptor(
         val version = CopyMangaConstants.APP_VERSION
         val platform = original.header("platform") ?: CopyMangaConstants.APP_PLATFORM
 
+        val fingerprint = preferences.getDeviceFingerprint()
+
         val request = original.newBuilder()
             .header("User-Agent", "COPY/$version")
             .header("source", CopyMangaConstants.APP_SOURCE)
-            .header("deviceinfo", preferences.getOrCreateDeviceInfo())
+            .header("deviceinfo", fingerprint.deviceInfo)
             .header("dt", dt)
             .header("platform", platform)
             .header("referer", "com.copymanga.app-$version")
             .header("version", version)
-            .header("device", preferences.getOrCreateDeviceId())
-            .header("pseudoid", preferences.getOrCreatePseudoId())
+            .header("device", fingerprint.deviceId)
+            .header("pseudoid", fingerprint.pseudoId)
             .header("Accept", "application/json")
             .header("region", preferences.region().get())
             .header("webp", if (preferences.useWebp().get()) "1" else "0")
@@ -54,7 +56,7 @@ class CopyMangaAuthInterceptor(
     }
 
     companion object {
-        private val SIZE_REGEX = Regex("\\.([ch])(\\d+)x\\.(jpg|jpeg|png|webp)$", RegexOption.IGNORE_CASE)
+        private val SIZE_REGEX = Regex("\\.([ch])(\\d+)x\\.(jpg|jpeg|png|webp)(?=[?#]|$)", RegexOption.IGNORE_CASE)
         private val HOST_PREFIX_REGEX = Regex("^https?://[^/]+")
 
         private val COPYMANGA_CDN_HOST_HINTS = listOf(
@@ -92,13 +94,14 @@ class CopyMangaAuthInterceptor(
         ): Response {
             var targetUrl = original.url.toString()
             if (rewriteCustomHost) {
-                val customImageHost = preferences.imageHost().get().trim()
+                val customImageHost = preferences.imageHost().get().trim().trimEnd('/')
                 if (customImageHost.isNotBlank()) {
-                    val cleanHost = customImageHost
-                        .removePrefix("https://")
-                        .removePrefix("http://")
-                        .trimEnd('/')
-                    val rewritten = targetUrl.replaceFirst(HOST_PREFIX_REGEX, "https://$cleanHost")
+                    val normalizedHost = if (customImageHost.startsWith("http://") || customImageHost.startsWith("https://")) {
+                        customImageHost
+                    } else {
+                        "https://$customImageHost"
+                    }
+                    val rewritten = targetUrl.replaceFirst(HOST_PREFIX_REGEX, normalizedHost)
                     if (rewritten.toHttpUrlOrNull() != null) {
                         targetUrl = rewritten
                     }

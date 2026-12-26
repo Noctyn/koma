@@ -82,6 +82,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -255,6 +256,9 @@ class ReaderActivity : ComponentActivity() {
     }
 
     private fun applyHardwareColorMatrix(view: View, grayscale: Boolean, inverted: Boolean) {
+        val desiredState = (if (grayscale) 1 else 0) or (if (inverted) 2 else 0)
+        if (view.tag == desiredState) return
+        view.tag = desiredState
         if (!grayscale && !inverted) {
             view.setLayerType(View.LAYER_TYPE_NONE, null)
             return
@@ -278,6 +282,13 @@ class ReaderActivity : ComponentActivity() {
             colorFilter = ColorMatrixColorFilter(matrix)
         }
         view.setLayerType(View.LAYER_TYPE_HARDWARE, paint)
+    }
+
+    override fun onStop() {
+        if (::viewModel.isInitialized) {
+            viewModel.flushProgress()
+        }
+        super.onStop()
     }
 
     override fun onDestroy() {
@@ -499,13 +510,18 @@ class ReaderActivity : ComponentActivity() {
                                 onHideMenu = { overlayVisible = false },
                                 onJumpToChapter = { uuid, name -> viewModel.loadChapter(uuid, name, startPage = 0) },
                                 onPageLongTap = { chUuid, chName, pageIdx, file ->
-                                    longPressTarget = LongPressPageTarget(
-                                        chapterUuid = chUuid,
-                                        chapterName = chName,
-                                        pageIndex = pageIdx,
-                                        file = file,
-                                        info = ImageProcessor.formatPageInfo(file),
-                                    )
+                                    scope.launch {
+                                        val info = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                            ImageProcessor.formatPageInfo(file)
+                                        }
+                                        longPressTarget = LongPressPageTarget(
+                                            chapterUuid = chUuid,
+                                            chapterName = chName,
+                                            pageIndex = pageIdx,
+                                            file = file,
+                                            info = info,
+                                        )
+                                    }
                                 },
                             ).also { viewer ->
                                 activeWebtoonViewer = viewer
@@ -519,7 +535,7 @@ class ReaderActivity : ComponentActivity() {
                                     disableZoomOut = webtoonDisableZoomOut,
                                     doubleTapZoom = doubleTapZoom,
                                     autoScrollSpeed = autoScrollSpeed,
-                                    overlayVisible = overlayVisible || showSettingsSheet || showChaptersSheet || autoScrollPaused,
+                                    overlayVisible = overlayVisible || showSettingsSheet || showChaptersSheet || showRoastSheet || showQualityDialog || longPressTarget != null || autoScrollPaused,
                                 )
                                 applyHardwareColorMatrix(viewer.container, grayscale, invertedColors)
                                 val startIdx = viewModel.findDisplayIndexForPage(state.chapterUuid, state.currentPage)
@@ -539,7 +555,7 @@ class ReaderActivity : ComponentActivity() {
                                 disableZoomOut = webtoonDisableZoomOut,
                                 doubleTapZoom = doubleTapZoom,
                                 autoScrollSpeed = autoScrollSpeed,
-                                overlayVisible = overlayVisible || showSettingsSheet || showChaptersSheet || autoScrollPaused,
+                                overlayVisible = overlayVisible || showSettingsSheet || showChaptersSheet || showRoastSheet || showQualityDialog || longPressTarget != null || autoScrollPaused,
                             )
                             applyHardwareColorMatrix(frame, grayscale, invertedColors)
                             if (boundResetRev != state.resetRevision) {
@@ -554,61 +570,68 @@ class ReaderActivity : ComponentActivity() {
                         },
                     )
                 } else {
-                    DisposableEffect(readingMode) {
-                        onDispose {
-                            activePagerViewer?.destroy()
-                            activePagerViewer = null
-                        }
-                    }
-                    var boundResetRev by remember(readingMode) { mutableIntStateOf(-1) }
-                    var boundListRev by remember(readingMode) { mutableIntStateOf(-1) }
-
-                    AndroidView(
-                        modifier = Modifier.fillMaxSize(),
-                        factory = { ctx ->
-                            PagerViewer(
-                                context = ctx,
-                                mode = readingMode,
-                                onDisplayItemVisible = viewModel::onDisplayItemVisible,
-                                onToggleMenu = { overlayVisible = !overlayVisible },
-                                onHideMenu = { overlayVisible = false },
-                                onJumpToChapter = { uuid, name -> viewModel.loadChapter(uuid, name, startPage = 0) },
-                                onWidePageDetected = viewModel::onWidePageDetected,
-                                onPageLongTap = { chUuid, chName, pageIdx, file ->
-                                    longPressTarget = LongPressPageTarget(
-                                        chapterUuid = chUuid,
-                                        chapterName = chName,
-                                        pageIndex = pageIdx,
-                                        file = file,
-                                        info = ImageProcessor.formatPageInfo(file),
-                                    )
-                                },
-                            ).also { viewer ->
-                                activePagerViewer = viewer
-                                activeWebtoonViewer = null
-                                viewer.updateConfig(pageConfig, tapZone, invertTapping)
-                                applyHardwareColorMatrix(viewer.container, grayscale, invertedColors)
-                                val startIdx = viewModel.findDisplayIndexForPage(state.chapterUuid, state.currentPage)
-                                viewer.setItems(state.displayItems, resetToPosition = startIdx)
-                                boundResetRev = state.resetRevision
-                                boundListRev = state.listRevision
-                            }.container
-                        },
-                        update = { frame ->
-                            val viewer = activePagerViewer ?: return@AndroidView
-                            viewer.updateConfig(pageConfig, tapZone, invertTapping)
-                            applyHardwareColorMatrix(frame, grayscale, invertedColors)
-                            if (boundResetRev != state.resetRevision) {
-                                val startIdx = viewModel.findDisplayIndexForPage(state.chapterUuid, state.initialTargetPage)
-                                viewer.setItems(state.displayItems, resetToPosition = startIdx)
-                                boundResetRev = state.resetRevision
-                                boundListRev = state.listRevision
-                            } else if (boundListRev != state.listRevision) {
-                                viewer.setItems(state.displayItems, resetToPosition = null)
-                                boundListRev = state.listRevision
+                    key(readingMode) {
+                        DisposableEffect(readingMode) {
+                            onDispose {
+                                activePagerViewer?.destroy()
+                                activePagerViewer = null
                             }
-                        },
-                    )
+                        }
+                        var boundResetRev by remember(readingMode) { mutableIntStateOf(-1) }
+                        var boundListRev by remember(readingMode) { mutableIntStateOf(-1) }
+
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { ctx ->
+                                PagerViewer(
+                                    context = ctx,
+                                    mode = readingMode,
+                                    onDisplayItemVisible = viewModel::onDisplayItemVisible,
+                                    onToggleMenu = { overlayVisible = !overlayVisible },
+                                    onHideMenu = { overlayVisible = false },
+                                    onJumpToChapter = { uuid, name -> viewModel.loadChapter(uuid, name, startPage = 0) },
+                                    onWidePageDetected = viewModel::onWidePageDetected,
+                                    onPageLongTap = { chUuid, chName, pageIdx, file ->
+                                        scope.launch {
+                                            val info = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                ImageProcessor.formatPageInfo(file)
+                                            }
+                                            longPressTarget = LongPressPageTarget(
+                                                chapterUuid = chUuid,
+                                                chapterName = chName,
+                                                pageIndex = pageIdx,
+                                                file = file,
+                                                info = info,
+                                            )
+                                        }
+                                    },
+                                ).also { viewer ->
+                                    activePagerViewer = viewer
+                                    activeWebtoonViewer = null
+                                    viewer.updateConfig(pageConfig, tapZone, invertTapping)
+                                    applyHardwareColorMatrix(viewer.container, grayscale, invertedColors)
+                                    val startIdx = viewModel.findDisplayIndexForPage(state.chapterUuid, state.currentPage)
+                                    viewer.setItems(state.displayItems, resetToPosition = startIdx)
+                                    boundResetRev = state.resetRevision
+                                    boundListRev = state.listRevision
+                                }.container
+                            },
+                            update = { frame ->
+                                val viewer = activePagerViewer ?: return@AndroidView
+                                viewer.updateConfig(pageConfig, tapZone, invertTapping)
+                                applyHardwareColorMatrix(frame, grayscale, invertedColors)
+                                if (boundResetRev != state.resetRevision) {
+                                    val startIdx = viewModel.findDisplayIndexForPage(state.chapterUuid, state.initialTargetPage)
+                                    viewer.setItems(state.displayItems, resetToPosition = startIdx)
+                                    boundResetRev = state.resetRevision
+                                    boundListRev = state.listRevision
+                                } else if (boundListRev != state.listRevision) {
+                                    viewer.setItems(state.displayItems, resetToPosition = null)
+                                    boundListRev = state.listRevision
+                                }
+                            },
+                        )
+                    }
                 }
             }
 

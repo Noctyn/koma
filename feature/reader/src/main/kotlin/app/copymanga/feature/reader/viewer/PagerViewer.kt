@@ -245,7 +245,20 @@ class PagerViewer(
 
         override fun isViewFromObject(view: View, obj: Any): Boolean = view === obj
 
-        override fun getItemPosition(obj: Any): Int = POSITION_NONE
+        override fun getItemPosition(obj: Any): Int {
+            val view = obj as? View ?: return POSITION_NONE
+            val tag = view.tag as? String ?: return POSITION_NONE
+            val newDisplayIdx = items.indexOfFirst { itemSignature(it) == tag }
+            if (newDisplayIdx < 0) return POSITION_NONE
+            val newAdapterPos = displayToAdapterIndex(newDisplayIdx)
+            return if (activeViews[newAdapterPos] === view) POSITION_UNCHANGED else newAdapterPos
+        }
+
+        private fun itemSignature(item: ReaderDisplayItem): String = when (item) {
+            is ReaderDisplayItem.SinglePage -> "${item.stableKey}|${pageConfig.hashCode()}"
+            is ReaderDisplayItem.DoublePage -> "${item.stableKey}|${pageConfig.hashCode()}"
+            is ReaderDisplayItem.Transition -> "${item.stableKey}|${item.isLoaded}|${item.isPreloading}|${item.toChapterUuid}"
+        }
 
         override fun instantiateItem(container: ViewGroup, position: Int): Any {
             val displayIndex = adapterToDisplayIndex(position)
@@ -272,7 +285,9 @@ class PagerViewer(
                     val spread = DoublePageSpreadView(container.context, isRtl = isRtl)
                     spread.setHasSecondPage(item.secondPage != null)
                     spread.firstView.onRetryClick = { item.session.loader.retryPage(item.firstPage.index) }
-                    spread.firstView.onTap = { x, y -> handleTap(spread.width, spread.height, x, y) }
+                    spread.firstView.onTap = { x, y ->
+                        handleTap(spread.width, spread.height, spread.firstView.left + x, y)
+                    }
                     spread.firstView.onUserZoom = { onHideMenu() }
                     spread.firstView.onWideImageDetected = { onWidePageDetected(item.session.uuid, item.firstPage.index) }
                     spread.firstView.onLongTap = { f -> onPageLongTap(item.session.uuid, item.session.name, item.firstPage.index, f) }
@@ -287,8 +302,7 @@ class PagerViewer(
                     item.secondPage?.let { second ->
                         spread.secondView.onRetryClick = { item.session.loader.retryPage(second.index) }
                         spread.secondView.onTap = { x, y ->
-                            val offsetX = if (isRtl) x else x + spread.width / 2f
-                            handleTap(spread.width, spread.height, offsetX, y)
+                            handleTap(spread.width, spread.height, spread.secondView.left + x, y)
                         }
                         spread.secondView.onUserZoom = { onHideMenu() }
                         spread.secondView.onWideImageDetected = { onWidePageDetected(item.session.uuid, second.index) }
@@ -308,6 +322,7 @@ class PagerViewer(
                 }
             }
 
+            view.tag = itemSignature(item)
             container.addView(view, MATCH_PARENT, MATCH_PARENT)
             activeViews[position] = view
             return view
@@ -315,7 +330,9 @@ class PagerViewer(
 
         override fun destroyItem(container: ViewGroup, position: Int, obj: Any) {
             val view = obj as View
-            activeViews.remove(position)
+            if (activeViews[position] === view) {
+                activeViews.remove(position)
+            }
             activeJobs.remove(view)?.forEach { it.cancel() }
             when (view) {
                 is ReaderPageView -> view.recycle()

@@ -174,8 +174,7 @@ object HomeScreen : CmScreen() {
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .fillMaxHeight()
-                                .hazeSource(state = hazeState),
+                                .fillMaxHeight(),
                         ) {
                             // Provide rootNavigator inside tabs so nested navigator.push(...) works across the app
                             CompositionLocalProvider(LocalNavigator provides rootNavigator) {

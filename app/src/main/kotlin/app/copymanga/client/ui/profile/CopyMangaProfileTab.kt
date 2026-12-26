@@ -1,5 +1,6 @@
 package app.copymanga.client.ui.profile
 
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import app.copymanga.client.ui.design.cmIsDark
@@ -65,11 +66,13 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import app.copymanga.client.util.asState
 import app.copymanga.client.util.isTabletUi
 import app.copymanga.core.network.api.CopyMangaApiException
 import app.copymanga.core.network.api.CopyMangaApiService
 import app.copymanga.core.network.core.CopyMangaPreferences
+import app.copymanga.core.network.core.suspendRunCatching
 import app.copymanga.client.ui.components.CmImmersiveTab
 import app.copymanga.client.ui.components.CmListGroup
 import app.copymanga.client.ui.components.CopyMangaQuickActionPill
@@ -89,6 +92,14 @@ import app.copymanga.client.util.CmTab as VoyagerTab
 data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
     @Suppress("unused")
     private fun readResolve(): Any = CopyMangaProfileTab
+
+    @Volatile
+    private var lastSyncedToken: String = ""
+
+    @Volatile
+    private var lastSyncedAtMs: Long = 0L
+
+    private const val MEMBER_SYNC_TTL_MS = 5 * 60 * 1000L
 
     override val options: TabOptions
         @Composable
@@ -129,10 +140,17 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
         val isTablet = isTabletUi()
 
         LaunchedEffect(token) {
-            if (token.isNotBlank()) {
-                runCatching { apiService.getMemberInfo() }
+            val now = System.currentTimeMillis()
+            if (token.isNotBlank() && (token != lastSyncedToken || now - lastSyncedAtMs >= MEMBER_SYNC_TTL_MS)) {
+                suspendRunCatching { apiService.getMemberInfo() }
+                    .onSuccess {
+                        lastSyncedToken = token
+                        lastSyncedAtMs = System.currentTimeMillis()
+                    }
                     .onFailure { err ->
                         if (err is CopyMangaApiException && err.code == 401) {
+                            lastSyncedToken = ""
+                            lastSyncedAtMs = 0L
                             preferences.clearSession()
                             context.toast("登录状态已过期，请重新登录")
                         }
@@ -157,9 +175,16 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
                         }
                     },
             ) {
+                val supportsRenderBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                 if (loggedIn && avatar.isNotBlank()) {
+                    val avatarBackdropRequest = remember(avatar, context) {
+                        ImageRequest.Builder(context)
+                            .data(avatar)
+                            .size(96, 96)
+                            .build()
+                    }
                     AsyncImage(
-                        model = avatar,
+                        model = avatarBackdropRequest,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
@@ -167,9 +192,13 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
                             .graphicsLayer {
                                 scaleX = 1.25f
                                 scaleY = 1.25f
-                                alpha = if (isDark) 0.28f else 0.20f
+                                alpha = if (supportsRenderBlur) {
+                                    if (isDark) 0.28f else 0.20f
+                                } else {
+                                    if (isDark) 0.14f else 0.10f
+                                }
                             }
-                            .blur(28.dp),
+                            .then(if (supportsRenderBlur) Modifier.blur(28.dp) else Modifier),
                     )
                 }
                 Box(

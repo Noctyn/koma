@@ -532,7 +532,8 @@ data class ComicDetailScreen(
                     CopyMangaEmptyView(message = "当前分组下暂无可显示的章节")
                 }
             } else if (isGridMode) {
-                val chunked = filteredChapters.chunked(if (isTablet) 5 else 4)
+                val columns = if (isTablet) 5 else 4
+                val chunked = filteredChapters.chunked(columns)
                 items(chunked, key = { row -> "grid_${row.first().uuid}" }) { rowChapters ->
                     Row(
                         modifier = Modifier
@@ -1555,8 +1556,11 @@ class ComicDetailScreenModel(
         load(refresh = false)
     }
 
+    private var loadJob: kotlinx.coroutines.Job? = null
+
     fun load(refresh: Boolean) {
-        screenModelScope.launch {
+        loadJob?.cancel()
+        loadJob = screenModelScope.launch {
             mutableState.update {
                 it.copy(
                     isLoading = !refresh && it.comic == null,

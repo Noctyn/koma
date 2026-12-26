@@ -10,12 +10,14 @@ object OkHttpFactory {
     fun createBaseClient(
         connectTimeoutSec: Long = 15L,
         readTimeoutSec: Long = 25L,
+        writeTimeoutSec: Long = 30L,
         callTimeoutSec: Long = 35L,
         enableDebugLogging: Boolean = false,
     ): OkHttpClient {
         val builder = OkHttpClient.Builder()
             .connectTimeout(connectTimeoutSec, TimeUnit.SECONDS)
             .readTimeout(readTimeoutSec, TimeUnit.SECONDS)
+            .writeTimeout(writeTimeoutSec, TimeUnit.SECONDS)
             .callTimeout(callTimeoutSec, TimeUnit.SECONDS)
             .addInterceptor(BrotliInterceptor)
 

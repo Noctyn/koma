@@ -106,22 +106,50 @@ class CopyMangaPreferences(
     fun deviceId(): Pref<String> = deviceIdPref
     fun pseudoId(): Pref<String> = pseudoIdPref
 
-    fun getOrCreateDeviceInfo(): String = deviceInfoPref.get().ifBlank {
-        CopyMangaCrypto.generateDeviceInfo().also { deviceInfoPref.set(it) }
+    data class DeviceFingerprint(
+        val deviceInfo: String,
+        val deviceId: String,
+        val pseudoId: String,
+    )
+
+    private val fingerprintLock = Any()
+
+    @Volatile
+    private var cachedFingerprint: DeviceFingerprint? = null
+
+    fun getDeviceFingerprint(): DeviceFingerprint {
+        cachedFingerprint?.let { return it }
+        return synchronized(fingerprintLock) {
+            cachedFingerprint?.let { return@synchronized it }
+            val info = deviceInfoPref.get().ifBlank {
+                CopyMangaCrypto.generateDeviceInfo().also { deviceInfoPref.set(it) }
+            }
+            val id = deviceIdPref.get().ifBlank {
+                CopyMangaCrypto.generateDevice().also { deviceIdPref.set(it) }
+            }
+            val pseudo = pseudoIdPref.get().ifBlank {
+                CopyMangaCrypto.generatePseudoId().also { pseudoIdPref.set(it) }
+            }
+            DeviceFingerprint(info, id, pseudo).also { cachedFingerprint = it }
+        }
     }
 
-    fun getOrCreateDeviceId(): String = deviceIdPref.get().ifBlank {
-        CopyMangaCrypto.generateDevice().also { deviceIdPref.set(it) }
-    }
+    fun getOrCreateDeviceInfo(): String = getDeviceFingerprint().deviceInfo
 
-    fun getOrCreatePseudoId(): String = pseudoIdPref.get().ifBlank {
-        CopyMangaCrypto.generatePseudoId().also { pseudoIdPref.set(it) }
-    }
+    fun getOrCreateDeviceId(): String = getDeviceFingerprint().deviceId
+
+    fun getOrCreatePseudoId(): String = getDeviceFingerprint().pseudoId
 
     fun rotateDeviceFingerprint() {
-        deviceInfoPref.set(CopyMangaCrypto.generateDeviceInfo())
-        deviceIdPref.set(CopyMangaCrypto.generateDevice())
-        pseudoIdPref.set(CopyMangaCrypto.generatePseudoId())
+        synchronized(fingerprintLock) {
+            val info = CopyMangaCrypto.generateDeviceInfo()
+            val id = CopyMangaCrypto.generateDevice()
+            val pseudo = CopyMangaCrypto.generatePseudoId()
+            deviceInfoPref.set(info)
+            deviceIdPref.set(id)
+            pseudoIdPref.set(pseudo)
+            cachedFingerprint = DeviceFingerprint(info, id, pseudo)
+        }
     }
 
     // Search History

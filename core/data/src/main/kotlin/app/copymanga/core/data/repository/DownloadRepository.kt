@@ -27,6 +27,10 @@ class DownloadRepository(
             queries.getDownloadTask(type.value, pathWord, itemId).executeAsOneOrNull()
         }
 
+    suspend fun getActiveTasks(): List<Download_task> = withContext(Dispatchers.IO) {
+        queries.getActiveDownloadTasks().executeAsList()
+    }
+
     suspend fun enqueue(
         type: MediaType,
         pathWord: String,

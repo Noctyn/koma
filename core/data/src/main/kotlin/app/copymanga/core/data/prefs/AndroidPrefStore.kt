@@ -8,6 +8,7 @@ import app.copymanga.core.network.prefs.PrefStore
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
@@ -108,7 +109,7 @@ class AndroidPrefStore(
             awaitClose {
                 prefs.unregisterOnSharedPreferenceChangeListener(listener)
             }
-        }.distinctUntilChanged()
+        }.conflate().distinctUntilChanged()
     }
 
     companion object {

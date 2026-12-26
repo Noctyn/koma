@@ -1370,21 +1370,16 @@ class NovelReaderScreenModel(
                     text
                 }
                 val (paragraphs, rawLineMap) = withContext(Dispatchers.Default) {
-                    val rawLines = rawText
-                        .replace("\r\n", "\n")
-                        .replace("\r", "\n")
-                        .split("\n")
-                    val filtered = ArrayList<String>(rawLines.size)
-                    val lineToPara = IntArray(rawLines.size)
-                    for (i in rawLines.indices) {
-                        val trimmed = rawLines[i].trim()
+                    val filtered = ArrayList<String>(256)
+                    val lineToParaList = ArrayList<Int>(256)
+                    for (line in rawText.lineSequence()) {
+                        val trimmed = line.trim()
+                        lineToParaList.add(filtered.size)
                         if (trimmed.isNotEmpty()) {
-                            lineToPara[i] = filtered.size
                             filtered.add(trimmed)
-                        } else {
-                            lineToPara[i] = filtered.size
                         }
                     }
+                    val lineToPara = IntArray(lineToParaList.size) { lineToParaList[it] }
                     filtered to lineToPara
                 }
                 val saved = progressStore.get(CopyMangaProgressStore.TYPE_NOVEL, bookPathWord)

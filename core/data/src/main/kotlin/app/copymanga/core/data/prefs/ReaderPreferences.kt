@@ -96,9 +96,46 @@ enum class ColorFilterBlendMode(val value: Int, val label: String) {
  */
 class ReaderPreferences(private val store: PrefStore) {
 
+    // Cached global Pref<T> instances so Compose `asState()` / `collectAsState()` observes
+    // stable references without re-registering SharedPreferences listeners on recomposition.
+    private val defaultReadingModePref = store.getInt("reader_default_mode", ReadingMode.WEBTOON.value)
+    private val defaultOrientationPref = store.getInt("reader_default_orientation", ReaderOrientation.FREE.value)
+    private val imageScaleTypePref = store.getInt("reader_scale_type", ImageScaleType.FIT_SCREEN.value)
+    private val zoomStartPositionPref = store.getInt("reader_zoom_start", ZoomStartPosition.AUTOMATIC.value)
+    private val landscapeZoomPref = store.getBoolean("reader_landscape_zoom", true)
+    private val doubleTapZoomPref = store.getBoolean("reader_double_tap_zoom", true)
+    private val dualPageSplitPref = store.getBoolean("reader_dual_page_split", false)
+    private val dualPageSplitInvertPref = store.getBoolean("reader_dual_page_split_invert", false)
+    private val dualPageRotateToFitPref = store.getBoolean("reader_dual_page_rotate", false)
+    private val dualPageRotateInvertPref = store.getBoolean("reader_dual_page_rotate_invert", false)
+    private val doublePagesPref = store.getBoolean("reader_double_pages", false)
+    private val shiftDoublePagePref = store.getBoolean("reader_shift_double_page", false)
+    private val webtoonSidePaddingPref = store.getInt("reader_webtoon_side_padding", 0)
+    private val webtoonGapsPref = store.getBoolean("reader_webtoon_gaps", false)
+    private val webtoonDisableZoomOutPref = store.getBoolean("reader_webtoon_disable_zoom_out", true)
+    private val autoScrollSpeedPref = store.getInt("reader_auto_scroll_speed", 0)
+    private val tapZoneLayoutPref = store.getInt("reader_tap_zone", TapZoneLayout.EDGE.value)
+    private val invertTappingPref = store.getBoolean("reader_invert_tapping", false)
+    private val showTapZoneOverlayOnChangePref = store.getBoolean("reader_show_tap_zone_overlay", true)
+    private val volumeKeysEnabledPref = store.getBoolean("reader_volume_keys", false)
+    private val volumeKeysInvertedPref = store.getBoolean("reader_volume_keys_inverted", false)
+    private val keepScreenOnPref = store.getBoolean("reader_keep_screen_on", true)
+    private val cutoutShortEdgesPref = store.getBoolean("reader_cutout_short_edges", true)
+    private val showPageNumberPref = store.getBoolean("reader_show_page_number", true)
+    private val preloadPagesPref = store.getInt("reader_preload_pages", 3)
+    private val cropBordersPref = store.getBoolean("reader_crop_borders", false)
+    private val backgroundColorPref = store.getInt("reader_bg_color", ReaderBackground.BLACK.value)
+    private val customBrightnessPref = store.getBoolean("reader_custom_brightness", false)
+    private val customBrightnessValuePref = store.getInt("reader_custom_brightness_value", 0)
+    private val colorFilterPref = store.getBoolean("reader_color_filter", false)
+    private val colorFilterValuePref = store.getInt("reader_color_filter_value", 0x33FFAE42)
+    private val colorFilterBlendModePref = store.getInt("reader_color_filter_mode", ColorFilterBlendMode.DEFAULT.value)
+    private val grayscalePref = store.getBoolean("reader_grayscale", false)
+    private val invertedColorsPref = store.getBoolean("reader_inverted_colors", false)
+
     // ---- Core Reading Mode & Orientation ----
-    fun defaultReadingMode() = store.getInt("reader_default_mode", ReadingMode.WEBTOON.value)
-    fun defaultOrientation() = store.getInt("reader_default_orientation", ReaderOrientation.FREE.value)
+    fun defaultReadingMode() = defaultReadingModePref
+    fun defaultOrientation() = defaultOrientationPref
 
     /** Per-comic override (-1 = inherit global default). */
     fun comicReadingMode(comicPathWord: String): Pref<Int> =
@@ -109,48 +146,48 @@ class ReaderPreferences(private val store: PrefStore) {
         store.getInt("reader_comic_orient_${sanitizeKey(comicPathWord)}", -1)
 
     // ---- Pager & Zoom Behavior ----
-    fun imageScaleType() = store.getInt("reader_scale_type", ImageScaleType.FIT_SCREEN.value)
-    fun zoomStartPosition() = store.getInt("reader_zoom_start", ZoomStartPosition.AUTOMATIC.value)
-    fun landscapeZoom() = store.getBoolean("reader_landscape_zoom", true)
-    fun doubleTapZoom() = store.getBoolean("reader_double_tap_zoom", true)
+    fun imageScaleType() = imageScaleTypePref
+    fun zoomStartPosition() = zoomStartPositionPref
+    fun landscapeZoom() = landscapeZoomPref
+    fun doubleTapZoom() = doubleTapZoomPref
 
     // ---- Dual Page & Wide Image Handling ----
-    fun dualPageSplit() = store.getBoolean("reader_dual_page_split", false)
-    fun dualPageSplitInvert() = store.getBoolean("reader_dual_page_split_invert", false)
-    fun dualPageRotateToFit() = store.getBoolean("reader_dual_page_rotate", false)
-    fun dualPageRotateInvert() = store.getBoolean("reader_dual_page_rotate_invert", false)
-    fun doublePages() = store.getBoolean("reader_double_pages", false)
-    fun shiftDoublePage() = store.getBoolean("reader_shift_double_page", false)
+    fun dualPageSplit() = dualPageSplitPref
+    fun dualPageSplitInvert() = dualPageSplitInvertPref
+    fun dualPageRotateToFit() = dualPageRotateToFitPref
+    fun dualPageRotateInvert() = dualPageRotateInvertPref
+    fun doublePages() = doublePagesPref
+    fun shiftDoublePage() = shiftDoublePagePref
 
     // ---- Webtoon Behavior ----
-    fun webtoonSidePadding() = store.getInt("reader_webtoon_side_padding", 0)
-    fun webtoonGaps() = store.getBoolean("reader_webtoon_gaps", false)
-    fun webtoonDisableZoomOut() = store.getBoolean("reader_webtoon_disable_zoom_out", true)
-    fun autoScrollSpeed() = store.getInt("reader_auto_scroll_speed", 0) // 0 = off, 1..10
+    fun webtoonSidePadding() = webtoonSidePaddingPref
+    fun webtoonGaps() = webtoonGapsPref
+    fun webtoonDisableZoomOut() = webtoonDisableZoomOutPref
+    fun autoScrollSpeed() = autoScrollSpeedPref // 0 = off, 1..10
 
     // ---- Navigation & Hardware ----
-    fun tapZoneLayout() = store.getInt("reader_tap_zone", TapZoneLayout.EDGE.value)
-    fun invertTapping() = store.getBoolean("reader_invert_tapping", false)
-    fun showTapZoneOverlayOnChange() = store.getBoolean("reader_show_tap_zone_overlay", true)
-    fun volumeKeysEnabled() = store.getBoolean("reader_volume_keys", false)
-    fun volumeKeysInverted() = store.getBoolean("reader_volume_keys_inverted", false)
-    fun keepScreenOn() = store.getBoolean("reader_keep_screen_on", true)
-    fun cutoutShortEdges() = store.getBoolean("reader_cutout_short_edges", true)
-    fun showPageNumber() = store.getBoolean("reader_show_page_number", true)
-    fun preloadPages() = store.getInt("reader_preload_pages", 3)
+    fun tapZoneLayout() = tapZoneLayoutPref
+    fun invertTapping() = invertTappingPref
+    fun showTapZoneOverlayOnChange() = showTapZoneOverlayOnChangePref
+    fun volumeKeysEnabled() = volumeKeysEnabledPref
+    fun volumeKeysInverted() = volumeKeysInvertedPref
+    fun keepScreenOn() = keepScreenOnPref
+    fun cutoutShortEdges() = cutoutShortEdgesPref
+    fun showPageNumber() = showPageNumberPref
+    fun preloadPages() = preloadPagesPref
 
     // ---- Appearance, Brightness & Eye-Care Filters ----
-    fun cropBorders() = store.getBoolean("reader_crop_borders", false)
-    fun backgroundColor() = store.getInt("reader_bg_color", ReaderBackground.BLACK.value)
-    fun customBrightness() = store.getBoolean("reader_custom_brightness", false)
+    fun cropBorders() = cropBordersPref
+    fun backgroundColor() = backgroundColorPref
+    fun customBrightness() = customBrightnessPref
     /** -75..100: negative values apply a dark dim scrim below system minimum brightness. */
-    fun customBrightnessValue() = store.getInt("reader_custom_brightness_value", 0)
-    fun colorFilter() = store.getBoolean("reader_color_filter", false)
+    fun customBrightnessValue() = customBrightnessValuePref
+    fun colorFilter() = colorFilterPref
     /** ARGB color int, defaults to warm eye-care amber tint. */
-    fun colorFilterValue() = store.getInt("reader_color_filter_value", 0x33FFAE42)
-    fun colorFilterBlendMode() = store.getInt("reader_color_filter_mode", ColorFilterBlendMode.DEFAULT.value)
-    fun grayscale() = store.getBoolean("reader_grayscale", false)
-    fun invertedColors() = store.getBoolean("reader_inverted_colors", false)
+    fun colorFilterValue() = colorFilterValuePref
+    fun colorFilterBlendMode() = colorFilterBlendModePref
+    fun grayscale() = grayscalePref
+    fun invertedColors() = invertedColorsPref
 
     private fun sanitizeKey(raw: String): String =
         raw.replace(Regex("[^a-zA-Z0-9._-]"), "_")

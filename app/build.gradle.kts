@@ -99,9 +99,7 @@ dependencies {
     implementation(libs.androidx.core)
     implementation(libs.androidx.appCompat)
     implementation(libs.androidx.coreSplashScreen)
-    implementation(libs.androidx.biometric)
     implementation(libs.bundles.androidx.lifecycle)
-    implementation(libs.androidx.work)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
@@ -116,9 +114,6 @@ dependencies {
     // Design System & Effects
     implementation(libs.material)
     implementation(libs.haze)
-    implementation(libs.materialKolor)
-    implementation(libs.androidx.palette)
-    implementation(libs.kotlinx.collections.immutable)
 
     // Navigation, DI, Media, Imaging
     implementation(libs.bundles.voyager)

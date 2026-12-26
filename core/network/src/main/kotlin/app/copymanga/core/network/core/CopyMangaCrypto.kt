@@ -1,5 +1,6 @@
 package app.copymanga.core.network.core
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.nio.charset.StandardCharsets
 import java.util.Base64
 import javax.crypto.Cipher
@@ -12,11 +13,19 @@ object CopyMangaCrypto {
     private const val HMAC_SHA256 = "HmacSHA256"
     private const val AES_CBC_PKCS5 = "AES/CBC/PKCS5Padding"
     private val HEX_CHARS = "0123456789abcdef".toCharArray()
-    private val QUALITY_REGEX = Regex("\\.([ch])\\d+x\\.(jpg|jpeg|png|webp)$", RegexOption.IGNORE_CASE)
+    private val QUALITY_REGEX = Regex("\\.([ch])\\d+x\\.(jpg|jpeg|png|webp)(?=[?#]|$)", RegexOption.IGNORE_CASE)
     private val HOST_PREFIX_REGEX = Regex("^https?://[^/]+")
 
     private val decodedAuthSecret: ByteArray by lazy {
         Base64.getDecoder().decode(CopyMangaConstants.AUTH_SECRET_B64)
+    }
+
+    private val defaultSecretKeySpec: SecretKeySpec by lazy {
+        SecretKeySpec(decodedAuthSecret, HMAC_SHA256)
+    }
+
+    private val defaultMac: ThreadLocal<Mac> = ThreadLocal.withInitial {
+        Mac.getInstance(HMAC_SHA256).apply { init(defaultSecretKeySpec) }
     }
 
     /**
@@ -24,8 +33,11 @@ object CopyMangaCrypto {
      * HMAC-SHA256(key = Base64.decode(AUTH_SECRET_B64), message = timestampSec) as lowercase hex.
      */
     fun signTimestamp(timestampSec: String, secretBytes: ByteArray = decodedAuthSecret): String {
-        val mac = Mac.getInstance(HMAC_SHA256)
-        mac.init(SecretKeySpec(secretBytes, HMAC_SHA256))
+        val mac = if (secretBytes === decodedAuthSecret) {
+            defaultMac.get()!!
+        } else {
+            Mac.getInstance(HMAC_SHA256).apply { init(SecretKeySpec(secretBytes, HMAC_SHA256)) }
+        }
         val digest = mac.doFinal(timestampSec.toByteArray(StandardCharsets.UTF_8))
         val chars = CharArray(digest.size * 2)
         for (i in digest.indices) {
@@ -115,10 +127,18 @@ object CopyMangaCrypto {
             result = result.dropLast(5) + ".jpg"
         }
 
-        // Optional custom CDN host replacement
+        // Optional custom CDN host replacement (validated, preserves explicit http://)
         if (customImageHost.isNotBlank()) {
-            val cleanHost = customImageHost.removePrefix("https://").removePrefix("http://").trimEnd('/')
-            result = result.replaceFirst(HOST_PREFIX_REGEX, "https://$cleanHost")
+            val trimmedHost = customImageHost.trim().trimEnd('/')
+            val normalizedHost = if (trimmedHost.startsWith("http://") || trimmedHost.startsWith("https://")) {
+                trimmedHost
+            } else {
+                "https://$trimmedHost"
+            }
+            val rewritten = result.replaceFirst(HOST_PREFIX_REGEX, normalizedHost)
+            if (rewritten.toHttpUrlOrNull() != null) {
+                result = rewritten
+            }
         }
         return result
     }

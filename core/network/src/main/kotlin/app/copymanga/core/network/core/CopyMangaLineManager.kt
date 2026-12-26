@@ -43,11 +43,23 @@ class CopyMangaLineManager(
             .build()
     }
 
+    private val requestIdClient: OkHttpClient by lazy {
+        client.newBuilder()
+            .cache(null)
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(4, TimeUnit.SECONDS)
+            .callTimeout(5, TimeUnit.SECONDS)
+            .build()
+    }
+
     @Volatile
     private var cachedRequestId: String = ""
 
     @Volatile
     private var requestIdFetchedAtMs: Long = 0L
+
+    @Volatile
+    private var requestIdFailedAtMs: Long = 0L
 
     fun getActiveApiHost(): String {
         val custom = preferences.customApiHost().get().trim()
@@ -83,7 +95,10 @@ class CopyMangaLineManager(
             .map(::normalizeHost)
             .filter { it.toHttpUrlOrNull() != null }
         if (normalized.isEmpty()) return
-        val merged = (preferences.cachedApiHosts().get() + normalized).toSet()
+        val merged = (preferences.cachedApiHosts().get() + normalized)
+            .distinct()
+            .takeLast(MAX_CACHED_HOSTS)
+            .toSet()
         preferences.cachedApiHosts().set(merged)
     }
 
@@ -100,30 +115,39 @@ class CopyMangaLineManager(
         if (cachedRequestId.isNotBlank() && now - requestIdFetchedAtMs < REQUEST_ID_TTL_MS) {
             return cachedRequestId
         }
+        if (now - requestIdFailedAtMs < REQUEST_ID_FAIL_BACKOFF_MS) {
+            return ""
+        }
         return requestIdMutex.withLock {
             val recheckNow = System.currentTimeMillis()
             if (cachedRequestId.isNotBlank() && recheckNow - requestIdFetchedAtMs < REQUEST_ID_TTL_MS) {
                 return@withLock cachedRequestId
             }
+            if (recheckNow - requestIdFailedAtMs < REQUEST_ID_FAIL_BACKOFF_MS) {
+                return@withLock ""
+            }
             withContext(Dispatchers.IO) {
-                runCatching {
+                val fetched = suspendRunCatching {
                     val req = Request.Builder()
                         .url(CopyMangaConstants.REQUEST_ID_URL)
                         .cacheControl(CacheControl.FORCE_NETWORK)
                         .get()
                         .build()
-                    client.newCall(req).execute().use { resp ->
+                    requestIdClient.newCall(req).awaitResponse().use { resp ->
                         if (!resp.isSuccessful) return@use ""
                         val body = resp.body.string()
                         val root = json.parseToJsonElement(body).jsonObject
                         root["results"]?.jsonObject?.get("request_id")?.jsonPrimitive?.contentOrNull.orEmpty()
                     }
-                }.getOrDefault("").also { id ->
-                    if (id.isNotBlank()) {
-                        cachedRequestId = id
-                        requestIdFetchedAtMs = System.currentTimeMillis()
-                    }
+                }.getOrDefault("")
+                if (fetched.isNotBlank()) {
+                    cachedRequestId = fetched
+                    requestIdFetchedAtMs = System.currentTimeMillis()
+                    requestIdFailedAtMs = 0L
+                } else {
+                    requestIdFailedAtMs = System.currentTimeMillis()
                 }
+                fetched
             }
         }
     }
@@ -175,6 +199,8 @@ class CopyMangaLineManager(
 
     companion object {
         private const val REQUEST_ID_TTL_MS = 5 * 60 * 1000L
+        private const val REQUEST_ID_FAIL_BACKOFF_MS = 30 * 1000L
+        private const val MAX_CACHED_HOSTS = 20
 
         fun normalizeHost(host: String): String {
             val trimmed = host.trim().trimEnd('/')
@@ -189,7 +215,10 @@ class CopyMangaLineManager(
             val trimmed = host.trim()
             if (trimmed.isBlank()) return true
             val url = normalizeHost(trimmed).toHttpUrlOrNull() ?: return false
-            return url.host.isNotBlank() && !url.host.contains(" ")
+            return url.host.isNotBlank() &&
+                !url.host.contains(" ") &&
+                url.encodedPath == "/" &&
+                url.query == null
         }
     }
 }

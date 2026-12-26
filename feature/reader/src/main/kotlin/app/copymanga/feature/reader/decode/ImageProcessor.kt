@@ -12,10 +12,13 @@ import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import tachiyomi.decoder.ImageDecoder
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
 /**
@@ -95,6 +98,25 @@ object ImageProcessor {
         return w > h * 1.15f
     }
 
+    private val processLocks = ConcurrentHashMap<String, Mutex>()
+
+    private fun writeJpegAtomically(bmp: Bitmap, targetFile: File, quality: Int = 92) {
+        val tmpFile = File(targetFile.parentFile, "${targetFile.name}.${System.nanoTime()}.tmp")
+        try {
+            tmpFile.outputStream().use { out ->
+                bmp.compress(Bitmap.CompressFormat.JPEG, quality, out)
+            }
+            if (targetFile.exists()) targetFile.delete()
+            if (!tmpFile.renameTo(targetFile)) {
+                tmpFile.copyTo(targetFile, overwrite = true)
+                tmpFile.delete()
+            }
+        } catch (t: Throwable) {
+            tmpFile.delete()
+            throw t
+        }
+    }
+
     /**
      * Applies optional wide-image splitting or 90-degree rotation, caching transformed outputs
      * under `cacheDir/reader_processed/` so subsequent binds are instantaneous.
@@ -124,26 +146,34 @@ object ImageProcessor {
             if (firstFile.exists() && firstFile.length() > 0L && secondFile.exists() && secondFile.length() > 0L) {
                 return@withContext ProcessedPages(listOf(firstFile, secondFile), isSplit = true, isWideSource = true)
             }
-            val bitmap = decodeBitmap(sourceFile) ?: return@withContext ProcessedPages(listOf(sourceFile), isWideSource = true)
-            try {
-                val halfW = bitmap.width / 2
-                val leftBmp = Bitmap.createBitmap(bitmap, 0, 0, halfW, bitmap.height)
-                val rightBmp = Bitmap.createBitmap(bitmap, halfW, 0, bitmap.width - halfW, bitmap.height)
-                try {
-                    val ordered = if (rightFirst) listOf(rightBmp to firstFile, leftBmp to secondFile)
-                    else listOf(leftBmp to firstFile, rightBmp to secondFile)
-                    ordered.forEach { (bmp, outFile) ->
-                        outFile.outputStream().use { out ->
-                            bmp.compress(Bitmap.CompressFormat.JPEG, 92, out)
-                        }
-                    }
-                    return@withContext ProcessedPages(listOf(firstFile, secondFile), isSplit = true, isWideSource = true)
-                } finally {
-                    leftBmp.recycle()
-                    rightBmp.recycle()
+            val lock = processLocks.computeIfAbsent("${baseKey}_split_$rightFirst") { Mutex() }
+            return@withContext lock.withLock {
+                if (firstFile.exists() && firstFile.length() > 0L && secondFile.exists() && secondFile.length() > 0L) {
+                    return@withLock ProcessedPages(listOf(firstFile, secondFile), isSplit = true, isWideSource = true)
                 }
-            } finally {
-                bitmap.recycle()
+                val bitmap = decodeBitmap(sourceFile)
+                    ?: return@withLock ProcessedPages(listOf(sourceFile), isWideSource = true)
+                try {
+                    val halfW = bitmap.width / 2
+                    val leftOut = if (rightFirst) secondFile else firstFile
+                    val rightOut = if (rightFirst) firstFile else secondFile
+
+                    val leftBmp = Bitmap.createBitmap(bitmap, 0, 0, halfW, bitmap.height)
+                    try {
+                        writeJpegAtomically(leftBmp, leftOut)
+                    } finally {
+                        leftBmp.recycle()
+                    }
+                    val rightBmp = Bitmap.createBitmap(bitmap, halfW, 0, bitmap.width - halfW, bitmap.height)
+                    try {
+                        writeJpegAtomically(rightBmp, rightOut)
+                    } finally {
+                        rightBmp.recycle()
+                    }
+                    ProcessedPages(listOf(firstFile, secondFile), isSplit = true, isWideSource = true)
+                } finally {
+                    bitmap.recycle()
+                }
             }
         }
 
@@ -153,20 +183,25 @@ object ImageProcessor {
             if (rotFile.exists() && rotFile.length() > 0L) {
                 return@withContext ProcessedPages(listOf(rotFile), isRotated = true, isWideSource = true)
             }
-            val bitmap = decodeBitmap(sourceFile) ?: return@withContext ProcessedPages(listOf(sourceFile), isWideSource = true)
-            try {
-                val matrix = Matrix().apply { postRotate(angle) }
-                val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-                try {
-                    rotFile.outputStream().use { out ->
-                        rotated.compress(Bitmap.CompressFormat.JPEG, 92, out)
-                    }
-                    return@withContext ProcessedPages(listOf(rotFile), isRotated = true, isWideSource = true)
-                } finally {
-                    if (rotated !== bitmap) rotated.recycle()
+            val lock = processLocks.computeIfAbsent("${baseKey}_rot_${angle.toInt()}") { Mutex() }
+            return@withContext lock.withLock {
+                if (rotFile.exists() && rotFile.length() > 0L) {
+                    return@withLock ProcessedPages(listOf(rotFile), isRotated = true, isWideSource = true)
                 }
-            } finally {
-                bitmap.recycle()
+                val bitmap = decodeBitmap(sourceFile)
+                    ?: return@withLock ProcessedPages(listOf(sourceFile), isWideSource = true)
+                try {
+                    val matrix = Matrix().apply { postRotate(angle) }
+                    val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+                    try {
+                        writeJpegAtomically(rotated, rotFile)
+                        ProcessedPages(listOf(rotFile), isRotated = true, isWideSource = true)
+                    } finally {
+                        if (rotated !== bitmap) rotated.recycle()
+                    }
+                } finally {
+                    bitmap.recycle()
+                }
             }
         }
 
@@ -270,13 +305,18 @@ object ImageProcessor {
             }
             val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
                 ?: error("无法创建相册文件")
-            resolver.openOutputStream(uri)?.use { out ->
-                sourceFile.inputStream().use { input -> input.copyTo(out) }
-            } ?: error("无法写入相册")
+            try {
+                resolver.openOutputStream(uri)?.use { out ->
+                    sourceFile.inputStream().use { input -> input.copyTo(out) }
+                } ?: error("无法写入相册")
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
-                resolver.update(uri, done, null, null)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+                    resolver.update(uri, done, null, null)
+                }
+            } catch (t: Throwable) {
+                runCatching { resolver.delete(uri, null, null) }
+                throw t
             }
             displayName
         }

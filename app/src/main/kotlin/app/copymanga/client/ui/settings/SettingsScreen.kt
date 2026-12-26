@@ -1,7 +1,6 @@
 package app.copymanga.client.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -9,21 +8,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CleaningServices
-import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.ScreenLockPortrait
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VideoLibrary
-import androidx.compose.material.icons.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.WbSunny
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,10 +26,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.copymanga.client.BuildConfig
-import app.copymanga.client.ui.components.CmChip
 import app.copymanga.client.ui.components.CmLargeTopBar
 import app.copymanga.client.ui.components.CmListGroup
 import app.copymanga.client.ui.components.ReaderQualityQuickDialog
@@ -48,10 +38,11 @@ import app.copymanga.client.util.asState
 import app.copymanga.client.util.koinGet
 import app.copymanga.client.util.toast
 import app.copymanga.core.data.download.ChapterStorage
+import app.copymanga.core.data.prefs.ImageScaleType
+import app.copymanga.core.data.prefs.ReaderBackground
 import app.copymanga.core.data.prefs.ReaderOrientation
 import app.copymanga.core.data.prefs.ReaderPreferences
 import app.copymanga.core.data.prefs.ReadingMode
-import app.copymanga.core.data.prefs.TapZoneLayout
 import app.copymanga.core.network.core.CopyMangaPreferences
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -79,15 +70,13 @@ class SettingsScreen : CmScreen() {
 
         val readingModeVal by remember { readerPrefs.defaultReadingMode().asState(scope) }
         val orientationVal by remember { readerPrefs.defaultOrientation().asState(scope) }
-        val tapZoneVal by remember { readerPrefs.tapZoneLayout().asState(scope) }
-        val cropBorders by remember { readerPrefs.cropBorders().asState(scope) }
-        val volumeKeys by remember { readerPrefs.volumeKeysEnabled().asState(scope) }
-        val keepScreenOn by remember { readerPrefs.keepScreenOn().asState(scope) }
+        val scaleTypeVal by remember { readerPrefs.imageScaleType().asState(scope) }
+        val bgVal by remember { readerPrefs.backgroundColor().asState(scope) }
+        val preloadPages by remember { readerPrefs.preloadPages().asState(scope) }
 
         var showQualityDialog by remember { mutableStateOf(false) }
         var showModeDialog by remember { mutableStateOf(false) }
         var showOrientationDialog by remember { mutableStateOf(false) }
-        var showTapZoneDialog by remember { mutableStateOf(false) }
 
         Scaffold(
             modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -143,7 +132,12 @@ class SettingsScreen : CmScreen() {
                 }
 
                 item {
-                    CmListGroup(title = "漫画阅读器默认项") {
+                    val readerSummary = listOf(
+                        ImageScaleType.fromValue(scaleTypeVal).label,
+                        "${ReaderBackground.fromValue(bgVal).label}背景",
+                        "预加载 ${preloadPages.coerceIn(1, 6)} 页",
+                    ).joinToString(" · ")
+                    CmListGroup(title = "漫画阅读器") {
                         item(
                             icon = Icons.Rounded.MenuBook,
                             title = "默认阅读模式",
@@ -152,35 +146,15 @@ class SettingsScreen : CmScreen() {
                         )
                         item(
                             icon = Icons.Rounded.ScreenLockPortrait,
-                            title = "屏幕方向",
+                            title = "默认屏幕方向",
                             subtitle = ReaderOrientation.fromValue(orientationVal).label,
                             onClick = { showOrientationDialog = true },
                         )
                         item(
-                            icon = Icons.Rounded.TouchApp,
-                            title = "点击翻页热区",
-                            subtitle = TapZoneLayout.fromValue(tapZoneVal).label,
-                            onClick = { showTapZoneDialog = true },
-                        )
-                        switchItem(
-                            icon = Icons.Rounded.Crop,
-                            title = "自动裁切白边",
-                            subtitle = "阅读时智能裁除漫画页面四周空白边缘",
-                            checked = cropBorders,
-                            onCheckedChange = { readerPrefs.cropBorders().set(it) },
-                        )
-                        switchItem(
-                            icon = Icons.Rounded.VolumeUp,
-                            title = "音量键翻页",
-                            subtitle = "使用手机音量加减键切换上下页",
-                            checked = volumeKeys,
-                            onCheckedChange = { readerPrefs.volumeKeysEnabled().set(it) },
-                        )
-                        switchItem(
-                            icon = Icons.Rounded.WbSunny,
-                            title = "阅读时保持屏幕常亮",
-                            checked = keepScreenOn,
-                            onCheckedChange = { readerPrefs.keepScreenOn().set(it) },
+                            icon = Icons.Rounded.Tune,
+                            title = "阅读器高级设置",
+                            subtitle = readerSummary,
+                            onClick = { navigator.push(ReaderSettingsScreen()) },
                         )
                     }
                 }
@@ -222,7 +196,7 @@ class SettingsScreen : CmScreen() {
         }
 
         if (showModeDialog) {
-            OptionPickerDialog(
+            ReaderOptionPickerDialog(
                 title = "默认阅读模式",
                 options = ReadingMode.entries.map { it.value to it.label },
                 selected = readingModeVal,
@@ -235,8 +209,8 @@ class SettingsScreen : CmScreen() {
         }
 
         if (showOrientationDialog) {
-            OptionPickerDialog(
-                title = "屏幕方向",
+            ReaderOptionPickerDialog(
+                title = "默认屏幕方向",
                 options = ReaderOrientation.entries.map { it.value to it.label },
                 selected = orientationVal,
                 onSelect = {
@@ -246,46 +220,5 @@ class SettingsScreen : CmScreen() {
                 onDismiss = { showOrientationDialog = false },
             )
         }
-
-        if (showTapZoneDialog) {
-            OptionPickerDialog(
-                title = "点击翻页热区",
-                options = TapZoneLayout.entries.map { it.value to it.label },
-                selected = tapZoneVal,
-                onSelect = {
-                    readerPrefs.tapZoneLayout().set(it)
-                    showTapZoneDialog = false
-                },
-                onDismiss = { showTapZoneDialog = false },
-            )
-        }
     }
-}
-
-@Composable
-private fun OptionPickerDialog(
-    title: String,
-    options: List<Pair<Int, String>>,
-    selected: Int,
-    onSelect: (Int) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                options.forEach { (value, label) ->
-                    CmChip(
-                        label = label,
-                        selected = value == selected,
-                        onClick = { onSelect(value) },
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("关闭") }
-        },
-    )
 }

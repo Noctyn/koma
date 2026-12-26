@@ -33,7 +33,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Update
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -79,6 +79,7 @@ import app.copymanga.client.ui.design.cm
 import app.copymanga.client.ui.design.cmPressable
 import app.copymanga.client.ui.download.DownloadQueueScreen
 import app.copymanga.client.ui.history.HistoryScreen
+import app.copymanga.client.ui.settings.ReaderSettingsScreen
 import app.copymanga.client.ui.settings.SettingsScreen
 import app.copymanga.client.util.toast
 import app.copymanga.client.util.koinGet
@@ -385,27 +386,27 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
                 item(
                     icon = Icons.Rounded.History,
                     title = "本地阅读历史",
-                    subtitle = "漫画、轻小说、动画、写真统一时间轴",
+                    subtitle = if (hideMediaHub) "本地漫画浏览记录时间轴" else "漫画、轻小说、动画、写真统一时间轴",
                     iconTint = cs.tertiary,
                     onClick = { navigator.push(HistoryScreen()) },
-                )
-                item(
-                    icon = Icons.Rounded.Download,
-                    title = "离线下载管理",
-                    subtitle = "查看本地缓存与离线下载队列",
-                    iconTint = cs.secondary,
-                    onClick = { navigator.push(DownloadQueueScreen) },
                 )
             }
         }
 
         val settingsGroupContent: @Composable () -> Unit = {
             val cs = MaterialTheme.colorScheme
-            CmListGroup(title = "应用") {
+            CmListGroup(title = "应用与偏好") {
+                item(
+                    icon = Icons.Rounded.Tune,
+                    title = "漫画阅读器设置",
+                    subtitle = "阅读模式、缩放双页、条漫留白、热区与护眼滤镜",
+                    iconTint = cs.secondary,
+                    onClick = { navigator.push(ReaderSettingsScreen()) },
+                )
                 item(
                     icon = Icons.Rounded.Settings,
                     title = "应用设置",
-                    subtitle = "外观与毛玻璃、线路画质、书架分类与阅读器",
+                    subtitle = "外观与毛玻璃、网络画质、清理缓存与关于",
                     iconTint = cs.primary,
                     onClick = { navigator.push(SettingsScreen()) },
                 )

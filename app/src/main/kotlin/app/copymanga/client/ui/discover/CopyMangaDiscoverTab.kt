@@ -94,6 +94,7 @@ import coil3.compose.AsyncImage
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import app.copymanga.client.util.asState
+import app.copymanga.client.ui.design.LocalCmWindowLayout
 import app.copymanga.client.util.isTabletUi
 import app.copymanga.core.network.api.CopyMangaApiService
 import app.copymanga.core.network.core.CopyMangaPreferences
@@ -172,7 +173,8 @@ data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
         val pagerState = rememberPagerState(initialPage = 0, pageCount = { subTabs.size })
         var pendingFilterTop by remember { mutableStateOf<String?>(null) }
         val tabHazeState = remember { HazeState() }
-        val isTablet = isTabletUi()
+        val windowLayout = LocalCmWindowLayout.current
+        val isTablet = windowLayout.isTablet
         var topBarHeight by remember { mutableStateOf(if (isTablet) 76.dp else 128.dp) }
         val bottomBarPadding = LocalCmBottomBarPadding.current
         val copyMangaPrefs = remember { koinGet<CopyMangaPreferences>() }
@@ -313,10 +315,11 @@ data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
                     "搜索漫画、轻小说、动画、写真…"
                 }
                 if (isTablet) {
+                    val isExpanded = windowLayout.isExpanded
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = CmSpace.lg, vertical = 10.dp),
+                            .padding(horizontal = windowLayout.horizontalPadding, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -324,40 +327,55 @@ data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
                             tabs = subTabs,
                             pagerState = pagerState,
                             onTabClick = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
-                            modifier = Modifier.width(380.dp),
+                            modifier = Modifier.width(if (isExpanded) 380.dp else 320.dp),
                         )
                         Spacer(Modifier.weight(1f))
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.82f),
-                            modifier = Modifier
-                                .widthIn(min = 240.dp, max = 360.dp)
-                                .height(40.dp)
-                                .clip(CircleShape)
-                                .border(0.5.dp, cm.cardBorder, CircleShape)
-                                .cmPressable(pressedScale = 0.98f) {
-                                    navigator.push(CopyMangaSearchScreen())
-                                },
-                        ) {
-                            Row(
+                        if (isExpanded) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.82f),
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    .widthIn(min = 220.dp, max = 360.dp)
+                                    .height(40.dp)
+                                    .clip(CircleShape)
+                                    .border(0.5.dp, cm.cardBorder, CircleShape)
+                                    .cmPressable(pressedScale = 0.98f) {
+                                        navigator.push(CopyMangaSearchScreen())
+                                    },
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = searchHintText,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        } else {
+                            CmGlassIconButton(
+                                onClick = { navigator.push(CopyMangaSearchScreen()) },
+                                hazeState = tabHazeState,
+                                size = 40.dp,
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Search,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Text(
-                                    text = searchHintText,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                    contentDescription = "搜索",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(19.dp),
                                 )
                             }
                         }
@@ -556,7 +574,8 @@ private fun FeaturedHomeSubTab(
                     // 3. 漫画推荐 (adaptive grid + paired capsule ButtonRow)
                     if (recs.isNotEmpty()) {
                         item(key = "recs") {
-                            val isTablet = isTabletUi()
+                            val windowLayout = LocalCmWindowLayout.current
+        val isTablet = windowLayout.isTablet
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 CopyMangaSectionHeader(title = "漫画推荐")
                                 HomeThreeColumnGrid(
@@ -1252,8 +1271,17 @@ private fun HeroBannerCarousel(
                     targetValue = 1f,
                     animationSpec = tween(durationMillis = 4500, easing = LinearEasing),
                 )
-                val next = (pagerState.settledPage + 1) % banners.size
+                val current = pagerState.settledPage
+                val next = if (!pagerState.canScrollForward) {
+                    0
+                } else {
+                    (current + 1) % banners.size
+                }
                 pagerState.animateScrollToPage(next)
+                // If fixed-width tablet pager hit max scroll offset without changing settledPage, loop to 0
+                if (next != 0 && pagerState.settledPage == current) {
+                    pagerState.animateScrollToPage(0)
+                }
             }
         }
     }

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,13 +36,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.MenuOpen
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
@@ -474,6 +480,213 @@ fun CmGlassIconButton(
             .cmPressable(pressedScale = 0.92f, onClick = onClick),
     ) {
         content()
+    }
+}
+
+/**
+ * Modern Material 3 Expressive expandable Navigation Rail for Medium / Expanded / Large tablets.
+ * - Compact mode (80.dp): stacked icon + short label with pill indicator.
+ * - Expanded mode (216.dp): horizontal icon + label capsule with brand header & quick-search pill.
+ */
+@Composable
+fun CmAdaptiveNavigationRail(
+    items: List<CmNavItem>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    expanded: Boolean,
+    canExpand: Boolean,
+    onToggleExpand: () -> Unit,
+    onSearchClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cm = MaterialTheme.cm
+    val isDark = MaterialTheme.cmIsDark
+    val effectiveExpanded = expanded && canExpand
+    val railWidth by animateDpAsState(
+        targetValue = if (effectiveExpanded) 216.dp else 80.dp,
+        animationSpec = CmMotion.indicator,
+        label = "cmRailWidth",
+    )
+    val safeIndex = selectedIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
+
+    Column(
+        modifier = modifier
+            .width(railWidth)
+            .fillMaxHeight()
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .displayCutoutPadding()
+            .padding(horizontal = if (effectiveExpanded) 12.dp else 8.dp, vertical = 12.dp),
+        horizontalAlignment = if (effectiveExpanded) Alignment.Start else Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        // Header: Expand/collapse toggle + App brand title when expanded
+        if (canExpand) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (effectiveExpanded) 4.dp else 0.dp),
+            ) {
+                IconButton(
+                    onClick = onToggleExpand,
+                    modifier = Modifier.size(44.dp),
+                ) {
+                    Icon(
+                        imageVector = if (effectiveExpanded) {
+                            Icons.AutoMirrored.Rounded.MenuOpen
+                        } else {
+                            Icons.Rounded.Menu
+                        },
+                        contentDescription = if (effectiveExpanded) "收起导航栏" else "展开导航栏",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (effectiveExpanded) {
+                    Text(
+                        text = "格间 Koma",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        // Quick Search action pill (high-frequency tablet shortcut)
+        Surface(
+            onClick = onSearchClick,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (isDark) 0.72f else 0.85f),
+            modifier = if (effectiveExpanded) {
+                Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+            } else {
+                Modifier.size(48.dp)
+            },
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = if (effectiveExpanded) 14.dp else 0.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (effectiveExpanded) Arrangement.Start else Arrangement.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = "搜索",
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(20.dp),
+                )
+                if (effectiveExpanded) {
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = "搜索作品",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        // Destination items
+        items.forEachIndexed { index, item ->
+            val selected = index == safeIndex
+            val containerColor by animateColorAsState(
+                targetValue = if (selected) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.88f else 0.95f)
+                } else {
+                    Color.Transparent
+                },
+                label = "cmRailItemBg",
+            )
+            val contentColor by animateColorAsState(
+                targetValue = if (selected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                label = "cmRailItemFg",
+            )
+            val borderColor = if (selected) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
+            } else {
+                Color.Transparent
+            }
+
+            if (effectiveExpanded) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(CircleShape)
+                        .background(containerColor)
+                        .border(0.6.dp, borderColor, CircleShape)
+                        .clickable { onSelect(index) }
+                        .padding(horizontal = 16.dp),
+                ) {
+                    CompositionLocalProvider(LocalContentColor provides contentColor) {
+                        item.icon()
+                        Text(
+                            text = item.title,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            ),
+                            color = contentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            } else {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { onSelect(index) },
+                        )
+                        .padding(vertical = 4.dp),
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .width(56.dp)
+                            .height(34.dp)
+                            .clip(CircleShape)
+                            .background(containerColor)
+                            .border(0.6.dp, borderColor, CircleShape),
+                    ) {
+                        CompositionLocalProvider(LocalContentColor provides contentColor) {
+                            item.icon()
+                        }
+                    }
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        ),
+                        color = contentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
     }
 }
 

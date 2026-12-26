@@ -1,5 +1,7 @@
 package app.copymanga.client.ui.profile
 
+import app.copymanga.client.util.CmCenteredPane
+
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -150,12 +152,16 @@ class LineSettingsScreen : Screen() {
                 )
             },
         ) { padding ->
-            LazyColumn(
-                contentPadding = PaddingValues(CmSpace.md),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+            CmCenteredPane(
+                maxWidth = 760.dp,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
+            ) {
+            LazyColumn(
+                contentPadding = PaddingValues(CmSpace.md),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.fillMaxSize(),
             ) {
                 item(key = "region_quality") {
                     val cardShape = RoundedCornerShape(CmRadius.lg)
@@ -402,6 +408,7 @@ class LineSettingsScreen : Screen() {
                         }
                     }
                 }
+            }
             }
         }
     }

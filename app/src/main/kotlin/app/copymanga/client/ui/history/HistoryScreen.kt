@@ -1,5 +1,7 @@
 package app.copymanga.client.ui.history
 
+import app.copymanga.client.util.CmCenteredPane
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -131,10 +133,14 @@ class HistoryScreen : CmScreen() {
                 )
             },
         ) { padding ->
-            Column(
+            CmCenteredPane(
+                maxWidth = 840.dp,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
+            ) {
+            Column(
+                modifier = Modifier.fillMaxSize(),
             ) {
                 CmSegmentedTabs(
                     tabs = filters.map { it.first },
@@ -231,6 +237,7 @@ class HistoryScreen : CmScreen() {
                         }
                     }
                 }
+            }
             }
         }
 

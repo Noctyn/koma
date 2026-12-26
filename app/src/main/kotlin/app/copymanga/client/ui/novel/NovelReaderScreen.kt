@@ -13,8 +13,10 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +33,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -80,9 +83,17 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -93,12 +104,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import app.copymanga.client.ui.components.CmLoading
 import app.copymanga.client.ui.components.CopyMangaErrorView
+import app.copymanga.client.ui.design.LocalCmWindowLayout
 import app.copymanga.client.util.CmScreen as Screen
 import app.copymanga.client.util.koinGet
 import app.copymanga.core.data.repository.CopyMangaProgressStore
@@ -360,10 +374,49 @@ class NovelReaderScreen(
             }
         }
 
+        val readerFocusRequester = remember { FocusRequester() }
+        LaunchedEffect(Unit) {
+            runCatching { readerFocusRequester.requestFocus() }
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(paperTheme.background)
+                .focusRequester(readerFocusRequester)
+                .focusable()
+                .onPreviewKeyEvent { keyEvent ->
+                    if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    val stepPx = (viewportSize.height.toFloat().coerceAtLeast(400f)) * 0.82f
+                    when (keyEvent.key) {
+                        Key.DirectionDown, Key.DirectionRight, Key.PageDown -> {
+                            scope.launch { listState.animateScrollBy(stepPx) }
+                            true
+                        }
+                        Key.DirectionUp, Key.DirectionLeft, Key.PageUp -> {
+                            scope.launch { listState.animateScrollBy(-stepPx) }
+                            true
+                        }
+                        Key.Spacebar -> {
+                            val dir = if (keyEvent.isShiftPressed) -1f else 1f
+                            scope.launch { listState.animateScrollBy(stepPx * dir) }
+                            true
+                        }
+                        Key.M -> {
+                            showChrome = !showChrome
+                            true
+                        }
+                        Key.Escape -> {
+                            when {
+                                showToc -> { showToc = false; true }
+                                showSettings -> { showSettings = false; true }
+                                showChrome -> { showChrome = false; true }
+                                else -> { navigator.pop(); true }
+                            }
+                        }
+                        else -> false
+                    }
+                }
                 .onSizeChanged { viewportSize = it },
         ) {
             when {
@@ -383,15 +436,7 @@ class NovelReaderScreen(
                     )
                 }
                 else -> {
-                    LazyColumn(
-                        state = listState,
-                        contentPadding = PaddingValues(
-                            start = horizontalPadding.dp,
-                            end = horizontalPadding.dp,
-                            top = 48.dp,
-                            bottom = 86.dp,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(paragraphSpacing.dp),
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .pointerInput(viewportSize) {
@@ -413,6 +458,20 @@ class NovelReaderScreen(
                                     },
                                 )
                             },
+                    ) {
+                    LazyColumn(
+                        state = listState,
+                        contentPadding = PaddingValues(
+                            start = horizontalPadding.dp,
+                            end = horizontalPadding.dp,
+                            top = 48.dp,
+                            bottom = 86.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(paragraphSpacing.dp),
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .widthIn(max = 760.dp)
+                            .fillMaxSize(),
                     ) {
                         item(key = "vol_title") {
                             Column(
@@ -505,6 +564,7 @@ class NovelReaderScreen(
                                 }
                             }
                         }
+                    }
                     }
                 }
             }
@@ -688,6 +748,7 @@ class NovelReaderScreen(
                         val capsuleShape = RoundedCornerShape(24.dp)
                         Row(
                             modifier = Modifier
+                                .widthIn(max = 620.dp)
                                 .fillMaxWidth()
                                 .clip(capsuleShape)
                                 .background(paperTheme.bar)
@@ -760,6 +821,7 @@ class NovelReaderScreen(
                     val dockShape = RoundedCornerShape(22.dp)
                     Row(
                         modifier = Modifier
+                            .widthIn(max = 620.dp)
                             .fillMaxWidth()
                             .clip(dockShape)
                             .background(paperTheme.bar)
@@ -1159,6 +1221,71 @@ private fun NovelThemedBottomSheet(
     onDismissRequest: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val windowLayout = LocalCmWindowLayout.current
+    if (windowLayout.useSideSheet) {
+        val panelShape = RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)
+        Dialog(
+            onDismissRequest = onDismissRequest,
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+            ),
+        ) {
+            val view = LocalView.current
+            SideEffect {
+                val dialogWindow = (view.parent as? DialogWindowProvider)?.window
+                if (dialogWindow != null) {
+                    @Suppress("DEPRECATION")
+                    dialogWindow.navigationBarColor = AndroidColor.TRANSPARENT
+                    @Suppress("DEPRECATION")
+                    dialogWindow.statusBarColor = AndroidColor.TRANSPARENT
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        dialogWindow.isNavigationBarContrastEnforced = false
+                    }
+                    val controller = WindowCompat.getInsetsController(dialogWindow, view)
+                    controller.isAppearanceLightNavigationBars = isLightPaper
+                    controller.isAppearanceLightStatusBars = isLightPaper
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.36f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismissRequest,
+                    ),
+            ) {
+                Surface(
+                    shape = panelShape,
+                    color = paperTheme.bar.copy(alpha = 1f),
+                    contentColor = paperTheme.text,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .width(windowLayout.sideSheetWidth)
+                        .fillMaxHeight()
+                        .border(0.75.dp, paperTheme.text.copy(alpha = 0.10f), panelShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {},
+                        ),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
+                            .padding(top = 12.dp),
+                        content = content,
+                    )
+                }
+            }
+        }
+        return
+    }
+
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,

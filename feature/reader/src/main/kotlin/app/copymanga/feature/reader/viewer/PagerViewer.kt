@@ -134,8 +134,13 @@ class PagerViewer(
         pager.setCurrentItem(targetAdapterIndex, false)
         lastDisplayIndex = targetDisplayIndex
         val item = newItems[targetDisplayIndex]
-        if (item is ReaderDisplayItem.SinglePage) {
-            item.session.loader.loadPage(item.page.index, preloadFollowing = true)
+        when (item) {
+            is ReaderDisplayItem.SinglePage -> item.session.loader.loadPage(item.page.index, preloadFollowing = true)
+            is ReaderDisplayItem.DoublePage -> {
+                item.session.loader.loadPage(item.firstPage.index, preloadFollowing = true)
+                item.secondPage?.let { item.session.loader.loadPage(it.index, preloadFollowing = false) }
+            }
+            is ReaderDisplayItem.Transition -> Unit
         }
         onDisplayItemVisible(item)
     }

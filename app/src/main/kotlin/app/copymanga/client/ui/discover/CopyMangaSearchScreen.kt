@@ -1,5 +1,7 @@
 package app.copymanga.client.ui.discover
 
+import app.copymanga.client.util.adaptiveCardMinWidth
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.HorizontalDivider
@@ -374,7 +376,7 @@ class CopyMangaSearchScreen(
                                 )
                                 LazyVerticalGrid(
                                     state = gridState,
-                                    columns = GridCells.Adaptive(110.dp),
+                                    columns = GridCells.Adaptive(adaptiveCardMinWidth()),
                                     contentPadding = PaddingValues(16.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -450,7 +452,7 @@ class CopyMangaSearchScreen(
                                 )
                                 LazyVerticalGrid(
                                     state = gridState,
-                                    columns = GridCells.Adaptive(110.dp),
+                                    columns = GridCells.Adaptive(adaptiveCardMinWidth()),
                                     contentPadding = PaddingValues(16.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -527,7 +529,7 @@ class CopyMangaSearchScreen(
                                 )
                                 LazyVerticalGrid(
                                     state = gridState,
-                                    columns = GridCells.Adaptive(110.dp),
+                                    columns = GridCells.Adaptive(adaptiveCardMinWidth()),
                                     contentPadding = PaddingValues(16.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -606,7 +608,7 @@ class CopyMangaSearchScreen(
                                 )
                                 LazyVerticalGrid(
                                     state = gridState,
-                                    columns = GridCells.Adaptive(110.dp),
+                                    columns = GridCells.Adaptive(adaptiveCardMinWidth()),
                                     contentPadding = PaddingValues(16.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(14.dp),

@@ -76,6 +76,23 @@ enum class ZoomStartPosition(val value: Int, val label: String) {
     }
 }
 
+enum class DoublePageMode(val value: Int, val label: String) {
+    OFF(0, "关闭（始终单页）"),
+    ON(1, "始终双页"),
+    AUTO_LANDSCAPE(2, "平板横屏自动双页"),
+    ;
+
+    fun isEffective(isTabletLandscape: Boolean): Boolean = when (this) {
+        OFF -> false
+        ON -> true
+        AUTO_LANDSCAPE -> isTabletLandscape
+    }
+
+    companion object {
+        fun fromValue(value: Int): DoublePageMode = entries.firstOrNull { it.value == value } ?: AUTO_LANDSCAPE
+    }
+}
+
 enum class ColorFilterBlendMode(val value: Int, val label: String) {
     DEFAULT(0, "柔和叠加"),
     MULTIPLY(1, "正片叠底"),
@@ -109,6 +126,8 @@ class ReaderPreferences(private val store: PrefStore) {
     private val dualPageRotateToFitPref = store.getBoolean("reader_dual_page_rotate", false)
     private val dualPageRotateInvertPref = store.getBoolean("reader_dual_page_rotate_invert", false)
     private val doublePagesPref = store.getBoolean("reader_double_pages", false)
+    // -1 sentinel means unset (migrates seamlessly: legacy true -> ON, legacy false -> AUTO_LANDSCAPE)
+    private val doublePageModePref = store.getInt("reader_double_page_mode", -1)
     private val shiftDoublePagePref = store.getBoolean("reader_shift_double_page", false)
     private val webtoonSidePaddingPref = store.getInt("reader_webtoon_side_padding", 0)
     private val webtoonGapsPref = store.getBoolean("reader_webtoon_gaps", false)
@@ -157,6 +176,16 @@ class ReaderPreferences(private val store: PrefStore) {
     fun dualPageRotateToFit() = dualPageRotateToFitPref
     fun dualPageRotateInvert() = dualPageRotateInvertPref
     fun doublePages() = doublePagesPref
+    fun doublePageMode() = doublePageModePref
+    fun resolveDoublePageMode(rawMode: Int = doublePageModePref.get(), legacyDoublePages: Boolean = doublePagesPref.get()): DoublePageMode {
+        return if (rawMode >= 0) {
+            DoublePageMode.fromValue(rawMode)
+        } else if (legacyDoublePages) {
+            DoublePageMode.ON
+        } else {
+            DoublePageMode.AUTO_LANDSCAPE
+        }
+    }
     fun shiftDoublePage() = shiftDoublePagePref
 
     // ---- Webtoon Behavior ----

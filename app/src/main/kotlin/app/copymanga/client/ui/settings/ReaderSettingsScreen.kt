@@ -1,5 +1,7 @@
 package app.copymanga.client.ui.settings
 
+import app.copymanga.client.util.CmCenteredPane
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -82,6 +84,7 @@ import app.copymanga.client.util.asState
 import app.copymanga.client.util.koinGet
 import app.copymanga.client.util.toast
 import app.copymanga.core.data.prefs.ColorFilterBlendMode
+import app.copymanga.core.data.prefs.DoublePageMode
 import app.copymanga.core.data.prefs.ImageScaleType
 import app.copymanga.core.data.prefs.ReaderBackground
 import app.copymanga.core.data.prefs.ReaderOrientation
@@ -127,6 +130,10 @@ class ReaderSettingsScreen : CmScreen() {
         val landscapeZoom by remember { readerPrefs.landscapeZoom().asState(scope) }
         val doubleTapZoom by remember { readerPrefs.doubleTapZoom().asState(scope) }
         val doublePages by remember { readerPrefs.doublePages().asState(scope) }
+        val doublePageModeRaw by remember { readerPrefs.doublePageMode().asState(scope) }
+        val doublePageMode = remember(doublePageModeRaw, doublePages) {
+            readerPrefs.resolveDoublePageMode(doublePageModeRaw, doublePages)
+        }
         val shiftDoublePage by remember { readerPrefs.shiftDoublePage().asState(scope) }
         val dualPageSplit by remember { readerPrefs.dualPageSplit().asState(scope) }
         val dualPageSplitInvert by remember { readerPrefs.dualPageSplitInvert().asState(scope) }
@@ -154,6 +161,7 @@ class ReaderSettingsScreen : CmScreen() {
         val invertedColors by remember { readerPrefs.invertedColors().asState(scope) }
 
         // Active dialogs
+        var showDoublePageDialog by remember { mutableStateOf(false) }
         var showModeDialog by remember { mutableStateOf(false) }
         var showOrientationDialog by remember { mutableStateOf(false) }
         var showBgDialog by remember { mutableStateOf(false) }
@@ -182,10 +190,14 @@ class ReaderSettingsScreen : CmScreen() {
                 )
             },
         ) { padding ->
-            LazyColumn(
+            CmCenteredPane(
+                maxWidth = 760.dp,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
+            ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = CmSpace.md,
                     end = CmSpace.md,
@@ -280,14 +292,13 @@ class ReaderSettingsScreen : CmScreen() {
                             checked = doubleTapZoom,
                             onCheckedChange = { readerPrefs.doubleTapZoom().set(it) },
                         )
-                        switchItem(
+                        item(
                             icon = Icons.Rounded.ViewColumn,
                             title = "横屏 / 平板双页拼图",
-                            subtitle = "水平翻页模式下将两张单页并排合成跨页显示",
-                            checked = doublePages,
-                            onCheckedChange = { readerPrefs.doublePages().set(it) },
+                            subtitle = doublePageMode.label,
+                            onClick = { showDoublePageDialog = true },
                         )
-                        if (doublePages) {
+                        if (doublePageMode != DoublePageMode.OFF) {
                             switchItem(
                                 icon = Icons.Rounded.SwapHoriz,
                                 title = "双页封面偏移（错位对齐）",
@@ -449,9 +460,24 @@ class ReaderSettingsScreen : CmScreen() {
                     }
                 }
             }
+            }
         }
 
         // ---- Dialogs ----
+        if (showDoublePageDialog) {
+            ReaderOptionPickerDialog(
+                title = "双页并排显示策略",
+                options = DoublePageMode.entries.map { it.value to it.label },
+                selected = doublePageMode.value,
+                onSelect = {
+                    readerPrefs.doublePageMode().set(it)
+                    readerPrefs.doublePages().set(it == DoublePageMode.ON.value)
+                    showDoublePageDialog = false
+                },
+                onDismiss = { showDoublePageDialog = false },
+            )
+        }
+
         if (showModeDialog) {
             ReaderOptionPickerDialog(
                 title = "默认阅读模式",
@@ -675,6 +701,7 @@ class ReaderSettingsScreen : CmScreen() {
         prefs.landscapeZoom().set(true)
         prefs.doubleTapZoom().set(true)
         prefs.doublePages().set(false)
+    prefs.doublePageMode().set(DoublePageMode.AUTO_LANDSCAPE.value)
         prefs.shiftDoublePage().set(false)
         prefs.dualPageSplit().set(false)
         prefs.dualPageSplitInvert().set(false)

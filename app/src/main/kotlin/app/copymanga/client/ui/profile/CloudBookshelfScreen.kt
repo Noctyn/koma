@@ -1,5 +1,7 @@
 package app.copymanga.client.ui.profile
 
+import app.copymanga.client.util.adaptiveCardMinWidth
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -268,7 +270,7 @@ class CloudBookshelfScreen(
                                     } else {
                                         LazyVerticalGrid(
                                             state = gridState,
-                                            columns = GridCells.Adaptive(110.dp),
+                                            columns = GridCells.Adaptive(adaptiveCardMinWidth()),
                                             contentPadding = PaddingValues(16.dp),
                                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                                             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -337,7 +339,7 @@ class CloudBookshelfScreen(
                                     } else {
                                         LazyVerticalGrid(
                                             state = gridState,
-                                            columns = GridCells.Adaptive(110.dp),
+                                            columns = GridCells.Adaptive(adaptiveCardMinWidth()),
                                             contentPadding = PaddingValues(16.dp),
                                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                                             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -382,7 +384,7 @@ class CloudBookshelfScreen(
                                     } else {
                                         LazyVerticalGrid(
                                             state = gridState,
-                                            columns = GridCells.Adaptive(110.dp),
+                                            columns = GridCells.Adaptive(adaptiveCardMinWidth()),
                                             contentPadding = PaddingValues(16.dp),
                                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                                             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -429,7 +431,7 @@ class CloudBookshelfScreen(
                                     } else {
                                         LazyVerticalGrid(
                                             state = gridState,
-                                            columns = GridCells.Adaptive(120.dp),
+                                            columns = GridCells.Adaptive(adaptiveCardMinWidth(compact = 120.dp, medium = 160.dp, expanded = 176.dp)),
                                             contentPadding = PaddingValues(16.dp),
                                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                                             verticalArrangement = Arrangement.spacedBy(14.dp),

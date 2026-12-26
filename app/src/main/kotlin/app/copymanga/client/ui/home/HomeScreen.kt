@@ -3,28 +3,24 @@ package app.copymanga.client.ui.home
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,17 +31,21 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import app.copymanga.client.ui.bookshelf.BookshelfTab
+import app.copymanga.client.ui.components.CmAdaptiveNavigationRail
 import app.copymanga.client.ui.components.CmFloatingNavBar
 import app.copymanga.client.ui.components.CmNavItem
 import app.copymanga.client.ui.components.LocalCmBottomBarPadding
+import app.copymanga.client.ui.design.CmNavigationType
 import app.copymanga.client.ui.design.LocalCmHazeState
+import app.copymanga.client.ui.design.LocalCmWindowLayout
+import app.copymanga.client.ui.design.cm
 import app.copymanga.client.ui.discover.CopyMangaDiscoverTab
+import app.copymanga.client.ui.discover.CopyMangaSearchScreen
 import app.copymanga.client.ui.media.CopyMangaMediaHubTab
 import app.copymanga.client.ui.profile.CopyMangaProfileTab
 import app.copymanga.client.util.CmScreen
 import app.copymanga.client.util.CmTab
 import app.copymanga.client.util.collectAsState
-import app.copymanga.client.util.isTabletUi
 import app.copymanga.core.network.core.CopyMangaPreferences
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -64,7 +64,13 @@ object HomeScreen : CmScreen() {
         val scope = rememberCoroutineScope()
         val prefs = koinInject<CopyMangaPreferences>()
         val hideMediaHub by prefs.hideMediaHub().collectAsState()
-        val isTablet = isTabletUi()
+        val windowLayout = LocalCmWindowLayout.current
+        val navType = windowLayout.navigationType
+        val useRail = navType != CmNavigationType.BOTTOM_BAR
+
+        // Remember user rail preference; default expanded on Large (>=1200dp) tablets
+        var userExpandedRail by rememberSaveable { mutableStateOf<Boolean?>(null) }
+        val railExpanded = userExpandedRail ?: windowLayout.defaultExpandedRail
 
         val tabs: List<CmTab> = remember(hideMediaHub) {
             buildList {
@@ -139,47 +145,51 @@ object HomeScreen : CmScreen() {
 
             val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
+            // Single-slot movable content preserves active tab scroll & UI state across
+            // split-screen / foldable / rotation transitions across the 600dp breakpoint.
+            val tabContentSlot = remember(rootNavigator, hazeState) {
+                movableContentOf {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .hazeSource(state = hazeState),
+                    ) {
+                        CompositionLocalProvider(LocalNavigator provides rootNavigator) {
+                            CurrentTab()
+                        }
+                    }
+                }
+            }
+
             CompositionLocalProvider(
                 LocalCmHazeState provides hazeState,
-                LocalCmBottomBarPadding provides if (isTablet) navBarBottom + 24.dp else navBarBottom + 94.dp,
+                LocalCmBottomBarPadding provides if (useRail) navBarBottom + 24.dp else navBarBottom + 94.dp,
             ) {
-                if (isTablet) {
+                if (useRail) {
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(MaterialTheme.colorScheme.background),
                     ) {
-                        NavigationRail(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .statusBarsPadding()
-                                .navigationBarsPadding(),
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        ) {
-                            Spacer(Modifier.height(16.dp))
-                            tabs.forEachIndexed { index, tab ->
-                                val opts = tab.options
-                                NavigationRailItem(
-                                    selected = index == currentIndex,
-                                    onClick = { selectTab(index) },
-                                    icon = {
-                                        opts.icon?.let { painter ->
-                                            Icon(painter = painter, contentDescription = opts.title)
-                                        }
-                                    },
-                                    label = { Text(opts.title) },
-                                )
-                            }
-                        }
+                        CmAdaptiveNavigationRail(
+                            items = navItems,
+                            selectedIndex = currentIndex,
+                            onSelect = ::selectTab,
+                            expanded = railExpanded,
+                            canExpand = navType == CmNavigationType.EXPANDABLE_NAV_RAIL,
+                            onToggleExpand = { userExpandedRail = !railExpanded },
+                            onSearchClick = { rootNavigator.push(CopyMangaSearchScreen()) },
+                        )
+                        VerticalDivider(
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.cm.cardBorder,
+                        )
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight(),
                         ) {
-                            // Provide rootNavigator inside tabs so nested navigator.push(...) works across the app
-                            CompositionLocalProvider(LocalNavigator provides rootNavigator) {
-                                CurrentTab()
-                            }
+                            tabContentSlot()
                         }
                     }
                 } else {
@@ -189,15 +199,7 @@ object HomeScreen : CmScreen() {
                             .background(MaterialTheme.colorScheme.background)
                             .nestedScroll(nestedScrollConnection),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .hazeSource(state = hazeState),
-                        ) {
-                            CompositionLocalProvider(LocalNavigator provides rootNavigator) {
-                                CurrentTab()
-                            }
-                        }
+                        tabContentSlot()
 
                         CmFloatingNavBar(
                             items = navItems,

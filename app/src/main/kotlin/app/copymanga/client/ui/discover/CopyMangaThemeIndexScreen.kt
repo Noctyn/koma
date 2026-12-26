@@ -49,6 +49,7 @@ import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import app.copymanga.client.util.CmCenteredPane
 import app.copymanga.client.util.CmScreen as Screen
 import app.copymanga.core.network.api.CopyMangaApiService
 import app.copymanga.core.network.dto.NamedPathDto
@@ -154,6 +155,7 @@ class CopyMangaThemeIndexScreen : Screen() {
                             .fillMaxSize()
                             .padding(padding),
                     ) {
+                        CmCenteredPane(maxWidth = 960.dp, modifier = Modifier.fillMaxSize()) {
                         Column(modifier = Modifier.fillMaxSize()) {
                             // Keyword filter box
                             OutlinedTextField(
@@ -260,6 +262,7 @@ class CopyMangaThemeIndexScreen : Screen() {
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }

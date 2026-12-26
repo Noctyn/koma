@@ -1,5 +1,7 @@
 package app.copymanga.client.ui.comment
 
+import app.copymanga.client.util.CmCenteredPane
+
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import androidx.compose.foundation.background
@@ -150,8 +152,10 @@ class CopyMangaCommentsScreen(
                         .fillMaxWidth()
                         .border(0.5.dp, cm.cardBorder, barShape),
                 ) {
+                    CmCenteredPane(maxWidth = 840.dp) {
                     Column(
                         modifier = Modifier
+                            .fillMaxWidth()
                             .navigationBarsPadding()
                             .imePadding()
                             .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -221,13 +225,18 @@ class CopyMangaCommentsScreen(
                             }
                         }
                     }
+                    }
                 }
             },
         ) { padding ->
-            Column(
+            CmCenteredPane(
+                maxWidth = 840.dp,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
+            ) {
+            Column(
+                modifier = Modifier.fillMaxSize(),
             ) {
                 if (targetType == CommentTargetType.COMIC) {
                     Row(
@@ -365,6 +374,7 @@ class CopyMangaCommentsScreen(
                         }
                     }
                 }
+            }
             }
         }
 

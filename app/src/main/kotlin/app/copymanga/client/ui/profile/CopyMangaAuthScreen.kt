@@ -1,5 +1,7 @@
 package app.copymanga.client.ui.profile
 
+import app.copymanga.client.util.CmCenteredPane
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -137,10 +139,15 @@ class CopyMangaAuthScreen : Screen() {
                     )
                 },
             ) { padding ->
+                CmCenteredPane(
+                    maxWidth = 480.dp,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding),
+                ) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(padding)
                         .imePadding()
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 24.dp, vertical = 8.dp),
@@ -277,6 +284,7 @@ class CopyMangaAuthScreen : Screen() {
                             Text(if (mode == 0) "立即登录" else "注册并登录", fontWeight = FontWeight.Bold)
                         }
                     }
+                }
                 }
             }
         }

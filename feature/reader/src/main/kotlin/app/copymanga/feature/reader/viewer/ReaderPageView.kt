@@ -89,6 +89,44 @@ class ReaderPageView(
     private var primarySsiv: SubsamplingScaleImageView? = null
     private var loadedSignature: String? = null
     private var currentConfig: ReaderPageConfig = ReaderPageConfig()
+    private var spineAlignment: Int = Gravity.CENTER
+
+    fun setSpineAlignment(gravity: Int) {
+        if (spineAlignment == gravity) return
+        spineAlignment = gravity
+        primarySsiv?.let { updateSpreadSpineBounds(it) }
+    }
+
+    private fun updateSpreadSpineBounds(ssiv: SubsamplingScaleImageView) {
+        if (isWebtoon) return
+        val w = width
+        val h = height
+        if (w <= 0 || h <= 0) return
+        if (spineAlignment == Gravity.CENTER) {
+            val lp = ssiv.layoutParams as? LayoutParams
+            if (lp == null || lp.width != MATCH_PARENT || lp.gravity != Gravity.CENTER) {
+                ssiv.layoutParams = LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER)
+            }
+            return
+        }
+        val sw = ssiv.sWidth
+        val sh = ssiv.sHeight
+        if (sw <= 0 || sh <= 0) return
+        val fittedWidth = ((h.toFloat() * sw) / sh).toInt().coerceIn(1, w)
+        val lp = ssiv.layoutParams as? LayoutParams
+        if (lp == null || lp.width != fittedWidth || lp.gravity != spineAlignment) {
+            ssiv.layoutParams = LayoutParams(fittedWidth, MATCH_PARENT, spineAlignment)
+        }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w != oldw || h != oldh) {
+            primarySsiv?.let { ssiv ->
+                post { updateSpreadSpineBounds(ssiv) }
+            }
+        }
+    }
     private var currentSourceFile: File? = null
 
     private val progressContainer: LinearLayout
@@ -353,7 +391,7 @@ class ReaderPageView(
             }
             imageContainer = created
             primarySsiv = created
-            addView(created, 0, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(created, 0, LayoutParams(MATCH_PARENT, MATCH_PARENT, spineAlignment))
             created
         }
 
@@ -366,6 +404,7 @@ class ReaderPageView(
                     if (isWebtoon) {
                         minimumHeight = 0
                     } else {
+                        updateSpreadSpineBounds(ssiv)
                         ssiv.maxScale = ssiv.scale * 5f
                         ssiv.setDoubleTapZoomScale(if (config.doubleTapZoom) ssiv.scale * 2f else ssiv.scale)
                         applyInitialZoomPosition(ssiv, config)
@@ -552,7 +591,7 @@ class ReaderPageView(
  */
 class DoublePageSpreadView(
     context: Context,
-    isRtl: Boolean,
+    private val isRtl: Boolean,
 ) : LinearLayout(context) {
 
     val firstView = ReaderPageView(context, isWebtoon = false)
@@ -564,9 +603,13 @@ class DoublePageSpreadView(
         layoutParams = ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
         val lp = LayoutParams(0, MATCH_PARENT, 1f)
         if (isRtl) {
+            secondView.setSpineAlignment(Gravity.END)
+            firstView.setSpineAlignment(Gravity.START)
             addView(secondView, lp)
             addView(firstView, lp)
         } else {
+            firstView.setSpineAlignment(Gravity.END)
+            secondView.setSpineAlignment(Gravity.START)
             addView(firstView, lp)
             addView(secondView, lp)
         }
@@ -574,6 +617,12 @@ class DoublePageSpreadView(
 
     fun setHasSecondPage(hasSecond: Boolean) {
         secondView.isVisible = hasSecond
+        if (hasSecond) {
+            firstView.setSpineAlignment(if (isRtl) Gravity.START else Gravity.END)
+            secondView.setSpineAlignment(if (isRtl) Gravity.END else Gravity.START)
+        } else {
+            firstView.setSpineAlignment(Gravity.CENTER)
+        }
     }
 
     fun recycle() {

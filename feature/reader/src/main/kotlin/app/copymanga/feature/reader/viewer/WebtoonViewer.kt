@@ -51,6 +51,7 @@ class WebtoonViewer(
     private var tapZoneLayout: TapZoneLayout = TapZoneLayout.EDGE
     private var invertTapping: Boolean = false
     private var sidePaddingPercent: Int = 0
+    private var lastAppliedContainerWidth: Int = -1
     private var webtoonGaps: Boolean = false
     private var lastReportedKey: String = ""
     private var autoScrollJob: Job? = null
@@ -108,6 +109,13 @@ class WebtoonViewer(
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> isTouching = false
             }
             false
+        }
+        addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            val newW = right - left
+            val oldW = oldRight - oldLeft
+            if (newW > 0 && (newW != oldW || lastAppliedContainerWidth != newW)) {
+                applyResponsiveSidePadding(newW)
+            }
         }
         addOnScrollListener(
             object : RecyclerView.OnScrollListener() {
@@ -202,10 +210,8 @@ class WebtoonViewer(
         container.setBackgroundColor(pageConfig.fallbackBgColor)
         recyclerView.setBackgroundColor(pageConfig.fallbackBgColor)
 
-        if (paddingChanged) {
-            val sidePx = (context.resources.displayMetrics.widthPixels * (sidePaddingPercent.coerceIn(0, 25) / 100f)).toInt()
-            recyclerView.setPadding(sidePx, 0, sidePx, 0)
-            recyclerView.clipToPadding = false
+        if (paddingChanged || lastAppliedContainerWidth != recyclerView.width) {
+            applyResponsiveSidePadding(recyclerView.width)
         }
         if ((pageConfigChanged || gapsChanged) && items.isNotEmpty()) {
             adapter.notifyDataSetChanged()
@@ -214,6 +220,34 @@ class WebtoonViewer(
         if (this.autoScrollSpeed != autoScrollSpeed) {
             this.autoScrollSpeed = autoScrollSpeed
             restartAutoScroll()
+        }
+    }
+
+    /**
+     * Multi-window & tablet-safe horizontal padding:
+     * Uses the actual container width (never DisplayMetrics) so split-screen & freeform windows
+     * calculate padding accurately. On wide tablet windows (> 760dp) with default 0% padding,
+     * softly caps webtoon strip width to 740dp to avoid over-stretching vertical comics.
+     */
+    private fun applyResponsiveSidePadding(containerWidthPx: Int) {
+        if (containerWidthPx <= 0) return
+        lastAppliedContainerWidth = containerWidthPx
+        val density = context.resources.displayMetrics.density
+        val pct = sidePaddingPercent.coerceIn(0, 25)
+        val sidePx = if (pct > 0) {
+            (containerWidthPx * (pct / 100f)).toInt()
+        } else {
+            val widthDp = containerWidthPx / density
+            if (widthDp > 760f) {
+                val maxContentPx = (740f * density).toInt()
+                ((containerWidthPx - maxContentPx) / 2).coerceAtLeast(0)
+            } else {
+                0
+            }
+        }
+        if (recyclerView.paddingLeft != sidePx || recyclerView.paddingRight != sidePx) {
+            recyclerView.setPadding(sidePx, 0, sidePx, 0)
+            recyclerView.clipToPadding = false
         }
     }
 

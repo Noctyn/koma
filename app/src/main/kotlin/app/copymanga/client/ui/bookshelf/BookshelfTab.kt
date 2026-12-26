@@ -63,6 +63,8 @@ import app.copymanga.client.ui.portrait.PortraitDetailScreen
 import app.copymanga.client.ui.profile.CloudBookshelfScreen
 import app.copymanga.client.util.CmTab
 import app.copymanga.client.util.asState
+import app.copymanga.client.ui.design.LocalCmWindowLayout
+import app.copymanga.client.util.adaptiveCardMinWidth
 import app.copymanga.client.util.isTabletUi
 import app.copymanga.client.util.koinGet
 import app.copymanga.client.util.toast
@@ -119,7 +121,8 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
         val tabHazeState = remember { HazeState() }
         var topBarHeight by remember { mutableStateOf(108.dp) }
         val bottomPadding = LocalCmBottomBarPadding.current
-        val isTablet = isTabletUi()
+        val windowLayout = LocalCmWindowLayout.current
+        val isTablet = windowLayout.isTablet
 
         val filters = if (hideMediaHub) {
             listOf("全部" to null)
@@ -194,14 +197,14 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                     }
                 } else if (isGrid) {
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(if (isTablet) 140.dp else 108.dp),
+                        columns = GridCells.Adaptive(adaptiveCardMinWidth(compact = 108.dp, medium = 140.dp, expanded = 156.dp, large = 168.dp)),
                         contentPadding = PaddingValues(
-                            start = CmSpace.md,
-                            end = CmSpace.md,
+                            start = windowLayout.horizontalPadding,
+                            end = windowLayout.horizontalPadding,
                             top = topBarHeight + CmSpace.sm,
                             bottom = bottomPadding + CmSpace.lg,
                         ),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(windowLayout.gridSpacing),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
@@ -216,6 +219,31 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                                 coverUrl = item.cover,
                                 subtitle = item.last_chapter_name.ifBlank { item.author },
                                 badge = badge,
+                                onClick = { openItem(item) },
+                                onLongClick = { pendingRemove = item },
+                            )
+                        }
+                    }
+                } else if (isTablet) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 320.dp),
+                        contentPadding = PaddingValues(
+                            start = windowLayout.horizontalPadding,
+                            end = windowLayout.horizontalPadding,
+                            top = topBarHeight + CmSpace.sm,
+                            bottom = bottomPadding + CmSpace.lg,
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(windowLayout.gridSpacing),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        items(visibleItems, key = { "${it.media_type}:${it.path_word}" }) { item ->
+                            CopyMangaListItemCard(
+                                title = item.title,
+                                coverUrl = item.cover,
+                                subtitle = item.author,
+                                meta = item.last_chapter_name.takeIf { it.isNotBlank() },
+                                badge = MediaType.fromValue(item.media_type).label,
                                 onClick = { openItem(item) },
                                 onLongClick = { pendingRemove = item },
                             )

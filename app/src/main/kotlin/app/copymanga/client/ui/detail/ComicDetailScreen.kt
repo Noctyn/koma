@@ -76,6 +76,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -126,7 +127,9 @@ import app.copymanga.client.ui.discover.CopyMangaAuthorScreen
 import app.copymanga.client.ui.discover.CopyMangaFilterScreen
 import app.copymanga.client.util.CmScreen
 import app.copymanga.client.util.copyToClipboard
-import app.copymanga.client.util.isTabletUi
+import app.copymanga.client.ui.design.LocalCmWindowLayout
+import app.copymanga.client.util.detailSidePaneWidth
+import app.copymanga.client.util.useTwoPaneDetailUi
 import app.copymanga.client.util.koinGet
 import app.copymanga.client.util.toast
 import app.copymanga.core.data.db.Comic_chapter
@@ -170,7 +173,8 @@ data class ComicDetailScreen(
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
-        val isTablet = isTabletUi()
+        val windowLayout = LocalCmWindowLayout.current
+        val useTwoPane = useTwoPaneDetailUi()
         val screenModel = rememberScreenModel(tag = "comic-detail-$pathWord") {
             ComicDetailScreenModel(
                 pathWord = pathWord,
@@ -199,9 +203,9 @@ data class ComicDetailScreen(
                 listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 300
             }
         }
-        val showFloatingContinue by remember {
+        val showFloatingContinue by remember(useTwoPane) {
             derivedStateOf {
-                !isTablet && listState.firstVisibleItemIndex >= 2
+                !useTwoPane && listState.firstVisibleItemIndex >= 2
             }
         }
 
@@ -532,7 +536,12 @@ data class ComicDetailScreen(
                     CopyMangaEmptyView(message = "当前分组下暂无可显示的章节")
                 }
             } else if (isGridMode) {
-                val columns = if (isTablet) 5 else 4
+                val columns = when {
+                    windowLayout.isLarge -> 6
+                    useTwoPane -> 4
+                    windowLayout.isTablet -> 5
+                    else -> 4
+                }
                 val chunked = filteredChapters.chunked(columns)
                 items(chunked, key = { row -> "grid_${row.first().uuid}" }) { rowChapters ->
                     Row(
@@ -551,8 +560,51 @@ data class ComicDetailScreen(
                                 modifier = Modifier.weight(1f),
                             )
                         }
-                        val missing = (if (isTablet) 5 else 4) - rowChapters.size
+                        val missing = columns - rowChapters.size
                         repeat(missing.coerceAtLeast(0)) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            } else if (windowLayout.isLarge) {
+                val chunked = filteredChapters.chunked(2)
+                items(chunked, key = { row -> "list2_${row.first().uuid}" }) { rowChapters ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = CmSpace.xs),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        rowChapters.forEach { chapter ->
+                            val isRead = chapter.uuid in state.readChapterUuids
+                            val isLastRead = chapter.uuid == state.lastReadChapterUuid
+                            val dlStatus = state.downloadStatusByUuid[chapter.uuid]
+                            Box(modifier = Modifier.weight(1f)) {
+                                ChapterListRow(
+                                    chapter = chapter,
+                                    isRead = isRead,
+                                    isLastRead = isLastRead,
+                                    downloadStatus = dlStatus,
+                                    onClick = { openChapter(chapter) },
+                                    onDownloadClick = {
+                                        when (dlStatus) {
+                                            DownloadStatus.DONE -> {
+                                                screenModel.deleteChapterDownload(chapter.uuid)
+                                                context.toast("已删除离线缓存：${chapter.name}")
+                                            }
+                                            DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING -> {
+                                                context.toast("正在下载中...")
+                                            }
+                                            else -> {
+                                                screenModel.enqueueChapterDownload(chapter)
+                                                context.toast("已加入离线下载：${chapter.name}")
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                        if (rowChapters.size < 2) {
                             Spacer(Modifier.weight(1f))
                         }
                     }
@@ -631,7 +683,7 @@ data class ComicDetailScreen(
                         onRetry = { screenModel.load(refresh = true) },
                         modifier = Modifier.align(Alignment.Center),
                     )
-                } else if (isTablet) {
+                } else if (useTwoPane) {
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
@@ -639,7 +691,7 @@ data class ComicDetailScreen(
                     ) {
                         Column(
                             modifier = Modifier
-                                .weight(0.44f)
+                                .width(detailSidePaneWidth())
                                 .fillMaxHeight()
                                 .verticalScroll(rememberScrollState())
                                 .padding(bottom = 28.dp),
@@ -648,11 +700,19 @@ data class ComicDetailScreen(
                             actionDockSection()
                             synopsisSection()
                         }
+                        if (windowLayout.isBookPosture && windowLayout.verticalHingeWidthDp > 0.dp) {
+                            Spacer(Modifier.width(windowLayout.verticalHingeWidthDp))
+                        } else {
+                            VerticalDivider(
+                                thickness = 0.5.dp,
+                                color = cm.cardBorder,
+                            )
+                        }
                         PullToRefreshBox(
                             isRefreshing = state.isRefreshing,
                             onRefresh = { screenModel.load(refresh = true) },
                             modifier = Modifier
-                                .weight(0.56f)
+                                .weight(1f)
                                 .fillMaxHeight(),
                         ) {
                             LazyColumn(
@@ -686,7 +746,7 @@ data class ComicDetailScreen(
                 }
 
                 // Scroll-aware dynamic frosted glass top bar
-                val showSolidBar = scrolledPastHero || isTablet
+                val showSolidBar = scrolledPastHero || useTwoPane
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()

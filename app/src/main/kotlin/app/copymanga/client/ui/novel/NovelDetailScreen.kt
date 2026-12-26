@@ -11,17 +11,23 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Comment
@@ -71,6 +77,9 @@ import app.copymanga.client.ui.design.CmSpace
 import app.copymanga.client.ui.design.cm
 import app.copymanga.client.ui.design.cmPressable
 import app.copymanga.client.util.CmScreen as Screen
+import app.copymanga.client.ui.design.LocalCmWindowLayout
+import app.copymanga.client.util.detailSidePaneWidth
+import app.copymanga.client.util.useTwoPaneDetailUi
 import app.copymanga.client.util.koinGet
 import app.copymanga.client.util.toast
 import app.copymanga.core.data.repository.CopyMangaMediaProgress
@@ -108,13 +117,19 @@ class NovelDetailScreen(
         val detailHazeState = remember { HazeState() }
         val listState = rememberLazyListState()
         val cm = MaterialTheme.cm
+        val windowLayout = LocalCmWindowLayout.current
+        val useTwoPane = useTwoPaneDetailUi()
 
         var reverseOrder by remember { mutableStateOf(false) }
         var showCoverLightbox by remember { mutableStateOf(false) }
 
-        val scrolledPastHero by remember {
+        val scrolledPastHero by remember(useTwoPane) {
             derivedStateOf {
-                listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 280
+                if (useTwoPane) {
+                    listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 40
+                } else {
+                    listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 280
+                }
             }
         }
 
@@ -167,152 +182,108 @@ class NovelDetailScreen(
                         )
                     }
 
-                    LazyColumn(
-                        state = listState,
-                        contentPadding = PaddingValues(bottom = 32.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .navigationBarsPadding()
-                            .hazeSource(state = detailHazeState),
-                    ) {
-                        item(key = "header") {
-                            CmDetailHero(
-                                title = title,
-                                coverUrl = coverUrl,
-                                onCoverClick = if (coverUrl.isNotBlank()) ({ showCoverLightbox = true }) else null,
-                                metaContent = {
-                                    val authors = book?.author?.joinToString(" / ") { it.name }.orEmpty()
-                                    if (authors.isNotBlank()) {
+                    val heroContent: @Composable () -> Unit = {
+                        CmDetailHero(
+                            title = title,
+                            coverUrl = coverUrl,
+                            onCoverClick = if (coverUrl.isNotBlank()) ({ showCoverLightbox = true }) else null,
+                            metaContent = {
+                                val authors = book?.author?.joinToString(" / ") { it.name }.orEmpty()
+                                if (authors.isNotBlank()) {
+                                    Text(
+                                        text = authors,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    val statusText = listOfNotNull(
+                                        book?.status?.display?.takeIf(String::isNotBlank),
+                                        book?.region?.display?.takeIf(String::isNotBlank),
+                                    ).joinToString(" · ")
+                                    if (statusText.isNotBlank()) {
                                         Text(
-                                            text = authors,
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                            color = MaterialTheme.colorScheme.primary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
+                                            text = statusText,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        val statusText = listOfNotNull(
-                                            book?.status?.display?.takeIf(String::isNotBlank),
-                                            book?.region?.display?.takeIf(String::isNotBlank),
-                                        ).joinToString(" · ")
-                                        if (statusText.isNotBlank()) {
-                                            Text(
-                                                text = statusText,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                        val pop = book?.popular ?: 0
-                                        if (pop > 0) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.LocalFireDepartment,
-                                                    contentDescription = null,
-                                                    tint = cm.flame,
-                                                    modifier = Modifier.size(14.dp),
-                                                )
-                                                Text(
-                                                    text = formatPopularCount(pop),
-                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                                    color = cm.flame,
-                                                )
-                                            }
-                                        }
-                                    }
-                                },
-                                footerContent = {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        val resumeVol = state.lastProgress?.let { p ->
-                                            state.volumes.firstOrNull { it.id == p.itemId }
-                                        } ?: state.volumes.firstOrNull()
-                                        Button(
-                                            onClick = { resumeVol?.let(::openVolume) },
-                                            enabled = resumeVol != null,
-                                            shape = CircleShape,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(48.dp),
+                                    val pop = book?.popular ?: 0
+                                    if (pop > 0) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(2.dp),
                                         ) {
                                             Icon(
-                                                Icons.AutoMirrored.Rounded.MenuBook,
+                                                imageVector = Icons.Rounded.LocalFireDepartment,
                                                 contentDescription = null,
-                                                modifier = Modifier.size(19.dp),
+                                                tint = cm.flame,
+                                                modifier = Modifier.size(14.dp),
                                             )
-                                            Spacer(Modifier.width(6.dp))
                                             Text(
-                                                text = if (state.lastProgress != null) "继续阅读" else "开始阅读",
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                        FilledTonalButton(
-                                            onClick = {
-                                                screenModel.toggleCollect { msg -> context.toast(msg) }
-                                            },
-                                            shape = CircleShape,
-                                            modifier = Modifier.height(48.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = if (state.isCollected) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(19.dp),
-                                            )
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(if (state.isCollected) "已收藏" else "收藏")
-                                        }
-                                    }
-                                },
-                            )
-                        }
-
-                        if (!book?.brief.isNullOrBlank()) {
-                            item(key = "brief") {
-                                CmDetailSynopsisCard(
-                                    text = book!!.brief,
-                                    modifier = Modifier.padding(horizontal = CmSpace.md),
-                                )
-                            }
-                        }
-
-                        if (!book?.theme.isNullOrEmpty()) {
-                            item(key = "tags") {
-                                FlowRow(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = CmSpace.md),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    book!!.theme.forEach { tag ->
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                            modifier = Modifier.border(0.5.dp, cm.cardBorder, CircleShape),
-                                        ) {
-                                            Text(
-                                                text = tag.name,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                                text = formatPopularCount(pop),
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                color = cm.flame,
                                             )
                                         }
                                     }
                                 }
-                            }
-                        }
+                            },
+                            footerContent = {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    val resumeVol = state.lastProgress?.let { p ->
+                                        state.volumes.firstOrNull { it.id == p.itemId }
+                                    } ?: state.volumes.firstOrNull()
+                                    Button(
+                                        onClick = { resumeVol?.let(::openVolume) },
+                                        enabled = resumeVol != null,
+                                        shape = CircleShape,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.AutoMirrored.Rounded.MenuBook,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(19.dp),
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = if (state.lastProgress != null) "继续阅读" else "开始阅读",
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    FilledTonalButton(
+                                        onClick = {
+                                            screenModel.toggleCollect { msg -> context.toast(msg) }
+                                        },
+                                        shape = CircleShape,
+                                        modifier = Modifier.height(48.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = if (state.isCollected) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(19.dp),
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(if (state.isCollected) "已收藏" else "收藏")
+                                    }
+                                }
+                            },
+                        )
+                    }
 
+                    val volumeItems: LazyListScope.() -> Unit = {
                         item(key = "vol_header") {
                             Row(
                                 modifier = Modifier
@@ -434,6 +405,122 @@ class NovelDetailScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    if (useTwoPane) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .navigationBarsPadding()
+                                .hazeSource(state = detailHazeState),
+                        ) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier
+                                    .width(detailSidePaneWidth())
+                                    .fillMaxHeight()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(bottom = 32.dp),
+                            ) {
+                                heroContent()
+                                if (!book?.brief.isNullOrBlank()) {
+                                    CmDetailSynopsisCard(
+                                        text = book!!.brief,
+                                        modifier = Modifier.padding(horizontal = CmSpace.md),
+                                    )
+                                }
+                                if (!book?.theme.isNullOrEmpty()) {
+                                    FlowRow(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = CmSpace.md),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        book!!.theme.forEach { tag ->
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                modifier = Modifier.border(0.5.dp, cm.cardBorder, CircleShape),
+                                            ) {
+                                                Text(
+                                                    text = tag.name,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if (windowLayout.isBookPosture && windowLayout.verticalHingeWidthDp > 0.dp) {
+                                Spacer(Modifier.width(windowLayout.verticalHingeWidthDp))
+                            } else {
+                                VerticalDivider(
+                                    thickness = 0.5.dp,
+                                    color = cm.cardBorder,
+                                )
+                            }
+                            LazyColumn(
+                                state = listState,
+                                contentPadding = PaddingValues(top = 68.dp, bottom = 32.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .statusBarsPadding(),
+                            ) {
+                                volumeItems()
+                            }
+                        }
+                    } else {
+                        LazyColumn(
+                            state = listState,
+                            contentPadding = PaddingValues(bottom = 32.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .navigationBarsPadding()
+                                .hazeSource(state = detailHazeState),
+                        ) {
+                            item(key = "header") { heroContent() }
+                            if (!book?.brief.isNullOrBlank()) {
+                                item(key = "brief") {
+                                    CmDetailSynopsisCard(
+                                        text = book!!.brief,
+                                        modifier = Modifier.padding(horizontal = CmSpace.md),
+                                    )
+                                }
+                            }
+                            if (!book?.theme.isNullOrEmpty()) {
+                                item(key = "tags") {
+                                    FlowRow(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = CmSpace.md),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        book!!.theme.forEach { tag ->
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                modifier = Modifier.border(0.5.dp, cm.cardBorder, CircleShape),
+                                            ) {
+                                                Text(
+                                                    text = tag.name,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            volumeItems()
                         }
                     }
                 }

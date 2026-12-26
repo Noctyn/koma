@@ -6,6 +6,7 @@ android-desugar = "2.1.5"
 androidx-activity-compose = "1.13.0"
 androidx-appCompat = "1.7.1"
 androidx-biometric = "1.2.0-alpha05"
+androidx-compose-adaptive = "1.1.0"
 androidx-compose-bom = "2026.12.00"
 androidx-core = "1.17.0"
 androidx-coreSplashScreen = "1.2.0"
@@ -59,6 +60,7 @@ androidx-activity-compose = { module = "androidx.activity:activity-compose", ver
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "androidx-compose-bom" }
 androidx-compose-foundation = { module = "androidx.compose.foundation:foundation" }
 androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
+androidx-compose-material3-adaptive = { module = "androidx.compose.material3.adaptive:adaptive", version.ref = "androidx-compose-adaptive" }
 androidx-compose-materialIcons = { module = "androidx.compose.material:material-icons-extended" }
 androidx-compose-animation = { module = "androidx.compose.animation:animation" }
 androidx-compose-uiUtil = { module = "androidx.compose.ui:ui-util" }

@@ -1,5 +1,7 @@
 package app.copymanga.client.ui.download
 
+import app.copymanga.client.util.CmCenteredPane
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -85,10 +87,14 @@ object DownloadQueueScreen : CmScreen() {
                     modifier = Modifier.fillMaxSize().padding(padding),
                 )
             } else {
-                LazyColumn(
+                CmCenteredPane(
+                    maxWidth = 840.dp,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(padding),
+                ) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(CmSpace.md),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -161,6 +167,7 @@ object DownloadQueueScreen : CmScreen() {
                             }
                         }
                     }
+                }
                 }
             }
         }

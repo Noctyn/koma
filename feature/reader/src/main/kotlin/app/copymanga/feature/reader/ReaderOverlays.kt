@@ -10,6 +10,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,12 +20,14 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -74,13 +77,18 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import app.copymanga.core.data.prefs.ColorFilterBlendMode
+import app.copymanga.core.data.prefs.DoublePageMode
 import app.copymanga.core.data.prefs.ImageScaleType
 import app.copymanga.core.data.prefs.ReaderBackground
 import app.copymanga.core.data.prefs.ReaderOrientation
@@ -103,6 +111,77 @@ internal fun DarkReaderBottomSheet(
     onDismissRequest: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val containerSize = LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current
+    val widthDp = with(density) { containerSize.width.toDp() }
+    val heightDp = with(density) { containerSize.height.toDp() }
+    val useSideSheet = widthDp >= 600.dp && heightDp >= 480.dp
+
+    if (useSideSheet) {
+        val panelWidth = if (widthDp >= 840.dp) 412.dp else 360.dp
+        val panelShape = RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)
+        Dialog(
+            onDismissRequest = onDismissRequest,
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+            ),
+        ) {
+            val view = LocalView.current
+            SideEffect {
+                val dialogWindow = (view.parent as? DialogWindowProvider)?.window
+                if (dialogWindow != null) {
+                    @Suppress("DEPRECATION")
+                    dialogWindow.navigationBarColor = AndroidColor.TRANSPARENT
+                    @Suppress("DEPRECATION")
+                    dialogWindow.statusBarColor = AndroidColor.TRANSPARENT
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        dialogWindow.isNavigationBarContrastEnforced = false
+                    }
+                    val insetsController = WindowCompat.getInsetsController(dialogWindow, view)
+                    insetsController.isAppearanceLightNavigationBars = false
+                    insetsController.isAppearanceLightStatusBars = false
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.42f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismissRequest,
+                    ),
+            ) {
+                Surface(
+                    shape = panelShape,
+                    color = ReaderSheetBg,
+                    contentColor = Color.White,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .width(panelWidth)
+                        .fillMaxHeight()
+                        .border(0.75.dp, ReaderCardBorder, panelShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {},
+                        ),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
+                            .padding(top = 12.dp),
+                        content = content,
+                    )
+                }
+            }
+        }
+        return
+    }
+
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -141,7 +220,7 @@ data class ReaderSettingsSnapshot(
     val dualPageSplitInvert: Boolean,
     val dualPageRotate: Boolean,
     val dualPageRotateInvert: Boolean,
-    val doublePages: Boolean,
+    val doublePageMode: DoublePageMode,
     val shiftDoublePage: Boolean,
     val sidePadding: Int,
     val webtoonGaps: Boolean,
@@ -406,7 +485,7 @@ fun ReaderSettingsSheet(
     onToggleDualPageSplitInvert: (Boolean) -> Unit,
     onToggleDualPageRotate: (Boolean) -> Unit,
     onToggleDualPageRotateInvert: (Boolean) -> Unit,
-    onToggleDoublePages: (Boolean) -> Unit,
+    onSelectDoublePageMode: (DoublePageMode) -> Unit,
     onToggleShiftDoublePage: (Boolean) -> Unit,
     onSidePaddingChange: (Int) -> Unit,
     onToggleWebtoonGaps: (Boolean) -> Unit,
@@ -592,8 +671,24 @@ fun ReaderSettingsSheet(
                                 SettingSwitchRow("双击画面放大/还原", snapshot.doubleTapZoom, onToggleDoubleTapZoom)
                             }
                             SettingsSectionCard(title = "双页与宽图") {
-                                SettingSwitchRow("双页并排显示（平板/横屏推荐）", snapshot.doublePages, onToggleDoublePages)
-                                if (snapshot.doublePages) {
+                                Text(
+                                    text = "双页并排显示",
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    DoublePageMode.entries.forEach { mode ->
+                                        ReaderPillChip(
+                                            label = mode.label,
+                                            selected = mode == snapshot.doublePageMode,
+                                            onClick = { onSelectDoublePageMode(mode) },
+                                        )
+                                    }
+                                }
+                                if (snapshot.doublePageMode != DoublePageMode.OFF) {
                                     SettingSwitchRow("封面单页偏移（对齐日漫双页跨图）", snapshot.shiftDoublePage, onToggleShiftDoublePage)
                                 }
                                 SettingSwitchRow("宽图自动拆分双页（动态插页）", snapshot.dualPageSplit, onToggleDualPageSplit)

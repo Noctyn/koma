@@ -1,5 +1,7 @@
 package app.copymanga.client.ui.discover
 
+import app.copymanga.client.util.adaptiveCardMinWidth
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -171,7 +173,7 @@ class CopyMangaCollectionScreen(
                         )
                         LazyVerticalGrid(
                             state = gridState,
-                            columns = GridCells.Adaptive(minSize = 110.dp),
+                            columns = GridCells.Adaptive(minSize = adaptiveCardMinWidth()),
                             contentPadding = PaddingValues(16.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),

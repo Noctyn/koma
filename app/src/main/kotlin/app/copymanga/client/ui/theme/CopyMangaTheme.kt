@@ -11,6 +11,7 @@ import app.copymanga.client.ui.design.CmTypography
 import app.copymanga.client.ui.design.LocalCmColors
 import app.copymanga.client.ui.design.LocalCmGlassEnabled
 import app.copymanga.client.ui.design.LocalCmIsDark
+import app.copymanga.client.ui.design.ProvideCmWindowLayout
 import app.copymanga.client.ui.design.rememberCmColors
 import app.copymanga.client.util.collectAsState
 import app.copymanga.core.network.core.CopyMangaPreferences
@@ -26,20 +27,22 @@ fun CopyMangaTheme(
     val colorScheme = if (darkTheme) CopyMangaColorScheme.darkScheme else CopyMangaColorScheme.lightScheme
     val cmColors = rememberCmColors(colorScheme = colorScheme, isDark = darkTheme)
 
-    CompositionLocalProvider(
-        LocalCmIsDark provides darkTheme,
-        LocalCmColors provides cmColors,
-        LocalCmGlassEnabled provides glassEnabled,
-    ) {
-        MaterialTheme(
-            colorScheme = colorScheme,
-            typography = CmTypography,
-            shapes = CmShapes,
+    ProvideCmWindowLayout {
+        CompositionLocalProvider(
+            LocalCmIsDark provides darkTheme,
+            LocalCmColors provides cmColors,
+            LocalCmGlassEnabled provides glassEnabled,
         ) {
-            CompositionLocalProvider(
-                LocalContentColor provides colorScheme.onBackground,
-                content = content,
-            )
+            MaterialTheme(
+                colorScheme = colorScheme,
+                typography = CmTypography,
+                shapes = CmShapes,
+            ) {
+                CompositionLocalProvider(
+                    LocalContentColor provides colorScheme.onBackground,
+                    content = content,
+                )
+            }
         }
     }
 }

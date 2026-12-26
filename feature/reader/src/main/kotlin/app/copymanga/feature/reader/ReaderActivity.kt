@@ -9,7 +9,9 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.os.Build
 import android.os.Bundle
+import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
@@ -95,6 +97,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -105,6 +109,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import app.copymanga.core.data.download.ChapterStorage
 import app.copymanga.core.data.prefs.ColorFilterBlendMode
+import app.copymanga.core.data.prefs.DoublePageMode
 import app.copymanga.core.data.prefs.ImageScaleType
 import app.copymanga.core.data.prefs.ReaderBackground
 import app.copymanga.core.data.prefs.ReaderOrientation
@@ -134,6 +139,12 @@ class ReaderActivity : ComponentActivity() {
 
     private var activeWebtoonViewer: WebtoonViewer? = null
     private var activePagerViewer: PagerViewer? = null
+    private var activeReadingMode: ReadingMode = ReadingMode.WEBTOON
+    private var onToggleOverlayKey: (() -> Unit)? = null
+    private var onOpenChaptersKey: (() -> Unit)? = null
+    private var onOpenSettingsKey: (() -> Unit)? = null
+    private var onDismissActivePanelKey: (() -> Boolean)? = null
+    private var lastWheelStepMs: Long = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -205,7 +216,67 @@ class ReaderActivity : ComponentActivity() {
                 }
             }
         }
+        val isRtl = activeReadingMode == ReadingMode.RIGHT_TO_LEFT
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                stepPage(forward = !isRtl)
+                return true
+            }
+            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                stepPage(forward = isRtl)
+                return true
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> {
+                stepPage(forward = true)
+                return true
+            }
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_PAGE_UP -> {
+                stepPage(forward = false)
+                return true
+            }
+            KeyEvent.KEYCODE_SPACE -> {
+                val shiftPressed = event?.isShiftPressed == true
+                stepPage(forward = !shiftPressed)
+                return true
+            }
+            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_M -> {
+                onToggleOverlayKey?.invoke()
+                return true
+            }
+            KeyEvent.KEYCODE_L -> {
+                onOpenChaptersKey?.invoke()
+                return true
+            }
+            KeyEvent.KEYCODE_S -> {
+                onOpenSettingsKey?.invoke()
+                return true
+            }
+            KeyEvent.KEYCODE_ESCAPE -> {
+                if (onDismissActivePanelKey?.invoke() == true) {
+                    return true
+                }
+                finish()
+                return true
+            }
+        }
         return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onGenericMotionEvent(event: MotionEvent?): Boolean {
+        if (event != null &&
+            event.action == MotionEvent.ACTION_SCROLL &&
+            event.isFromSource(InputDevice.SOURCE_CLASS_POINTER) &&
+            activePagerViewer != null
+        ) {
+            val vScroll = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
+            val now = System.currentTimeMillis()
+            if (vScroll != 0f && now - lastWheelStepMs > 180L) {
+                lastWheelStepMs = now
+                stepPage(forward = vScroll < 0f)
+                return true
+            }
+        }
+        return super.onGenericMotionEvent(event)
     }
 
     private fun stepPage(forward: Boolean) {
@@ -344,8 +415,13 @@ class ReaderActivity : ComponentActivity() {
             .collectAsState(initial = readerPrefs.dualPageRotateToFit().get())
         val dualPageRotateInvert by remember { readerPrefs.dualPageRotateInvert().changes() }
             .collectAsState(initial = readerPrefs.dualPageRotateInvert().get())
-        val doublePages by remember { readerPrefs.doublePages().changes() }
+        val doublePagesLegacy by remember { readerPrefs.doublePages().changes() }
             .collectAsState(initial = readerPrefs.doublePages().get())
+        val doublePageModeRaw by remember { readerPrefs.doublePageMode().changes() }
+            .collectAsState(initial = readerPrefs.doublePageMode().get())
+        val doublePageMode = remember(doublePageModeRaw, doublePagesLegacy) {
+            readerPrefs.resolveDoublePageMode(doublePageModeRaw, doublePagesLegacy)
+        }
         val shiftDoublePage by remember { readerPrefs.shiftDoublePage().changes() }
             .collectAsState(initial = readerPrefs.shiftDoublePage().get())
 
@@ -432,7 +508,13 @@ class ReaderActivity : ComponentActivity() {
             )
         }
 
-        val effectiveDoublePages = doublePages &&
+        val containerSize = LocalWindowInfo.current.containerSize
+        val density = LocalDensity.current
+        val windowWidthDp = with(density) { containerSize.width.toDp() }
+        val windowHeightDp = with(density) { containerSize.height.toDp() }
+        val isTabletLandscape = windowWidthDp >= 840.dp && windowWidthDp > windowHeightDp
+
+        val effectiveDoublePages = doublePageMode.isEffective(isTabletLandscape) &&
             (readingMode == ReadingMode.LEFT_TO_RIGHT || readingMode == ReadingMode.RIGHT_TO_LEFT) &&
             !dualPageSplit
         val effectivePagerSplit = dualPageSplit && readingMode != ReadingMode.WEBTOON
@@ -454,6 +536,38 @@ class ReaderActivity : ComponentActivity() {
         var longPressTarget by remember { mutableStateOf<LongPressPageTarget?>(null) }
         var tapGuideTrigger by remember { mutableIntStateOf(0) }
         var tapGuideVisible by remember { mutableStateOf(false) }
+
+        DisposableEffect(readingMode) {
+            activeReadingMode = readingMode
+            onToggleOverlayKey = { overlayVisible = !overlayVisible }
+            onOpenChaptersKey = {
+                showSettingsSheet = false
+                showRoastSheet = false
+                showChaptersSheet = !showChaptersSheet
+            }
+            onOpenSettingsKey = {
+                showChaptersSheet = false
+                showRoastSheet = false
+                showSettingsSheet = !showSettingsSheet
+            }
+            onDismissActivePanelKey = {
+                when {
+                    showSettingsSheet -> { showSettingsSheet = false; true }
+                    showChaptersSheet -> { showChaptersSheet = false; true }
+                    showRoastSheet -> { showRoastSheet = false; true }
+                    showQualityDialog -> { showQualityDialog = false; true }
+                    longPressTarget != null -> { longPressTarget = null; true }
+                    overlayVisible -> { overlayVisible = false; true }
+                    else -> false
+                }
+            }
+            onDispose {
+                onToggleOverlayKey = null
+                onOpenChaptersKey = null
+                onOpenSettingsKey = null
+                onDismissActivePanelKey = null
+            }
+        }
 
         val hasActiveFilter = colorFilter || customBrightness || grayscale || invertedColors
 
@@ -491,14 +605,20 @@ class ReaderActivity : ComponentActivity() {
         ) {
             if (state.displayItems.isNotEmpty()) {
                 if (readingMode == ReadingMode.WEBTOON) {
-                    DisposableEffect(readingMode) {
-                        onDispose {
-                            activeWebtoonViewer?.destroy()
-                            activeWebtoonViewer = null
-                        }
-                    }
                     var boundResetRev by remember(readingMode) { mutableIntStateOf(-1) }
                     var boundListRev by remember(readingMode) { mutableIntStateOf(-1) }
+                    val viewerHolder = remember(readingMode) { arrayOfNulls<WebtoonViewer>(1) }
+
+                    DisposableEffect(readingMode) {
+                        onDispose {
+                            val old = viewerHolder[0]
+                            viewerHolder[0] = null
+                            old?.destroy()
+                            if (activeWebtoonViewer === old) {
+                                activeWebtoonViewer = null
+                            }
+                        }
+                    }
 
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
@@ -524,6 +644,7 @@ class ReaderActivity : ComponentActivity() {
                                     }
                                 },
                             ).also { viewer ->
+                                viewerHolder[0] = viewer
                                 activeWebtoonViewer = viewer
                                 activePagerViewer = null
                                 viewer.updateConfig(
@@ -545,7 +666,7 @@ class ReaderActivity : ComponentActivity() {
                             }.container
                         },
                         update = { frame ->
-                            val viewer = activeWebtoonViewer ?: return@AndroidView
+                            val viewer = viewerHolder[0] ?: return@AndroidView
                             viewer.updateConfig(
                                 pageConfig = pageConfig,
                                 tapZoneLayout = tapZone,
@@ -571,14 +692,20 @@ class ReaderActivity : ComponentActivity() {
                     )
                 } else {
                     key(readingMode) {
-                        DisposableEffect(readingMode) {
-                            onDispose {
-                                activePagerViewer?.destroy()
-                                activePagerViewer = null
-                            }
-                        }
                         var boundResetRev by remember(readingMode) { mutableIntStateOf(-1) }
                         var boundListRev by remember(readingMode) { mutableIntStateOf(-1) }
+                        val viewerHolder = remember(readingMode) { arrayOfNulls<PagerViewer>(1) }
+
+                        DisposableEffect(readingMode) {
+                            onDispose {
+                                val old = viewerHolder[0]
+                                viewerHolder[0] = null
+                                old?.destroy()
+                                if (activePagerViewer === old) {
+                                    activePagerViewer = null
+                                }
+                            }
+                        }
 
                         AndroidView(
                             modifier = Modifier.fillMaxSize(),
@@ -606,6 +733,7 @@ class ReaderActivity : ComponentActivity() {
                                         }
                                     },
                                 ).also { viewer ->
+                                    viewerHolder[0] = viewer
                                     activePagerViewer = viewer
                                     activeWebtoonViewer = null
                                     viewer.updateConfig(pageConfig, tapZone, invertTapping)
@@ -617,7 +745,7 @@ class ReaderActivity : ComponentActivity() {
                                 }.container
                             },
                             update = { frame ->
-                                val viewer = activePagerViewer ?: return@AndroidView
+                                val viewer = viewerHolder[0] ?: return@AndroidView
                                 viewer.updateConfig(pageConfig, tapZone, invertTapping)
                                 applyHardwareColorMatrix(frame, grayscale, invertedColors)
                                 if (boundResetRev != state.resetRevision) {
@@ -981,6 +1109,7 @@ class ReaderActivity : ComponentActivity() {
                     if (state.totalPages > 1) {
                         Row(
                             modifier = Modifier
+                                .widthIn(max = 620.dp)
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(24.dp))
                                 .background(Color(0xE8111821))
@@ -1069,6 +1198,7 @@ class ReaderActivity : ComponentActivity() {
                     }
                     Row(
                         modifier = Modifier
+                            .widthIn(max = 620.dp)
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(22.dp))
                             .background(Color(0xE8111821))
@@ -1141,7 +1271,7 @@ class ReaderActivity : ComponentActivity() {
                     dualPageSplitInvert = dualPageSplitInvert,
                     dualPageRotate = dualPageRotate,
                     dualPageRotateInvert = dualPageRotateInvert,
-                    doublePages = doublePages,
+                    doublePageMode = doublePageMode,
                     shiftDoublePage = shiftDoublePage,
                     sidePadding = sidePadding,
                     webtoonGaps = webtoonGaps,
@@ -1175,7 +1305,10 @@ class ReaderActivity : ComponentActivity() {
                 onToggleDualPageSplitInvert = { readerPrefs.dualPageSplitInvert().set(it) },
                 onToggleDualPageRotate = { readerPrefs.dualPageRotateToFit().set(it) },
                 onToggleDualPageRotateInvert = { readerPrefs.dualPageRotateInvert().set(it) },
-                onToggleDoublePages = { readerPrefs.doublePages().set(it) },
+                onSelectDoublePageMode = { mode ->
+                    readerPrefs.doublePageMode().set(mode.value)
+                    readerPrefs.doublePages().set(mode == DoublePageMode.ON)
+                },
                 onToggleShiftDoublePage = { readerPrefs.shiftDoublePage().set(it) },
                 onSidePaddingChange = { readerPrefs.webtoonSidePadding().set(it) },
                 onToggleWebtoonGaps = { readerPrefs.webtoonGaps().set(it) },

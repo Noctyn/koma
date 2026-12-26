@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,10 +40,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed as lazyRowItemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -126,6 +131,10 @@ import app.copymanga.client.ui.design.CmRadius
 import app.copymanga.client.ui.design.CmSpace
 import app.copymanga.client.ui.design.cm
 import app.copymanga.client.ui.design.cmPressable
+import app.copymanga.client.ui.design.LocalCmWindowLayout
+import app.copymanga.client.util.detailSidePaneWidth
+import app.copymanga.client.util.isExpandedUi
+import app.copymanga.client.util.useTwoPaneDetailUi
 import app.copymanga.client.util.toast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
@@ -150,11 +159,19 @@ class PortraitDetailScreen(
         val detailHazeState = remember { HazeState() }
         val listState = rememberLazyListState()
         val cm = MaterialTheme.cm
+        val windowLayout = LocalCmWindowLayout.current
+        val useTwoPane = useTwoPaneDetailUi()
+        val isTablet = windowLayout.isTablet
+        val isExpanded = isExpandedUi()
         var showCoverLightbox by remember { mutableStateOf(false) }
 
-        val scrolledPastHero by remember {
+        val scrolledPastHero by remember(isTablet) {
             derivedStateOf {
-                listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 280
+                if (isTablet) {
+                    listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 40
+                } else {
+                    listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 280
+                }
             }
         }
 
@@ -182,108 +199,101 @@ class PortraitDetailScreen(
                     )
                 }
                 else -> {
-                    val imageRows = remember(images) { images.chunked(3) }
+                    val imgCols = if (isExpanded) 4 else 3
+                    val imageRows = remember(images, imgCols) { images.chunked(imgCols) }
 
-                    LazyColumn(
-                        state = listState,
-                        contentPadding = PaddingValues(bottom = 32.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .navigationBarsPadding()
-                            .hazeSource(state = detailHazeState),
-                    ) {
-                        item(key = "header") {
-                            CmDetailHero(
-                                title = title,
-                                coverUrl = coverUrl,
-                                coverAspectRatio = 0.75f,
-                                onCoverClick = if (coverUrl.isNotBlank()) ({ showCoverLightbox = true }) else null,
-                                metaContent = {
-                                    val models = post?.mannequins?.joinToString(" / ") { it.name }.orEmpty()
-                                    if (models.isNotBlank()) {
-                                        Text(
-                                            text = "模特：$models",
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                            color = MaterialTheme.colorScheme.primary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Text(
-                                            text = "共 ${images.size} 张",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                        val pop = post?.popular ?: 0
-                                        if (pop > 0) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.LocalFireDepartment,
-                                                    contentDescription = null,
-                                                    tint = cm.flame,
-                                                    modifier = Modifier.size(14.dp),
-                                                )
-                                                Text(
-                                                    text = formatPopularCount(pop),
-                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                                    color = cm.flame,
-                                                )
-                                            }
-                                        }
-                                    }
-                                    if (state.isLock && !state.isBuy) {
-                                        Text(
-                                            text = "需登录拷贝账号并解锁完整高清图集",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.tertiary,
-                                        )
-                                    }
-                                },
-                                footerContent = {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        Button(
-                                            onClick = {
-                                                navigator.push(PortraitViewerScreen(title = title, images = images, initialIndex = 0))
-                                            },
-                                            enabled = images.isNotEmpty(),
-                                            shape = CircleShape,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(48.dp),
-                                        ) {
-                                            Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(19.dp))
-                                            Spacer(Modifier.width(6.dp))
-                                            Text("沉浸看图", fontWeight = FontWeight.Bold)
-                                        }
-                                        FilledTonalButton(
-                                            onClick = { screenModel.toggleCollect { msg -> context.toast(msg) } },
-                                            shape = CircleShape,
-                                            modifier = Modifier.height(48.dp),
+                    val heroContent: @Composable () -> Unit = {
+                        CmDetailHero(
+                            title = title,
+                            coverUrl = coverUrl,
+                            coverAspectRatio = 0.75f,
+                            onCoverClick = if (coverUrl.isNotBlank()) ({ showCoverLightbox = true }) else null,
+                            metaContent = {
+                                val models = post?.mannequins?.joinToString(" / ") { it.name }.orEmpty()
+                                if (models.isNotBlank()) {
+                                    Text(
+                                        text = "模特：$models",
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = "共 ${images.size} 张",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    val pop = post?.popular ?: 0
+                                    if (pop > 0) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(2.dp),
                                         ) {
                                             Icon(
-                                                imageVector = if (state.isCollected) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
+                                                imageVector = Icons.Rounded.LocalFireDepartment,
                                                 contentDescription = null,
-                                                modifier = Modifier.size(19.dp),
+                                                tint = cm.flame,
+                                                modifier = Modifier.size(14.dp),
                                             )
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(if (state.isCollected) "已收藏" else "收藏")
+                                            Text(
+                                                text = formatPopularCount(pop),
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                color = cm.flame,
+                                            )
                                         }
                                     }
-                                },
-                            )
-                        }
+                                }
+                                if (state.isLock && !state.isBuy) {
+                                    Text(
+                                        text = "需登录拷贝账号并解锁完整高清图集",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.tertiary,
+                                    )
+                                }
+                            },
+                            footerContent = {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Button(
+                                        onClick = {
+                                            navigator.push(PortraitViewerScreen(title = title, images = images, initialIndex = 0))
+                                        },
+                                        enabled = images.isNotEmpty(),
+                                        shape = CircleShape,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(19.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("沉浸看图", fontWeight = FontWeight.Bold)
+                                    }
+                                    FilledTonalButton(
+                                        onClick = { screenModel.toggleCollect { msg -> context.toast(msg) } },
+                                        shape = CircleShape,
+                                        modifier = Modifier.height(48.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = if (state.isCollected) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(19.dp),
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(if (state.isCollected) "已收藏" else "收藏")
+                                    }
+                                }
+                            },
+                        )
+                    }
 
+                    val galleryItems: LazyListScope.() -> Unit = {
                         item(key = "gallery_header") {
                             Row(
                                 modifier = Modifier
@@ -323,7 +333,7 @@ class PortraitDetailScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     row.forEachIndexed { colIdx, imgUrl ->
-                                        val globalIdx = rowIdx * 3 + colIdx
+                                        val globalIdx = rowIdx * imgCols + colIdx
                                         val imgShape = RoundedCornerShape(CmRadius.sm)
                                         AsyncImage(
                                             model = imgUrl,
@@ -346,11 +356,62 @@ class PortraitDetailScreen(
                                                 },
                                         )
                                     }
-                                    repeat(3 - row.size) {
+                                    repeat((imgCols - row.size).coerceAtLeast(0)) {
                                         Spacer(Modifier.weight(1f))
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    if (useTwoPane) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .navigationBarsPadding()
+                                .hazeSource(state = detailHazeState),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .width(detailSidePaneWidth())
+                                    .fillMaxHeight()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(bottom = 32.dp),
+                            ) {
+                                heroContent()
+                            }
+                            if (windowLayout.isBookPosture && windowLayout.verticalHingeWidthDp > 0.dp) {
+                                Spacer(Modifier.width(windowLayout.verticalHingeWidthDp))
+                            } else {
+                                VerticalDivider(
+                                    thickness = 0.5.dp,
+                                    color = cm.cardBorder,
+                                )
+                            }
+                            LazyColumn(
+                                state = listState,
+                                contentPadding = PaddingValues(top = 68.dp, bottom = 32.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .statusBarsPadding(),
+                            ) {
+                                galleryItems()
+                            }
+                        }
+                    } else {
+                        LazyColumn(
+                            state = listState,
+                            contentPadding = PaddingValues(bottom = 32.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .navigationBarsPadding()
+                                .hazeSource(state = detailHazeState),
+                        ) {
+                            item(key = "header") { heroContent() }
+                            galleryItems()
                         }
                     }
                 }

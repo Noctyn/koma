@@ -11,6 +11,31 @@
 
 ---
 
+## 应用截图
+
+<table>
+  <tr>
+    <td align="center">
+      <img src="docs/screenshots/01_home.png" alt="首页精选" width="210" /><br/>
+      <sub><b>首页精选</b></sub>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/02_detail.png" alt="漫画详情" width="210" /><br/>
+      <sub><b>漫画详情</b></sub>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/03_reader.png" alt="沉浸阅读" width="210" /><br/>
+      <sub><b>沉浸阅读</b></sub>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/04_reader_menu.png" alt="阅读器悬浮栏" width="210" /><br/>
+      <sub><b>阅读器悬浮栏</b></sub>
+    </td>
+  </tr>
+</table>
+
+---
+
 ## 核心特性
 
 ### 1. 发现与全介质浏览

@@ -2,6 +2,8 @@ package app.copymanga.feature.reader.viewer
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -362,27 +364,38 @@ class WebtoonViewer(
 
     private fun createTransitionView(ctx: Context): View {
         val dp = ctx.resources.displayMetrics.density
-        return LinearLayout(ctx).apply {
+        val cardBg = GradientDrawable().apply {
+            setColor(Color.parseColor("#18212C"))
+            cornerRadius = 18 * dp
+            setStroke((1 * dp).toInt(), Color.parseColor("#24FFFFFF"))
+        }
+        val btnBg = GradientDrawable().apply {
+            setColor(Color.parseColor("#0A6CFF"))
+            cornerRadius = 22 * dp
+        }
+        val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            layoutParams = RecyclerView.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
-            setPadding((24 * dp).toInt(), (42 * dp).toInt(), (24 * dp).toInt(), (42 * dp).toInt())
+            background = cardBg
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+            setPadding((22 * dp).toInt(), (24 * dp).toInt(), (22 * dp).toInt(), (24 * dp).toInt())
 
             addView(
                 TextView(ctx).apply {
                     tag = "tr_top"
-                    setTextColor(Color.GRAY)
-                    textSize = 13f
+                    setTextColor(Color.parseColor("#8FA3B8"))
+                    textSize = 12.5f
                     gravity = Gravity.CENTER
                 },
             )
             addView(
                 TextView(ctx).apply {
                     tag = "tr_main"
-                    setTextColor(Color.WHITE)
-                    textSize = 15f
+                    setTextColor(Color.parseColor("#F2F6FA"))
+                    textSize = 15.5f
+                    typeface = Typeface.DEFAULT_BOLD
                     gravity = Gravity.CENTER
-                    setPadding(0, (8 * dp).toInt(), 0, (12 * dp).toInt())
+                    setPadding(0, (8 * dp).toInt(), 0, (14 * dp).toInt())
                 },
             )
             addView(
@@ -395,9 +408,25 @@ class WebtoonViewer(
             addView(
                 Button(ctx).apply {
                     tag = "tr_btn"
+                    background = btnBg
+                    setTextColor(Color.WHITE)
+                    textSize = 13.5f
+                    typeface = Typeface.DEFAULT_BOLD
+                    isAllCaps = false
+                    stateListAnimator = null
+                    minimumHeight = 0
+                    minHeight = 0
+                    setPadding((22 * dp).toInt(), (10 * dp).toInt(), (22 * dp).toInt(), (10 * dp).toInt())
                     isVisible = false
                 },
             )
+        }
+        return LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            layoutParams = RecyclerView.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+            setPadding((20 * dp).toInt(), (32 * dp).toInt(), (20 * dp).toInt(), (32 * dp).toInt())
+            addView(card)
         }
     }
 

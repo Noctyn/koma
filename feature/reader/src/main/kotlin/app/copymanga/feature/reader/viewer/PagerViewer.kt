@@ -2,6 +2,8 @@ package app.copymanga.feature.reader.viewer
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -325,18 +327,27 @@ class PagerViewer(
 
     private fun createPagerTransitionView(ctx: Context, item: ReaderDisplayItem.Transition): View {
         val dp = ctx.resources.displayMetrics.density
-        return LinearLayout(ctx).apply {
+        val cardBg = GradientDrawable().apply {
+            setColor(Color.parseColor("#18212C"))
+            cornerRadius = 20 * dp
+            setStroke((1 * dp).toInt(), Color.parseColor("#24FFFFFF"))
+        }
+        val btnBg = GradientDrawable().apply {
+            setColor(Color.parseColor("#0A6CFF"))
+            cornerRadius = 22 * dp
+        }
+        val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(pageConfig.fallbackBgColor)
-            setPadding((28 * dp).toInt(), (28 * dp).toInt(), (28 * dp).toInt(), (28 * dp).toInt())
-            setOnClickListener { onToggleMenu() }
+            background = cardBg
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+            setPadding((26 * dp).toInt(), (30 * dp).toInt(), (26 * dp).toInt(), (30 * dp).toInt())
 
             addView(
                 TextView(ctx).apply {
-                    text = if (item.isNext) "已完成：${item.fromChapterName}" else "当前：${item.fromChapterName}"
-                    setTextColor(Color.GRAY)
-                    textSize = 14f
+                    text = if (item.isNext) "已完成 · ${item.fromChapterName}" else "当前 · ${item.fromChapterName}"
+                    setTextColor(Color.parseColor("#8FA3B8"))
+                    textSize = 13f
                     gravity = Gravity.CENTER
                 },
             )
@@ -349,8 +360,9 @@ class PagerViewer(
                         !item.toChapterUuid.isNullOrBlank() -> "下一话：${item.toChapterName ?: ""}"
                         else -> "已经是最新一话了"
                     }
-                    setTextColor(Color.WHITE)
+                    setTextColor(Color.parseColor("#F2F6FA"))
                     textSize = 17f
+                    typeface = Typeface.DEFAULT_BOLD
                     gravity = Gravity.CENTER
                     setPadding(0, (12 * dp).toInt(), 0, (18 * dp).toInt())
                 },
@@ -361,12 +373,29 @@ class PagerViewer(
                 addView(
                     Button(ctx).apply {
                         text = if (item.isNext) "加载下一话" else "切换到上一话"
+                        background = btnBg
+                        setTextColor(Color.WHITE)
+                        textSize = 14f
+                        typeface = Typeface.DEFAULT_BOLD
+                        isAllCaps = false
+                        stateListAnimator = null
+                        minimumHeight = 0
+                        minHeight = 0
+                        setPadding((24 * dp).toInt(), (11 * dp).toInt(), (24 * dp).toInt(), (11 * dp).toInt())
                         setOnClickListener {
                             onJumpToChapter(item.toChapterUuid, item.toChapterName.orEmpty())
                         }
                     },
                 )
             }
+        }
+        return LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(pageConfig.fallbackBgColor)
+            setPadding((24 * dp).toInt(), (28 * dp).toInt(), (24 * dp).toInt(), (28 * dp).toInt())
+            setOnClickListener { onToggleMenu() }
+            addView(card)
         }
     }
 }

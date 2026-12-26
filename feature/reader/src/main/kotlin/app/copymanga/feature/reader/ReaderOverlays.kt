@@ -1,6 +1,9 @@
 package app.copymanga.feature.reader
 
+import android.graphics.Color as AndroidColor
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
@@ -10,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,27 +34,32 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Brightness4
+import androidx.compose.material.icons.rounded.Brightness7
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -62,9 +71,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import app.copymanga.core.data.prefs.ColorFilterBlendMode
 import app.copymanga.core.data.prefs.ImageScaleType
 import app.copymanga.core.data.prefs.ReaderBackground
@@ -77,6 +92,41 @@ import app.copymanga.core.network.core.CopyMangaPreferences
 import app.copymanga.core.network.dto.RoastItemDto
 import app.copymanga.feature.reader.viewer.TapAction
 import app.copymanga.feature.reader.viewer.TapNavigation
+
+private val ReaderSheetBg = Color(0xFF10161D)
+private val ReaderCardBg = Color(0xFF18212C)
+private val ReaderChipBg = Color(0xFF212D3B)
+private val ReaderCardBorder = Color.White.copy(alpha = 0.08f)
+
+@Composable
+internal fun DarkReaderBottomSheet(
+    onDismissRequest: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        sheetState = sheetState,
+        containerColor = ReaderSheetBg,
+        contentColor = Color.White,
+    ) {
+        val view = LocalView.current
+        SideEffect {
+            val dialogWindow = (view.parent as? DialogWindowProvider)?.window
+            if (dialogWindow != null) {
+                @Suppress("DEPRECATION")
+                dialogWindow.navigationBarColor = AndroidColor.TRANSPARENT
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    dialogWindow.isNavigationBarContrastEnforced = false
+                }
+                val insetsController = WindowCompat.getInsetsController(dialogWindow, view)
+                insetsController.isAppearanceLightNavigationBars = false
+                insetsController.isAppearanceLightStatusBars = false
+            }
+        }
+        content()
+    }
+}
 
 data class ReaderSettingsSnapshot(
     val comicModeOverride: Int,
@@ -115,9 +165,6 @@ data class ReaderSettingsSnapshot(
     val invertedColors: Boolean,
 )
 
-/**
- * Renders the eye-care color filter + below-minimum-brightness dim scrim without intercepting touch.
- */
 @Composable
 fun ReaderVisualFilterOverlay(
     customBrightness: Boolean,
@@ -159,9 +206,6 @@ fun ReaderVisualFilterOverlay(
     }
 }
 
-/**
- * Komikku-style tap zone visual guide overlay (briefly flashes colored prev/next/menu zones).
- */
 @Composable
 fun TapZoneGuideOverlay(
     visible: Boolean,
@@ -201,21 +245,22 @@ fun TapZoneGuideOverlay(
             Column(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xCC0A0E13))
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color(0xDD0B1118))
+                    .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(20.dp))
+                    .padding(horizontal = 22.dp, vertical = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = "点击热区：${layout.label}",
+                    text = "点击热区 · ${layout.label}",
                     color = Color.White,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     ZoneLegendDot(Color(0xFF3B82F6), "上一页")
-                    ZoneLegendDot(Color(0xFF64748B), "菜单")
+                    ZoneLegendDot(Color(0xFF94A3B8), "菜单")
                     ZoneLegendDot(Color(0xFF22C55E), "下一页")
                 }
             }
@@ -225,15 +270,12 @@ fun TapZoneGuideOverlay(
 
 @Composable
 private fun ZoneLegendDot(color: Color, label: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(color))
-        Text(label, color = Color.White, style = MaterialTheme.typography.labelMedium)
+        Text(label, color = Color.White.copy(alpha = 0.92f), style = MaterialTheme.typography.labelMedium)
     }
 }
 
-/**
- * Long-press page action bottom sheet (Save to Gallery / Share Page).
- */
 @Composable
 fun PageActionSheet(
     chapterName: String,
@@ -244,110 +286,116 @@ fun PageActionSheet(
     onReloadPage: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    DarkReaderBottomSheet(
+        onDismissRequest = onDismiss,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = 20.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = "$chapterName · 第 $pageNumber 页",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
+                    color = Color.White,
                 )
                 if (pageInfo.isNotBlank()) {
-                    Text(
-                        text = pageInfo,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = ReaderChipBg,
+                    ) {
+                        Text(
+                            text = pageInfo,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.78f),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                        )
+                    }
                 }
             }
-            HorizontalDivider()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable {
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PageActionRow(
+                    icon = Icons.Rounded.Download,
+                    tint = MaterialTheme.colorScheme.primary,
+                    title = "保存到相册",
+                    subtitle = "保存高清原图至 Pictures/CopyManga",
+                    onClick = {
                         onDismiss()
                         onSaveToGallery()
-                    }
-                    .padding(vertical = 12.dp, horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Icon(Icons.Rounded.Download, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Column {
-                    Text("保存到相册", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                    Text(
-                        "保存高清原图至 Pictures/CopyManga",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable {
+                    },
+                )
+                PageActionRow(
+                    icon = Icons.Rounded.Share,
+                    tint = Color(0xFF5ED6EA),
+                    title = "分享此页图片",
+                    subtitle = "调用系统分享发送给好友或其他应用",
+                    onClick = {
                         onDismiss()
                         onShareImage()
-                    }
-                    .padding(vertical = 12.dp, horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Icon(Icons.Rounded.Share, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Column {
-                    Text("分享此页图片", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                    Text(
-                        "调用系统分享发送给好友或其他应用",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable {
+                    },
+                )
+                PageActionRow(
+                    icon = Icons.Rounded.Refresh,
+                    tint = Color(0xFFFF9A7E),
+                    title = "重新加载本页",
+                    subtitle = "强制从当前画质线路重新拉取此页",
+                    onClick = {
                         onDismiss()
                         onReloadPage()
-                    }
-                    .padding(vertical = 12.dp, horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Icon(Icons.Rounded.Refresh, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Column {
-                    Text("重新加载本页", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                    Text(
-                        "强制从当前画质线路重新拉取此页",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                    },
+                )
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(10.dp))
         }
     }
 }
 
-/**
- * Komikku-style 3-tab Reader Settings Bottom Sheet:
- * Tab 0: Reading Mode (per-comic mode/orientation, scale, zoom start, dual-page, webtoon options)
- * Tab 1: General (tap zones, volume keys, crop borders, background incl. Auto, keep screen on)
- * Tab 2: Eye-Care & Filters (custom brightness -75..100, color filter presets, grayscale, invert)
- */
+@Composable
+private fun PageActionRow(
+    icon: ImageVector,
+    tint: Color,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(ReaderCardBg)
+            .border(0.5.dp, ReaderCardBorder, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(tint.copy(alpha = 0.16f)),
+        ) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = Color.White)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.65f))
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReaderSettingsSheet(
     snapshot: ReaderSettingsSnapshot,
+    initialTab: Int = 0,
     onSetComicMode: (Int) -> Unit,
     onSetComicOrientation: (Int) -> Unit,
     onSetScaleType: (ImageScaleType) -> Unit,
@@ -383,259 +431,531 @@ fun ReaderSettingsSheet(
     onToggleInvertedColors: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
     val tabTitles = listOf("阅读模式", "通用交互", "护眼滤镜")
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
-            PrimaryTabRow(selectedTabIndex = selectedTab) {
+    DarkReaderBottomSheet(
+        onDismissRequest = onDismiss,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding(),
+        ) {
+            // Segmented Pill Tab Selector
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp)
+                    .clip(CircleShape)
+                    .background(ReaderCardBg)
+                    .border(0.5.dp, ReaderCardBorder, CircleShape)
+                    .padding(4.dp),
+            ) {
                 tabTitles.forEachIndexed { idx, title ->
-                    Tab(
-                        selected = selectedTab == idx,
-                        onClick = { selectedTab = idx },
-                        text = { Text(title, fontWeight = if (selectedTab == idx) FontWeight.Bold else FontWeight.Normal) },
+                    val selected = selectedTab == idx
+                    val bg by animateColorAsState(
+                        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                        label = "readerTabBg",
                     )
+                    val fg by animateColorAsState(
+                        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else Color.White.copy(alpha = 0.72f),
+                        label = "readerTabFg",
+                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(CircleShape)
+                            .background(bg)
+                            .clickable { selectedTab = idx }
+                            .padding(vertical = 9.dp),
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            ),
+                            color = fg,
+                        )
+                    }
                 }
             }
+
+            Spacer(Modifier.height(8.dp))
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(460.dp)
+                    .height(470.dp)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 when (selectedTab) {
                     0 -> {
-                        Text("本漫画阅读模式（独立记忆）", style = MaterialTheme.typography.labelLarge)
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            FilterChip(
-                                selected = snapshot.comicModeOverride < 0,
-                                onClick = { onSetComicMode(-1) },
-                                label = { Text("跟随默认") },
-                            )
-                            ReadingMode.entries.forEach { mode ->
-                                FilterChip(
-                                    selected = snapshot.comicModeOverride == mode.value,
-                                    onClick = { onSetComicMode(mode.value) },
-                                    label = { Text(mode.label.substringBefore("（")) },
+                        SettingsSectionCard(title = "本漫画专属（独立记忆）") {
+                            Text("阅读模式", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.7f))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ReaderPillChip(
+                                    label = "跟随默认",
+                                    selected = snapshot.comicModeOverride < 0,
+                                    onClick = { onSetComicMode(-1) },
                                 )
+                                ReadingMode.entries.forEach { mode ->
+                                    ReaderPillChip(
+                                        label = mode.label.substringBefore("（"),
+                                        selected = snapshot.comicModeOverride == mode.value,
+                                        onClick = { onSetComicMode(mode.value) },
+                                    )
+                                }
                             }
-                        }
-
-                        Text("本漫画屏幕方向", style = MaterialTheme.typography.labelLarge)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(
-                                selected = snapshot.comicOrientOverride < 0,
-                                onClick = { onSetComicOrientation(-1) },
-                                label = { Text("跟随默认") },
-                            )
-                            ReaderOrientation.entries.forEach { o ->
-                                FilterChip(
-                                    selected = snapshot.comicOrientOverride == o.value,
-                                    onClick = { onSetComicOrientation(o.value) },
-                                    label = { Text(o.label) },
+                            Spacer(Modifier.height(4.dp))
+                            Text("屏幕方向", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.7f))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ReaderPillChip(
+                                    label = "跟随默认",
+                                    selected = snapshot.comicOrientOverride < 0,
+                                    onClick = { onSetComicOrientation(-1) },
                                 )
+                                ReaderOrientation.entries.forEach { o ->
+                                    ReaderPillChip(
+                                        label = o.label,
+                                        selected = snapshot.comicOrientOverride == o.value,
+                                        onClick = { onSetComicOrientation(o.value) },
+                                    )
+                                }
                             }
                         }
 
                         if (snapshot.effectiveMode == ReadingMode.WEBTOON) {
-                            HorizontalDivider()
-                            Text("条漫专属选项", style = MaterialTheme.typography.labelLarge)
-                            Text("左右留白：${snapshot.sidePadding}%", style = MaterialTheme.typography.bodyMedium)
-                            Slider(
-                                value = snapshot.sidePadding.toFloat(),
-                                onValueChange = { onSidePaddingChange(it.toInt()) },
-                                valueRange = 0f..25f,
-                                steps = 4,
-                            )
-                            Text(
-                                text = if (snapshot.autoScrollSpeed == 0) "自动匀速滚动：关闭" else "自动匀速滚动：速度 ${snapshot.autoScrollSpeed}/10",
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            Slider(
-                                value = snapshot.autoScrollSpeed.toFloat(),
-                                onValueChange = { onAutoScrollSpeedChange(it.toInt()) },
-                                valueRange = 0f..10f,
-                                steps = 9,
-                            )
-                            SettingSwitchRow("页面间保留白隙（条漫间隙）", snapshot.webtoonGaps, onToggleWebtoonGaps)
-                            SettingSwitchRow("禁止双指缩小至小于屏幕宽", snapshot.webtoonDisableZoomOut, onToggleWebtoonDisableZoomOut)
-                            SettingSwitchRow("宽图自动拆分两半（日漫跨页）", snapshot.dualPageSplit, onToggleDualPageSplit)
-                            if (snapshot.dualPageSplit) {
-                                SettingSwitchRow("反转宽图拆分左右顺序", snapshot.dualPageSplitInvert, onToggleDualPageSplitInvert)
+                            SettingsSectionCard(title = "条漫版面与滚动") {
+                                SliderLabelRow("左右留白", "${snapshot.sidePadding}%")
+                                Slider(
+                                    value = snapshot.sidePadding.toFloat(),
+                                    onValueChange = { onSidePaddingChange(it.toInt()) },
+                                    valueRange = 0f..25f,
+                                    steps = 4,
+                                )
+                                SliderLabelRow(
+                                    "自动匀速滚动",
+                                    if (snapshot.autoScrollSpeed == 0) "关闭" else "速度 ${snapshot.autoScrollSpeed}/10",
+                                )
+                                Slider(
+                                    value = snapshot.autoScrollSpeed.toFloat(),
+                                    onValueChange = { onAutoScrollSpeedChange(it.toInt()) },
+                                    valueRange = 0f..10f,
+                                    steps = 9,
+                                )
+                                SettingSwitchRow("页面间保留白隙（条漫间隙）", snapshot.webtoonGaps, onToggleWebtoonGaps)
+                                SettingSwitchRow("禁止双指缩小至小于屏幕宽", snapshot.webtoonDisableZoomOut, onToggleWebtoonDisableZoomOut)
+                            }
+                            SettingsSectionCard(title = "宽图双页处理") {
+                                SettingSwitchRow("宽图自动拆分两半（日漫跨页）", snapshot.dualPageSplit, onToggleDualPageSplit)
+                                if (snapshot.dualPageSplit) {
+                                    SettingSwitchRow("反转宽图拆分左右顺序", snapshot.dualPageSplitInvert, onToggleDualPageSplitInvert)
+                                }
                             }
                         } else {
-                            HorizontalDivider()
-                            Text("翻页缩放模式", style = MaterialTheme.typography.labelLarge)
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                ImageScaleType.entries.forEach { st ->
-                                    FilterChip(
-                                        selected = st == snapshot.scaleType,
-                                        onClick = { onSetScaleType(st) },
-                                        label = { Text(st.label) },
-                                    )
+                            SettingsSectionCard(title = "缩放与对齐") {
+                                Text("适应模式", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.7f))
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    ImageScaleType.entries.forEach { st ->
+                                        ReaderPillChip(
+                                            label = st.label,
+                                            selected = st == snapshot.scaleType,
+                                            onClick = { onSetScaleType(st) },
+                                        )
+                                    }
                                 }
-                            }
-
-                            Text("缩放起始对齐位置", style = MaterialTheme.typography.labelLarge)
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                ZoomStartPosition.entries.forEach { zp ->
-                                    FilterChip(
-                                        selected = zp == snapshot.zoomStart,
-                                        onClick = { onSetZoomStart(zp) },
-                                        label = { Text(zp.label) },
-                                    )
+                                Spacer(Modifier.height(4.dp))
+                                Text("缩放起始位置", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.7f))
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    ZoomStartPosition.entries.forEach { zp ->
+                                        ReaderPillChip(
+                                            label = zp.label,
+                                            selected = zp == snapshot.zoomStart,
+                                            onClick = { onSetZoomStart(zp) },
+                                        )
+                                    }
                                 }
+                                SettingSwitchRow("横屏/跨页宽图自动放大", snapshot.landscapeZoom, onToggleLandscapeZoom)
+                                SettingSwitchRow("双击画面放大/还原", snapshot.doubleTapZoom, onToggleDoubleTapZoom)
                             }
-
-                            SettingSwitchRow("横屏/跨页宽图自动放大", snapshot.landscapeZoom, onToggleLandscapeZoom)
-                            SettingSwitchRow("双击画面放大/还原", snapshot.doubleTapZoom, onToggleDoubleTapZoom)
-                            SettingSwitchRow("双页并排显示（平板/横屏推荐）", snapshot.doublePages, onToggleDoublePages)
-                            if (snapshot.doublePages) {
-                                SettingSwitchRow("封面单页偏移（对齐日漫双页跨图）", snapshot.shiftDoublePage, onToggleShiftDoublePage)
-                            }
-                            SettingSwitchRow("宽图自动拆分双页", snapshot.dualPageSplit, onToggleDualPageSplit)
-                            if (snapshot.dualPageSplit) {
-                                SettingSwitchRow("反转宽图拆分顺序", snapshot.dualPageSplitInvert, onToggleDualPageSplitInvert)
-                            }
-                            SettingSwitchRow("宽图自动旋转 90° 铺满竖屏", snapshot.dualPageRotate, onToggleDualPageRotate)
-                            if (snapshot.dualPageRotate) {
-                                SettingSwitchRow("反向旋转 (-90°)", snapshot.dualPageRotateInvert, onToggleDualPageRotateInvert)
+                            SettingsSectionCard(title = "双页与宽图") {
+                                SettingSwitchRow("双页并排显示（平板/横屏推荐）", snapshot.doublePages, onToggleDoublePages)
+                                if (snapshot.doublePages) {
+                                    SettingSwitchRow("封面单页偏移（对齐日漫双页跨图）", snapshot.shiftDoublePage, onToggleShiftDoublePage)
+                                }
+                                SettingSwitchRow("宽图自动拆分双页（动态插页）", snapshot.dualPageSplit, onToggleDualPageSplit)
+                                if (snapshot.dualPageSplit) {
+                                    SettingSwitchRow("反转宽图拆分顺序", snapshot.dualPageSplitInvert, onToggleDualPageSplitInvert)
+                                }
+                                SettingSwitchRow("宽图自动旋转 90° 铺满竖屏", snapshot.dualPageRotate, onToggleDualPageRotate)
+                                if (snapshot.dualPageRotate) {
+                                    SettingSwitchRow("反向旋转 (-90°)", snapshot.dualPageRotateInvert, onToggleDualPageRotateInvert)
+                                }
                             }
                         }
                     }
 
                     1 -> {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                        SettingsSectionCard(
+                            title = "点击翻页热区",
+                            headerAction = {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            onDismiss()
+                                            onPreviewTapZones()
+                                        },
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Visibility,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        Text(
+                                            text = "预览热区",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
+                            },
                         ) {
-                            Text("点击翻页热区", style = MaterialTheme.typography.labelLarge)
-                            OutlinedButton(
-                                onClick = {
-                                    onDismiss()
-                                    onPreviewTapZones()
-                                },
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Icon(Icons.Rounded.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("预览热区", style = MaterialTheme.typography.labelMedium)
+                                TapZoneLayout.entries.forEach { tz ->
+                                    ReaderPillChip(
+                                        label = tz.label,
+                                        selected = tz == snapshot.tapZone,
+                                        onClick = { onSelectTapZone(tz) },
+                                    )
+                                }
                             }
+                            SettingSwitchRow("反转左右点击翻页方向", snapshot.invertTapping, onToggleInvertTapping)
                         }
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            TapZoneLayout.entries.forEach { tz ->
-                                FilterChip(
-                                    selected = tz == snapshot.tapZone,
-                                    onClick = { onSelectTapZone(tz) },
-                                    label = { Text(tz.label) },
-                                )
-                            }
-                        }
-                        SettingSwitchRow("反转左右点击翻页方向", snapshot.invertTapping, onToggleInvertTapping)
 
-                        HorizontalDivider()
-                        Text("阅读背景色", style = MaterialTheme.typography.labelLarge)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ReaderBackground.entries.forEach { bg ->
-                                FilterChip(
-                                    selected = bg == snapshot.background,
-                                    onClick = { onSelectBackground(bg) },
-                                    label = { Text(bg.label) },
-                                )
+                        SettingsSectionCard(title = "阅读背景色") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ReaderBackground.entries.forEach { bg ->
+                                    BackgroundSwatchTile(
+                                        background = bg,
+                                        selected = bg == snapshot.background,
+                                        onClick = { onSelectBackground(bg) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
                             }
                         }
 
-                        HorizontalDivider()
-                        SettingSwitchRow("自动裁切页面白边", snapshot.cropBorders, onToggleCropBorders)
-                        SettingSwitchRow("音量键翻页", snapshot.volumeKeys, onToggleVolumeKeys)
-                        if (snapshot.volumeKeys) {
-                            SettingSwitchRow("反转音量键上下方向", snapshot.volumeKeysInverted, onToggleVolumeKeysInverted)
+                        SettingsSectionCard(title = "显示与硬件按键") {
+                            SettingSwitchRow("自动裁切页面白边", snapshot.cropBorders, onToggleCropBorders)
+                            SettingSwitchRow("音量键翻页", snapshot.volumeKeys, onToggleVolumeKeys)
+                            if (snapshot.volumeKeys) {
+                                SettingSwitchRow("反转音量键上下方向", snapshot.volumeKeysInverted, onToggleVolumeKeysInverted)
+                            }
+                            SettingSwitchRow("阅读时保持屏幕常亮", snapshot.keepScreenOn, onToggleKeepScreenOn)
+                            SettingSwitchRow("延伸绘制至刘海/挖孔区域", snapshot.cutoutShortEdges, onToggleCutoutShortEdges)
+                            SettingSwitchRow("底部常驻页码胶囊", snapshot.showPageNumber, onToggleShowPageNumber)
                         }
-                        SettingSwitchRow("阅读时保持屏幕常亮", snapshot.keepScreenOn, onToggleKeepScreenOn)
-                        SettingSwitchRow("延伸绘制至刘海/挖孔区域", snapshot.cutoutShortEdges, onToggleCutoutShortEdges)
-                        SettingSwitchRow("底部常驻页码胶囊", snapshot.showPageNumber, onToggleShowPageNumber)
                     }
 
                     2 -> {
-                        SettingSwitchRow("自定义亮度（负值启用深夜暗色遮罩）", snapshot.customBrightness, onToggleCustomBrightness)
-                        if (snapshot.customBrightness) {
-                            Text(
-                                text = when {
-                                    snapshot.customBrightnessValue < 0 -> "极暗遮罩：${snapshot.customBrightnessValue}%（低于系统最低亮度）"
-                                    snapshot.customBrightnessValue == 0 -> "系统最低亮度 (0%)"
-                                    else -> "屏幕亮度：+${snapshot.customBrightnessValue}%"
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            Slider(
-                                value = snapshot.customBrightnessValue.toFloat(),
-                                onValueChange = { onCustomBrightnessChange(it.toInt()) },
-                                valueRange = -75f..100f,
-                            )
-                        }
-
-                        HorizontalDivider()
-                        SettingSwitchRow("启用护眼色彩滤镜", snapshot.colorFilter, onToggleColorFilter)
-                        if (snapshot.colorFilter) {
-                            Text("快捷护眼色板", style = MaterialTheme.typography.labelLarge)
-                            val presets = listOf(
-                                "暖黄护眼" to 0x33FFAE42,
-                                "柔和羊皮" to 0x2EE8D5A7,
-                                "夜间暗红" to 0x38C62828,
-                                "微蓝清爽" to 0x264FC3F7,
-                            )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                presets.forEach { (label, argb) ->
-                                    FilterChip(
-                                        selected = snapshot.colorFilterValue == argb,
-                                        onClick = { onColorFilterValueChange(argb) },
-                                        label = { Text(label) },
+                        SettingsSectionCard(title = "自定义亮度与极暗遮罩") {
+                            SettingSwitchRow("启用自定义亮度", snapshot.customBrightness, onToggleCustomBrightness)
+                            if (snapshot.customBrightness) {
+                                SliderLabelRow(
+                                    label = if (snapshot.customBrightnessValue < 0) "深夜极暗遮罩" else "屏幕亮度",
+                                    valueText = when {
+                                        snapshot.customBrightnessValue < 0 -> "${snapshot.customBrightnessValue}%"
+                                        snapshot.customBrightnessValue == 0 -> "最低"
+                                        else -> "+${snapshot.customBrightnessValue}%"
+                                    },
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Brightness4,
+                                        contentDescription = null,
+                                        tint = Color.White.copy(alpha = 0.65f),
+                                        modifier = Modifier.size(18.dp),
                                     )
-                                }
-                            }
-
-                            Text("滤镜混合模式", style = MaterialTheme.typography.labelLarge)
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                ColorFilterBlendMode.entries.forEach { bm ->
-                                    FilterChip(
-                                        selected = bm == snapshot.colorFilterBlendMode,
-                                        onClick = { onColorFilterBlendChange(bm) },
-                                        label = { Text(bm.label) },
+                                    Slider(
+                                        value = snapshot.customBrightnessValue.toFloat(),
+                                        onValueChange = { onCustomBrightnessChange(it.toInt()) },
+                                        valueRange = -75f..100f,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Icon(
+                                        Icons.Rounded.Brightness7,
+                                        contentDescription = null,
+                                        tint = Color.White.copy(alpha = 0.9f),
+                                        modifier = Modifier.size(18.dp),
                                     )
                                 }
                             }
                         }
 
-                        HorizontalDivider()
-                        SettingSwitchRow("灰阶黑白模式（GPU 硬件加速）", snapshot.grayscale, onToggleGrayscale)
-                        SettingSwitchRow("反色模式（暗夜阅读彩漫/白底漫）", snapshot.invertedColors, onToggleInvertedColors)
+                        SettingsSectionCard(title = "护眼色彩滤镜") {
+                            SettingSwitchRow("启用色彩滤镜", snapshot.colorFilter, onToggleColorFilter)
+                            if (snapshot.colorFilter) {
+                                val presets = listOf(
+                                    Triple("暖黄护眼", 0x33FFAE42, Color(0xFFFFAE42)),
+                                    Triple("柔和羊皮", 0x2EE8D5A7, Color(0xFFE8D5A7)),
+                                    Triple("夜间暗红", 0x38C62828, Color(0xFFE55353)),
+                                    Triple("微蓝清爽", 0x264FC3F7, Color(0xFF4FC3F7)),
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    presets.forEach { (label, argb, previewColor) ->
+                                        ColorFilterSwatch(
+                                            label = label,
+                                            swatchColor = previewColor,
+                                            selected = snapshot.colorFilterValue == argb,
+                                            onClick = { onColorFilterValueChange(argb) },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Text("混合模式", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.7f))
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    ColorFilterBlendMode.entries.forEach { bm ->
+                                        ReaderPillChip(
+                                            label = bm.label,
+                                            selected = bm == snapshot.colorFilterBlendMode,
+                                            onClick = { onColorFilterBlendChange(bm) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        SettingsSectionCard(title = "GPU 硬件色彩变换") {
+                            SettingSwitchRow("灰阶黑白模式", snapshot.grayscale, onToggleGrayscale)
+                            SettingSwitchRow("反色模式（暗夜看白底漫）", snapshot.invertedColors, onToggleInvertedColors)
+                        }
                     }
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
             }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSectionCard(
+    title: String,
+    headerAction: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(ReaderCardBg)
+            .border(0.5.dp, ReaderCardBorder, shape)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.primary,
+            )
+            headerAction?.invoke()
+        }
+        content()
+    }
+}
+
+@Composable
+private fun ReaderPillChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val bg = if (selected) MaterialTheme.colorScheme.primary else ReaderChipBg
+    val fg = if (selected) MaterialTheme.colorScheme.onPrimary else Color.White.copy(alpha = 0.85f)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(bg)
+            .border(
+                width = 0.5.dp,
+                color = if (selected) Color.Transparent else ReaderCardBorder,
+                shape = CircleShape,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 7.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            ),
+            color = fg,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun BackgroundSwatchTile(
+    background: ReaderBackground,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    val borderColor = if (selected) MaterialTheme.colorScheme.primary else ReaderCardBorder
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier
+            .clip(shape)
+            .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else ReaderChipBg)
+            .border(if (selected) 1.25.dp else 0.5.dp, borderColor, shape)
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp, horizontal = 4.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .then(
+                    when (background) {
+                        ReaderBackground.BLACK -> Modifier.background(Color.Black)
+                        ReaderBackground.DARK_GRAY -> Modifier.background(Color(0xFF202730))
+                        ReaderBackground.WHITE -> Modifier.background(Color(0xFFF5F7FA))
+                        ReaderBackground.AUTO -> Modifier.background(
+                            Brush.sweepGradient(listOf(Color(0xFF0A6CFF), Color(0xFF5ED6EA), Color(0xFFFF9A7E), Color(0xFF0A6CFF))),
+                        )
+                    },
+                )
+                .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape),
+        ) {
+            if (background == ReaderBackground.AUTO) {
+                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+            } else if (selected) {
+                Icon(
+                    Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = if (background == ReaderBackground.WHITE) Color.Black else Color.White,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        }
+        Text(
+            text = background.label.removePrefix("智能"),
+            style = MaterialTheme.typography.labelSmall,
+            color = if (selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.85f),
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun ColorFilterSwatch(
+    label: String,
+    swatchColor: Color,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    val borderColor = if (selected) MaterialTheme.colorScheme.primary else ReaderCardBorder
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier
+            .clip(shape)
+            .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else ReaderChipBg)
+            .border(if (selected) 1.25.dp else 0.5.dp, borderColor, shape)
+            .clickable(onClick = onClick)
+            .padding(vertical = 9.dp, horizontal = 4.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(24.dp)
+                .clip(CircleShape)
+                .background(swatchColor)
+                .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+        ) {
+            if (selected) {
+                Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.Black, modifier = Modifier.size(14.dp))
+            }
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.85f),
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun SliderLabelRow(label: String, valueText: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.9f))
+        Surface(shape = CircleShape, color = ReaderChipBg) {
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp),
+            )
         }
     }
 }
@@ -654,6 +974,7 @@ private fun SettingSwitchRow(
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
+            color = Color.White.copy(alpha = 0.9f),
             modifier = Modifier.weight(1f).padding(end = 12.dp),
         )
         Switch(checked = checked, onCheckedChange = onCheckedChange)
@@ -673,28 +994,33 @@ fun ReaderHotQualityDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("画质与线路（即时生效）", fontWeight = FontWeight.Bold) },
+        containerColor = ReaderSheetBg,
+        shape = RoundedCornerShape(24.dp),
+        title = { Text("画质与线路（即时重载）", fontWeight = FontWeight.Bold, color = Color.White) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("图片清晰度", style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("图片清晰度", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.8f))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     CopyMangaConstants.IMAGE_QUALITIES.forEach { q ->
-                        FilterChip(
+                        ReaderPillChip(
+                            label = if (q == "raw") "原图" else "${q}px",
                             selected = selectedQuality == q,
                             onClick = { selectedQuality = q },
-                            label = { Text(if (q == "raw") "原图" else "${q}px") },
                         )
                     }
                 }
-                Text("图片格式", style = MaterialTheme.typography.labelLarge)
+                Text("图片格式", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.8f))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = useWebp, onClick = { useWebp = true }, label = { Text("WebP (省流)") })
-                    FilterChip(selected = !useWebp, onClick = { useWebp = false }, label = { Text("JPG") })
+                    ReaderPillChip(label = "WebP (省流)", selected = useWebp, onClick = { useWebp = true })
+                    ReaderPillChip(label = "JPG", selected = !useWebp, onClick = { useWebp = false })
                 }
-                Text("网络区域", style = MaterialTheme.typography.labelLarge)
+                Text("网络区域", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.8f))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = region == "0", onClick = { region = "0" }, label = { Text("海外加速") })
-                    FilterChip(selected = region == "1", onClick = { region = "1" }, label = { Text("大陆直连") })
+                    ReaderPillChip(label = "海外加速", selected = region == "0", onClick = { region = "0" })
+                    ReaderPillChip(label = "大陆直连", selected = region == "1", onClick = { region = "1" })
                 }
             }
         },
@@ -708,7 +1034,7 @@ fun ReaderHotQualityDialog(
                     onDismiss()
                 },
             ) {
-                Text("立即重载本话")
+                Text("立即重载本话", fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
@@ -729,21 +1055,42 @@ fun ChapterRoastSheet(
     onDismiss: () -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    DarkReaderBottomSheet(
+        onDismissRequest = onDismiss,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .height(480.dp)
+                .height(490.dp)
                 .padding(horizontal = 16.dp),
         ) {
-            Text(
-                text = "章节吐槽 · $chapterName ($total)",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(bottom = 10.dp),
-            )
-            HorizontalDivider()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "章节吐槽 · $chapterName",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Surface(shape = CircleShape, color = ReaderChipBg) {
+                    Text(
+                        text = "$total 条",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                    )
+                }
+            }
+            HorizontalDivider(color = ReaderCardBorder)
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     isLoading && roasts.isEmpty() -> {
@@ -757,13 +1104,13 @@ fun ChapterRoastSheet(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            Text(error)
+                            Text(error, color = Color.White.copy(alpha = 0.8f))
                             TextButton(onClick = onRetry) { Text("重试") }
                         }
                     }
                     roasts.isEmpty() -> {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text("还没有吐槽，来抢沙发吧！", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("还没有吐槽，来抢沙发吧！", color = Color.White.copy(alpha = 0.6f))
                         }
                     }
                     else -> {
@@ -776,11 +1123,11 @@ fun ChapterRoastSheet(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                        .border(0.5.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(ReaderCardBg)
+                                        .border(0.5.dp, ReaderCardBorder, RoundedCornerShape(14.dp))
                                         .padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp),
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -795,12 +1142,13 @@ fun ChapterRoastSheet(
                                         Text(
                                             text = item.createAt,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = Color.White.copy(alpha = 0.55f),
                                         )
                                     }
                                     Text(
                                         text = item.comment,
                                         style = MaterialTheme.typography.bodyMedium,
+                                        color = Color.White.copy(alpha = 0.92f),
                                     )
                                 }
                             }
@@ -818,15 +1166,35 @@ fun ChapterRoastSheet(
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
-                    placeholder = { Text("发一条本话吐槽...") },
+                    placeholder = { Text("发一条本话吐槽...", color = Color.White.copy(alpha = 0.45f)) },
                     singleLine = true,
+                    shape = CircleShape,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = ReaderCardBg,
+                        unfocusedContainerColor = ReaderCardBg,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = ReaderCardBorder,
+                    ),
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(
-                    onClick = { onSend(input) { input = "" } },
-                    enabled = input.isNotBlank(),
+                Surface(
+                    shape = CircleShape,
+                    color = if (input.isNotBlank()) MaterialTheme.colorScheme.primary else ReaderChipBg,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .clickable(enabled = input.isNotBlank()) {
+                            onSend(input) { input = "" }
+                        },
                 ) {
-                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "发送")
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.Send,
+                            contentDescription = "发送",
+                            tint = if (input.isNotBlank()) MaterialTheme.colorScheme.onPrimary else Color.White.copy(alpha = 0.45f),
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
                 }
             }
         }

@@ -23,6 +23,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,30 +40,42 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Brightness4
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.ViewCarousel
+import androidx.compose.material.icons.rounded.ViewDay
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -77,7 +91,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -365,6 +381,11 @@ class ReaderActivity : ComponentActivity() {
         val invertedColors by remember { readerPrefs.invertedColors().changes() }
             .collectAsState(initial = readerPrefs.invertedColors().get())
 
+        val imageQuality by remember { copyPrefs.imageQuality().changes() }
+            .collectAsState(initial = copyPrefs.imageQuality().get())
+        val useWebp by remember { copyPrefs.useWebp().changes() }
+            .collectAsState(initial = copyPrefs.useWebp().get())
+
         val readingMode = ReadingMode.fromValue(if (comicModeOverride >= 0) comicModeOverride else globalModeVal)
         val orientation = ReaderOrientation.fromValue(if (comicOrientOverride >= 0) comicOrientOverride else globalOrientVal)
         val scaleType = ImageScaleType.fromValue(scaleTypeVal)
@@ -414,12 +435,22 @@ class ReaderActivity : ComponentActivity() {
 
         var overlayVisible by remember { mutableStateOf(true) }
         var showSettingsSheet by remember { mutableStateOf(false) }
+        var settingsInitialTab by remember { mutableIntStateOf(0) }
         var showQualityDialog by remember { mutableStateOf(false) }
         var showRoastSheet by remember { mutableStateOf(false) }
         var showChaptersSheet by remember { mutableStateOf(false) }
+        var autoScrollPaused by remember { mutableStateOf(false) }
         var longPressTarget by remember { mutableStateOf<LongPressPageTarget?>(null) }
         var tapGuideTrigger by remember { mutableIntStateOf(0) }
         var tapGuideVisible by remember { mutableStateOf(false) }
+
+        val hasActiveFilter = colorFilter || customBrightness || grayscale || invertedColors
+
+        LaunchedEffect(autoScrollSpeed) {
+            if (autoScrollSpeed == 0) {
+                autoScrollPaused = false
+            }
+        }
 
         LaunchedEffect(tapGuideTrigger) {
             if (tapGuideTrigger > 0) {
@@ -488,7 +519,7 @@ class ReaderActivity : ComponentActivity() {
                                     disableZoomOut = webtoonDisableZoomOut,
                                     doubleTapZoom = doubleTapZoom,
                                     autoScrollSpeed = autoScrollSpeed,
-                                    overlayVisible = overlayVisible || showSettingsSheet || showChaptersSheet,
+                                    overlayVisible = overlayVisible || showSettingsSheet || showChaptersSheet || autoScrollPaused,
                                 )
                                 applyHardwareColorMatrix(viewer.container, grayscale, invertedColors)
                                 val startIdx = viewModel.findDisplayIndexForPage(state.chapterUuid, state.currentPage)
@@ -508,7 +539,7 @@ class ReaderActivity : ComponentActivity() {
                                 disableZoomOut = webtoonDisableZoomOut,
                                 doubleTapZoom = doubleTapZoom,
                                 autoScrollSpeed = autoScrollSpeed,
-                                overlayVisible = overlayVisible || showSettingsSheet || showChaptersSheet,
+                                overlayVisible = overlayVisible || showSettingsSheet || showChaptersSheet || autoScrollPaused,
                             )
                             applyHardwareColorMatrix(frame, grayscale, invertedColors)
                             if (boundResetRev != state.resetRevision) {
@@ -640,48 +671,168 @@ class ReaderActivity : ComponentActivity() {
                 }
             }
 
-            // Subtle corner page counter when overlay is hidden
+            // Subtle immersive page counter + bottom hairline progress when overlay is hidden
             if (!overlayVisible && showPageNumber && state.totalPages > 0) {
-                Surface(
-                    shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.56f),
+                val progressFraction = ((state.currentPage + 1).toFloat() / state.totalPages.coerceAtLeast(1)).coerceIn(0f, 1f)
+                Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(bottom = 12.dp),
+                        .fillMaxWidth()
+                        .navigationBarsPadding(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(
-                        text = "${state.chapterName} · ${state.currentPage + 1} / ${state.totalPages}",
-                        color = Color.White.copy(alpha = 0.9f),
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xB80A0E13),
+                        modifier = Modifier
+                            .padding(bottom = 10.dp)
+                            .border(0.6.dp, Color.White.copy(alpha = 0.15f), CircleShape),
+                    ) {
+                        Text(
+                            text = "${state.chapterName}  ·  ${state.currentPage + 1}/${state.totalPages}",
+                            color = Color.White.copy(alpha = 0.92f),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .widthIn(max = 280.dp)
+                                .padding(horizontal = 13.dp, vertical = 5.dp),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .background(Color.White.copy(alpha = 0.10f)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(progressFraction)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)),
+                        )
+                    }
                 }
             }
 
-            // Top translucent overlay bar
+            // Floating mini auto-scroll controller when auto-scroll is active in immersive mode
+            androidx.compose.animation.AnimatedVisibility(
+                visible = !overlayVisible && readingMode == ReadingMode.WEBTOON && autoScrollSpeed > 0,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 14.dp, bottom = 52.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color(0xE6111821))
+                        .border(0.6.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    IconButton(
+                        onClick = { autoScrollPaused = !autoScrollPaused },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (autoScrollPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                            contentDescription = if (autoScrollPaused) "继续滚动" else "暂停滚动",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            readerPrefs.autoScrollSpeed().set((autoScrollSpeed - 1).coerceAtLeast(1))
+                        },
+                        enabled = autoScrollSpeed > 1,
+                        modifier = Modifier.size(28.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Remove,
+                            contentDescription = "减速",
+                            tint = if (autoScrollSpeed > 1) Color.White else Color.White.copy(alpha = 0.3f),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    Text(
+                        text = "${autoScrollSpeed}x",
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                    IconButton(
+                        onClick = {
+                            readerPrefs.autoScrollSpeed().set((autoScrollSpeed + 1).coerceAtMost(10))
+                        },
+                        enabled = autoScrollSpeed < 10,
+                        modifier = Modifier.size(28.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = "加速",
+                            tint = if (autoScrollSpeed < 10) Color.White else Color.White.copy(alpha = 0.3f),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = { readerPrefs.autoScrollSpeed().set(0) },
+                        modifier = Modifier.size(28.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "关闭自动滚动",
+                            tint = Color.White.copy(alpha = 0.7f),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
+
+            // Top frosted gradient overlay bar
             AnimatedVisibility(
                 visible = overlayVisible,
                 enter = slideInVertically { -it } + fadeIn(),
                 exit = slideOutVertically { -it } + fadeOut(),
                 modifier = Modifier.align(Alignment.TopCenter),
             ) {
+                val qualityBadge = if (state.isOfflineChapter) {
+                    "离线缓存"
+                } else {
+                    val qText = if (imageQuality == "raw") "原图" else "${imageQuality}px"
+                    "$qText · ${if (useWebp) "WebP" else "JPG"}"
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xD90A0E13))
-                        .statusBarsPadding()
-                        .padding(horizontal = 6.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = { finish() }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "返回",
-                            tint = Color.White,
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color(0xF0080C11),
+                                    Color(0xCC0A0E13),
+                                    Color(0x000A0E13),
+                                ),
+                            ),
                         )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
+                        .statusBarsPadding()
+                        .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ReaderGlassIconButton(
+                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "返回",
+                        onClick = { finish() },
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
                         Text(
                             text = state.comicTitle,
                             color = Color.White,
@@ -700,69 +851,120 @@ class ReaderActivity : ComponentActivity() {
                                 style = MaterialTheme.typography.bodySmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
                             )
-                            if (state.isOfflineChapter) {
+                            Surface(
+                                shape = CircleShape,
+                                color = if (state.isOfflineChapter) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f)
+                                } else {
+                                    Color.White.copy(alpha = 0.11f)
+                                },
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable { showQualityDialog = true },
+                            ) {
                                 Text(
-                                    text = "离线",
-                                    color = MaterialTheme.colorScheme.primary,
+                                    text = qualityBadge,
+                                    color = if (state.isOfflineChapter) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        Color.White.copy(alpha = 0.85f)
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                                 )
                             }
                         }
                     }
-                    IconButton(onClick = { showQualityDialog = true }) {
-                        Icon(
-                            imageVector = Icons.Rounded.HighQuality,
-                            contentDescription = "画质与线路热切",
-                            tint = Color.White,
-                        )
-                    }
-                    IconButton(
+                    ReaderGlassIconButton(
+                        icon = Icons.Rounded.HighQuality,
+                        contentDescription = "画质与线路热切",
+                        onClick = { showQualityDialog = true },
+                    )
+                    ReaderGlassIconButton(
+                        icon = Icons.AutoMirrored.Rounded.Chat,
+                        contentDescription = "章节吐槽",
                         onClick = {
                             showRoastSheet = true
                             viewModel.loadRoasts()
                         },
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.Chat,
-                            contentDescription = "章节吐槽",
-                            tint = Color.White,
-                        )
-                    }
-                    IconButton(onClick = { viewModel.hotReloadCurrentChapter() }) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "重新加载本话",
-                            tint = Color.White,
-                        )
-                    }
+                    )
+                    ReaderGlassIconButton(
+                        icon = Icons.Rounded.Refresh,
+                        contentDescription = "重新加载本话",
+                        onClick = { viewModel.hotReloadCurrentChapter() },
+                    )
                 }
             }
 
-            // Bottom translucent overlay bar
+            // Bottom floating 2-tier glass dock
             AnimatedVisibility(
                 visible = overlayVisible,
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
                 modifier = Modifier.align(Alignment.BottomCenter),
             ) {
+                var sliderPos by remember(state.chapterUuid, state.currentPage) {
+                    mutableFloatStateOf(state.currentPage.toFloat())
+                }
+                var isDraggingSlider by remember(state.chapterUuid) { mutableStateOf(false) }
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xD90A0E13))
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color(0x00080C11),
+                                    Color(0xB8080C11),
+                                    Color(0xF0080C11),
+                                ),
+                            ),
+                        )
                         .navigationBarsPadding()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (state.totalPages > 1) {
-                        var sliderPos by remember(state.chapterUuid, state.currentPage) {
-                            mutableFloatStateOf(state.currentPage.toFloat())
+                    // Live drag page-preview tooltip
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = isDraggingSlider && state.totalPages > 1,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0xF218212C),
+                            modifier = Modifier.border(
+                                width = 0.8.dp,
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                shape = CircleShape,
+                            ),
+                        ) {
+                            Text(
+                                text = "第 ${sliderPos.toInt() + 1} / ${state.totalPages} 页",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                            )
                         }
+                    }
+
+                    // Tier 1: Scrubber Glass Capsule
+                    if (state.totalPages > 1) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(Color(0xE8111821))
+                                .border(0.6.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
+                                .padding(horizontal = 6.dp, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             IconButton(
                                 onClick = {
@@ -771,29 +973,50 @@ class ReaderActivity : ComponentActivity() {
                                     }
                                 },
                                 enabled = state.hasPrevChapter,
+                                modifier = Modifier.size(36.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.SkipPrevious,
                                     contentDescription = "上一话",
-                                    tint = if (state.hasPrevChapter) Color.White else Color.Gray,
+                                    tint = if (state.hasPrevChapter) Color.White else Color.White.copy(alpha = 0.28f),
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
+                            Text(
+                                text = "${sliderPos.toInt() + 1}",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.widthIn(min = 24.dp),
+                            )
                             Slider(
                                 value = sliderPos.coerceIn(0f, (state.totalPages - 1).toFloat()),
-                                onValueChange = { sliderPos = it },
+                                onValueChange = {
+                                    isDraggingSlider = true
+                                    sliderPos = it
+                                },
                                 onValueChangeFinished = {
+                                    isDraggingSlider = false
                                     val targetPage = sliderPos.toInt().coerceIn(0, state.totalPages - 1)
                                     val displayIdx = viewModel.findDisplayIndexForPage(state.chapterUuid, targetPage)
                                     activeWebtoonViewer?.moveToDisplayIndex(displayIdx)
                                     activePagerViewer?.moveToDisplayIndex(displayIdx, smooth = false)
                                 },
                                 valueRange = 0f..(state.totalPages - 1).toFloat(),
+                                colors = SliderDefaults.colors(
+                                    thumbColor = Color.White,
+                                    activeTrackColor = MaterialTheme.colorScheme.primary,
+                                    inactiveTrackColor = Color.White.copy(alpha = 0.18f),
+                                ),
                                 modifier = Modifier.weight(1f),
                             )
                             Text(
-                                text = "${sliderPos.toInt() + 1}/${state.totalPages}",
-                                color = Color.White,
+                                text = "${state.totalPages}",
+                                color = Color.White.copy(alpha = 0.65f),
                                 style = MaterialTheme.typography.labelMedium,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.widthIn(min = 24.dp),
                             )
                             IconButton(
                                 onClick = {
@@ -802,41 +1025,78 @@ class ReaderActivity : ComponentActivity() {
                                     }
                                 },
                                 enabled = state.hasNextChapter,
+                                modifier = Modifier.size(36.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.SkipNext,
                                     contentDescription = "下一话",
-                                    tint = if (state.hasNextChapter) Color.White else Color.Gray,
+                                    tint = if (state.hasNextChapter) Color.White else Color.White.copy(alpha = 0.28f),
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
                         }
                     }
 
+                    // Tier 2: 4-Action Glass Pill Bar
+                    val modeShortLabel = when (readingMode) {
+                        ReadingMode.WEBTOON -> "条漫"
+                        ReadingMode.RIGHT_TO_LEFT -> "右→左"
+                        ReadingMode.LEFT_TO_RIGHT -> "左→右"
+                        ReadingMode.VERTICAL -> "垂直"
+                    }
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(Color(0xE8111821))
+                            .border(0.6.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        TextButton(onClick = { showChaptersSheet = true }) {
-                            Icon(Icons.AutoMirrored.Rounded.List, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("目录 (${state.chapters.size})")
-                        }
-                        TextButton(
+                        ReaderDockActionButton(
+                            icon = Icons.AutoMirrored.Rounded.List,
+                            label = if (state.chapters.isNotEmpty()) "目录(${state.chapters.size})" else "目录",
+                            highlighted = false,
+                            onClick = { showChaptersSheet = true },
+                            modifier = Modifier.weight(1f),
+                        )
+                        ReaderDockActionButton(
+                            icon = if (readingMode == ReadingMode.WEBTOON) {
+                                Icons.Rounded.ViewDay
+                            } else {
+                                Icons.Rounded.ViewCarousel
+                            },
+                            label = modeShortLabel,
+                            highlighted = false,
                             onClick = {
                                 val modes = ReadingMode.entries
                                 val next = modes[(modes.indexOf(readingMode) + 1) % modes.size]
                                 readerPrefs.comicReadingMode(viewModel.comicPathWord).set(next.value)
                                 Toast.makeText(this@ReaderActivity, "本漫已切换：${next.label}", Toast.LENGTH_SHORT).show()
                             },
-                        ) {
-                            Text(readingMode.label.substringBefore("（"))
-                        }
-                        TextButton(onClick = { showSettingsSheet = true }) {
-                            Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("阅读设置")
-                        }
+                            modifier = Modifier.weight(1f),
+                        )
+                        ReaderDockActionButton(
+                            icon = Icons.Rounded.Brightness4,
+                            label = if (hasActiveFilter) "护眼·开" else "护眼",
+                            highlighted = hasActiveFilter,
+                            onClick = {
+                                settingsInitialTab = 2
+                                showSettingsSheet = true
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        ReaderDockActionButton(
+                            icon = Icons.Rounded.Settings,
+                            label = "设置",
+                            highlighted = false,
+                            onClick = {
+                                settingsInitialTab = 0
+                                showSettingsSheet = true
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
             }
@@ -881,6 +1141,7 @@ class ReaderActivity : ComponentActivity() {
                     grayscale = grayscale,
                     invertedColors = invertedColors,
                 ),
+                initialTab = settingsInitialTab,
                 onSetComicMode = { readerPrefs.comicReadingMode(viewModel.comicPathWord).set(it) },
                 onSetComicOrientation = { readerPrefs.comicOrientation(viewModel.comicPathWord).set(it) },
                 onSetScaleType = { readerPrefs.imageScaleType().set(it.value) },
@@ -998,66 +1259,269 @@ class ReaderActivity : ComponentActivity() {
 
         // ---- Chapter Drawer Sheet ----
         if (showChaptersSheet) {
-            ModalBottomSheet(onDismissRequest = { showChaptersSheet = false }) {
-                Text(
-                    text = "章节目录 (${state.chapters.size})",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                )
-                HorizontalDivider()
-                LazyColumn(
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.height(420.dp),
+            var reverseChapters by remember { mutableStateOf(false) }
+            val displayChapters = remember(state.chapters, reverseChapters) {
+                if (reverseChapters) state.chapters.reversed() else state.chapters
+            }
+            val chapterListState = rememberLazyListState()
+            val currentIdxInList = remember(displayChapters, state.chapterUuid) {
+                displayChapters.indexOfFirst { it.uuid == state.chapterUuid }
+            }
+
+            LaunchedEffect(showChaptersSheet, reverseChapters) {
+                if (currentIdxInList >= 0) {
+                    chapterListState.scrollToItem((currentIdxInList - 2).coerceAtLeast(0))
+                }
+            }
+
+            DarkReaderBottomSheet(
+                onDismissRequest = { showChaptersSheet = false },
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding(),
                 ) {
-                    items(state.chapters, key = { it.uuid }) { ch ->
-                        val isCurrent = ch.uuid == state.chapterUuid
-                        val shape = RoundedCornerShape(12.dp)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(shape)
-                                .background(
-                                    if (isCurrent) {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerHigh
-                                    },
-                                )
-                                .clickable {
-                                    showChaptersSheet = false
-                                    if (!isCurrent) {
-                                        viewModel.loadChapter(ch.uuid, ch.name, startPage = 0)
-                                    }
-                                }
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "章节目录",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0xFF212D3B),
                         ) {
                             Text(
-                                text = ch.name.ifBlank { "第 ${ch.index + 1} 话" },
-                                color = if (isCurrent) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
+                                text = "${state.chapters.size} 话",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                             )
-                            if (ch.groupName.isNotBlank() && ch.groupName != "默认") {
-                                Text(
-                                    text = ch.groupName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        }
+                        Spacer(Modifier.weight(1f))
+                        if (currentIdxInList >= 0) {
+                            Surface(
+                                shape = CircleShape,
+                                color = Color(0xFF18212C),
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .border(0.5.dp, Color.White.copy(alpha = 0.10f), CircleShape)
+                                    .clickable {
+                                        scope.launch {
+                                            chapterListState.animateScrollToItem((currentIdxInList - 2).coerceAtLeast(0))
+                                        }
+                                    },
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.MyLocation,
+                                        contentDescription = "定位当前",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = "定位",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White.copy(alpha = 0.88f),
+                                    )
+                                }
+                            }
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0xFF18212C),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .border(0.5.dp, Color.White.copy(alpha = 0.10f), CircleShape)
+                                .clickable { reverseChapters = !reverseChapters },
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SwapVert,
+                                    contentDescription = "切换正倒序",
+                                    tint = Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(14.dp),
                                 )
+                                Text(
+                                    text = if (reverseChapters) "倒序" else "正序",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.88f),
+                                )
+                            }
+                        }
+                    }
+                    HorizontalDivider(
+                        color = Color.White.copy(alpha = 0.08f),
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                    LazyColumn(
+                        state = chapterListState,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.height(440.dp),
+                    ) {
+                        items(displayChapters, key = { it.uuid }) { ch ->
+                            val isCurrent = ch.uuid == state.chapterUuid
+                            val shape = RoundedCornerShape(14.dp)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(shape)
+                                    .background(
+                                        if (isCurrent) {
+                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f)
+                                        } else {
+                                            Color(0xFF18212C)
+                                        },
+                                    )
+                                    .border(
+                                        width = if (isCurrent) 1.dp else 0.5.dp,
+                                        color = if (isCurrent) {
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                                        } else {
+                                            Color.White.copy(alpha = 0.08f)
+                                        },
+                                        shape = shape,
+                                    )
+                                    .clickable {
+                                        showChaptersSheet = false
+                                        if (!isCurrent) {
+                                            viewModel.loadChapter(ch.uuid, ch.name, startPage = 0)
+                                        }
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = ch.name.ifBlank { "第 ${ch.index + 1} 话" },
+                                    color = when {
+                                        isCurrent -> MaterialTheme.colorScheme.onPrimaryContainer
+                                        ch.isRead -> Color.White.copy(alpha = 0.52f)
+                                        else -> Color.White.copy(alpha = 0.92f)
+                                    },
+                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (ch.groupName.isNotBlank() && ch.groupName != "默认" && ch.groupName != "默認") {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = Color.White.copy(alpha = 0.08f),
+                                    ) {
+                                        Text(
+                                            text = ch.groupName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White.copy(alpha = 0.72f),
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
+                                if (isCurrent) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    ) {
+                                        Text(
+                                            text = "当前",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                } else if (ch.isRead) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = "已读",
+                                        tint = Color.White.copy(alpha = 0.4f),
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
+        }
+    }
+
+    @Composable
+    private fun ReaderGlassIconButton(
+        icon: ImageVector,
+        contentDescription: String,
+        onClick: () -> Unit,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.11f))
+                .border(0.6.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = Color.White,
+                modifier = Modifier.size(19.dp),
+            )
+        }
+    }
+
+    @Composable
+    private fun ReaderDockActionButton(
+        icon: ImageVector,
+        label: String,
+        highlighted: Boolean,
+        onClick: () -> Unit,
+        modifier: Modifier = Modifier,
+    ) {
+        val shape = RoundedCornerShape(16.dp)
+        Column(
+            modifier = modifier
+                .clip(shape)
+                .background(
+                    if (highlighted) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f) else Color.Transparent,
+                )
+                .clickable(onClick = onClick)
+                .padding(vertical = 7.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (highlighted) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.9f),
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                text = label,
+                color = if (highlighted) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.82f),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 

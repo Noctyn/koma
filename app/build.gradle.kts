@@ -12,7 +12,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "app.copymanga.client"
+        applicationId = "io.github.noctyn.koma"
         minSdk = 26
         targetSdk = 36
         versionCode = 1

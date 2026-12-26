@@ -18,6 +18,23 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
+# Native Image Decoder & SubsamplingScaleImageView
+-keep class tachiyomi.decoder.** { *; }
+-keep class com.davemorrissey.labs.subscaleview.** { *; }
+
+# SQLite Bundled JNI
+-keep class androidx.sqlite.driver.bundled.** { *; }
+
+# Voyager Screens & Tabs (Java serialization / state restoration)
+-keep class app.copymanga.client.ui.** implements cafe.adriel.voyager.core.screen.Screen { *; }
+-keep class app.copymanga.client.ui.** implements cafe.adriel.voyager.navigator.tab.Tab { *; }
+
 # Conscrypt
 -dontwarn org.conscrypt.**
 -keep class org.conscrypt.** { *; }
+
+# OkHttp / Okio optional platform refs
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**

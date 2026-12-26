@@ -1,45 +1,60 @@
 package app.copymanga.feature.reader.viewer
 
 import android.content.Context
+import android.graphics.Color
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import androidx.core.view.isVisible
 import androidx.viewpager.widget.DirectionalViewPager
 import androidx.viewpager.widget.PagerAdapter
 import androidx.viewpager.widget.ViewPager
 import app.copymanga.core.data.prefs.ReadingMode
 import app.copymanga.core.data.prefs.TapZoneLayout
-import app.copymanga.feature.reader.loader.CopyMangaPageLoader
-import app.copymanga.feature.reader.model.ReaderPage
+import app.copymanga.feature.reader.model.ReaderDisplayItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import java.io.File
 
 /**
- * Paged comic viewer supporting Left-to-Right, Right-to-Left, and Vertical paging via
- * [DirectionalViewPager] + [ReaderPageView].
+ * Komikku-parity paged comic viewer supporting:
+ * - Left-to-Right, Right-to-Left, and Vertical paging
+ * - Seamless multi-chapter transitions (swipe cleanly across chapters!)
+ * - Pan-before-flip when zoomed in (`canPanLeft/Right/Up/Down` -> `pan*`)
+ * - Landscape double-page auto-zoom on page turn (`onPageSelected`)
+ * - Side-by-side double-page spreads (`ReaderDisplayItem.DoublePage`)
+ * - Long-tap for Save / Share page
  */
 class PagerViewer(
     context: Context,
-    private val mode: ReadingMode,
-    private val onPageChanged: (Int) -> Unit,
+    mode: ReadingMode,
+    private val onDisplayItemVisible: (ReaderDisplayItem) -> Unit,
     private val onToggleMenu: () -> Unit,
-    private val onNextChapter: () -> Unit,
-    private val onPrevChapter: () -> Unit,
+    private val onJumpToChapter: (uuid: String, name: String) -> Unit,
+    private val onPageLongTap: (chapterName: String, pageIndex: Int, file: File) -> Unit,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val isRtl = mode == ReadingMode.RIGHT_TO_LEFT
     private val isVertical = mode == ReadingMode.VERTICAL
 
-    private var loader: CopyMangaPageLoader? = null
-    private var pages: List<ReaderPage> = emptyList()
-    private var cropBorders: Boolean = false
+    private var items: List<ReaderDisplayItem> = emptyList()
+    private var pageConfig: ReaderPageConfig = ReaderPageConfig(isRtl = isRtl)
     private var tapZoneLayout: TapZoneLayout = TapZoneLayout.EDGE
-    private val activeJobs = HashMap<View, Job>()
+    private var invertTapping: Boolean = false
+    private val activeJobs = HashMap<View, List<Job>>()
+    private val activeViews = HashMap<Int, View>()
+    private var lastDisplayIndex: Int = -1
 
     private val adapter = ComicPagerAdapter()
 
@@ -50,11 +65,23 @@ class PagerViewer(
         addOnPageChangeListener(
             object : ViewPager.SimpleOnPageChangeListener() {
                 override fun onPageSelected(position: Int) {
-                    val pageIndex = adapterToPageIndex(position)
-                    if (pageIndex in pages.indices) {
-                        loader?.loadPage(pageIndex, preloadFollowing = true)
-                        onPageChanged(pageIndex)
+                    val displayIndex = adapterToDisplayIndex(position)
+                    val item = items.getOrNull(displayIndex) ?: return
+                    val forward = lastDisplayIndex < 0 || displayIndex >= lastDisplayIndex
+                    lastDisplayIndex = displayIndex
+
+                    when (item) {
+                        is ReaderDisplayItem.SinglePage -> {
+                            item.session.loader.loadPage(item.page.index, preloadFollowing = true)
+                            (activeViews[position] as? ReaderPageView)?.onPageSelected(forward)
+                        }
+                        is ReaderDisplayItem.DoublePage -> {
+                            item.session.loader.loadPage(item.firstPage.index, preloadFollowing = true)
+                            item.secondPage?.let { item.session.loader.loadPage(it.index, preloadFollowing = false) }
+                        }
+                        is ReaderDisplayItem.Transition -> Unit
                     }
+                    onDisplayItemVisible(item)
                 }
             },
         )
@@ -65,121 +92,262 @@ class PagerViewer(
         addView(pager)
     }
 
-    private fun pageToAdapterIndex(pageIndex: Int): Int {
-        if (pages.isEmpty()) return 0
-        return if (isRtl) (pages.lastIndex - pageIndex).coerceIn(0, pages.lastIndex) else pageIndex.coerceIn(0, pages.lastIndex)
+    private fun displayToAdapterIndex(displayIndex: Int): Int {
+        if (items.isEmpty()) return 0
+        return if (isRtl) (items.lastIndex - displayIndex).coerceIn(0, items.lastIndex)
+        else displayIndex.coerceIn(0, items.lastIndex)
     }
 
-    private fun adapterToPageIndex(adapterIndex: Int): Int {
-        if (pages.isEmpty()) return 0
-        return if (isRtl) (pages.lastIndex - adapterIndex).coerceIn(0, pages.lastIndex) else adapterIndex.coerceIn(0, pages.lastIndex)
+    private fun adapterToDisplayIndex(adapterIndex: Int): Int {
+        if (items.isEmpty()) return 0
+        return if (isRtl) (items.lastIndex - adapterIndex).coerceIn(0, items.lastIndex)
+        else adapterIndex.coerceIn(0, items.lastIndex)
     }
 
-    fun setChapter(pageLoader: CopyMangaPageLoader, initialPage: Int) {
-        loader = pageLoader
-        pages = pageLoader.pages
+    fun setItems(newItems: List<ReaderDisplayItem>, resetToPosition: Int? = null) {
+        val currentKey = items.getOrNull(adapterToDisplayIndex(pager.currentItem))?.stableKey
+        items = newItems
         adapter.notifyDataSetChanged()
-        if (pages.isNotEmpty()) {
-            val safePage = initialPage.coerceIn(0, pages.lastIndex)
-            pageLoader.loadPage(safePage, preloadFollowing = true)
-            pager.setCurrentItem(pageToAdapterIndex(safePage), false)
-            onPageChanged(safePage)
+        if (newItems.isEmpty()) return
+
+        val targetDisplayIndex = when {
+            resetToPosition != null -> resetToPosition.coerceIn(0, newItems.lastIndex)
+            currentKey != null -> newItems.indexOfFirst { it.stableKey == currentKey }.takeIf { it >= 0 } ?: 0
+            else -> 0
         }
+        val targetAdapterIndex = displayToAdapterIndex(targetDisplayIndex)
+        pager.setCurrentItem(targetAdapterIndex, false)
+        lastDisplayIndex = targetDisplayIndex
+        val item = newItems[targetDisplayIndex]
+        if (item is ReaderDisplayItem.SinglePage) {
+            item.session.loader.loadPage(item.page.index, preloadFollowing = true)
+        }
+        onDisplayItemVisible(item)
     }
 
     fun updateConfig(
-        cropBorders: Boolean,
+        pageConfig: ReaderPageConfig,
         tapZoneLayout: TapZoneLayout,
-        backgroundColor: Int,
+        invertTapping: Boolean,
     ) {
-        val cropChanged = this.cropBorders != cropBorders
-        this.cropBorders = cropBorders
+        val resolved = pageConfig.copy(isRtl = isRtl)
+        val changed = this.pageConfig != resolved
+        this.pageConfig = resolved
         this.tapZoneLayout = tapZoneLayout
-        container.setBackgroundColor(backgroundColor)
-        pager.setBackgroundColor(backgroundColor)
-        if (cropChanged && pages.isNotEmpty()) {
-            val cur = adapterToPageIndex(pager.currentItem)
+        this.invertTapping = invertTapping
+        container.setBackgroundColor(resolved.fallbackBgColor)
+        pager.setBackgroundColor(resolved.fallbackBgColor)
+        if (changed && items.isNotEmpty()) {
+            val cur = adapterToDisplayIndex(pager.currentItem)
             adapter.notifyDataSetChanged()
-            pager.setCurrentItem(pageToAdapterIndex(cur), false)
+            pager.setCurrentItem(displayToAdapterIndex(cur), false)
         }
     }
 
-    fun moveToPage(pageIndex: Int, smooth: Boolean = false) {
-        if (pageIndex !in pages.indices) return
-        loader?.loadPage(pageIndex, preloadFollowing = true)
-        pager.setCurrentItem(pageToAdapterIndex(pageIndex), smooth)
+    fun moveToDisplayIndex(displayIndex: Int, smooth: Boolean = false) {
+        if (displayIndex !in items.indices) return
+        val item = items[displayIndex]
+        if (item is ReaderDisplayItem.SinglePage) {
+            item.session.loader.loadPage(item.page.index, preloadFollowing = true)
+        }
+        pager.setCurrentItem(displayToAdapterIndex(displayIndex), smooth)
     }
 
+    /**
+     * Komikku-style pan-before-flip: if the current page is zoomed in and can still pan in the
+     * reading direction, pan first; otherwise advance/retreat to the adjacent page.
+     */
     fun stepPage(forward: Boolean) {
-        if (pages.isEmpty()) return
-        val currentPage = adapterToPageIndex(pager.currentItem)
-        if (forward) {
-            if (currentPage < pages.lastIndex) {
-                moveToPage(currentPage + 1, smooth = true)
-            } else {
-                onNextChapter()
+        if (items.isEmpty()) return
+        val currentAdapterIdx = pager.currentItem
+        val currentView = activeViews[currentAdapterIdx] as? ReaderPageView
+        if (currentView != null) {
+            val panned = when {
+                isVertical && forward && currentView.canPanDown() -> {
+                    currentView.panDown()
+                    true
+                }
+                isVertical && !forward && currentView.canPanUp() -> {
+                    currentView.panUp()
+                    true
+                }
+                !isVertical && !isRtl && forward && currentView.canPanRight() -> {
+                    currentView.panRight()
+                    true
+                }
+                !isVertical && !isRtl && !forward && currentView.canPanLeft() -> {
+                    currentView.panLeft()
+                    true
+                }
+                !isVertical && isRtl && forward && currentView.canPanLeft() -> {
+                    currentView.panLeft()
+                    true
+                }
+                !isVertical && isRtl && !forward && currentView.canPanRight() -> {
+                    currentView.panRight()
+                    true
+                }
+                else -> false
             }
-        } else {
-            if (currentPage > 0) {
-                moveToPage(currentPage - 1, smooth = true)
-            } else {
-                onPrevChapter()
-            }
+            if (panned) return
+        }
+
+        val currentDisplay = adapterToDisplayIndex(currentAdapterIdx)
+        val nextDisplay = if (forward) currentDisplay + 1 else currentDisplay - 1
+        if (nextDisplay in items.indices) {
+            moveToDisplayIndex(nextDisplay, smooth = true)
         }
     }
 
     fun destroy() {
-        activeJobs.values.forEach { it.cancel() }
+        activeJobs.values.flatten().forEach { it.cancel() }
         activeJobs.clear()
+        activeViews.clear()
         scope.cancel()
         pager.adapter = null
     }
 
+    private fun handleTap(viewWidth: Int, viewHeight: Int, x: Float, y: Float) {
+        val w = viewWidth.coerceAtLeast(1).toFloat()
+        val h = viewHeight.coerceAtLeast(1).toFloat()
+        val effectiveInvert = if (isRtl) !invertTapping else invertTapping
+        val action = TapNavigation.resolve(
+            layout = tapZoneLayout,
+            nx = x / w,
+            ny = y / h,
+            invertHorizontal = effectiveInvert,
+        )
+        when (action) {
+            TapAction.MENU -> onToggleMenu()
+            TapAction.NEXT -> stepPage(forward = true)
+            TapAction.PREV -> stepPage(forward = false)
+        }
+    }
+
     private inner class ComicPagerAdapter : PagerAdapter() {
 
-        override fun getCount(): Int = pages.size
+        override fun getCount(): Int = items.size
 
         override fun isViewFromObject(view: View, obj: Any): Boolean = view === obj
 
         override fun getItemPosition(obj: Any): Int = POSITION_NONE
 
         override fun instantiateItem(container: ViewGroup, position: Int): Any {
-            val pageIndex = adapterToPageIndex(position)
-            val page = pages[pageIndex]
-            val pageView = ReaderPageView(container.context, isWebtoon = false).apply {
-                onRetryClick = { loader?.retryPage(page.index) }
-                onTap = { x, y ->
-                    val w = width.coerceAtLeast(1).toFloat()
-                    val h = height.coerceAtLeast(1).toFloat()
-                    val action = TapNavigation.resolve(
-                        layout = tapZoneLayout,
-                        nx = x / w,
-                        ny = y / h,
-                        invertHorizontal = isRtl,
-                    )
-                    when (action) {
-                        TapAction.MENU -> onToggleMenu()
-                        TapAction.NEXT -> stepPage(forward = true)
-                        TapAction.PREV -> stepPage(forward = false)
+            val displayIndex = adapterToDisplayIndex(position)
+            val item = items[displayIndex]
+            val view: View = when (item) {
+                is ReaderDisplayItem.SinglePage -> {
+                    val pv = ReaderPageView(container.context, isWebtoon = false).apply {
+                        onRetryClick = { item.session.loader.retryPage(item.page.index) }
+                        onTap = { x, y -> handleTap(width, height, x, y) }
+                        onLongTap = { file -> onPageLongTap(item.session.name, item.page.index, file) }
                     }
+                    item.session.loader.loadPage(item.page.index, preloadFollowing = false)
+                    val job = scope.launch {
+                        item.page.status.collect { status ->
+                            pv.render(status, item.page.index + 1, pageConfig)
+                        }
+                    }
+                    activeJobs[pv] = listOf(job)
+                    pv
+                }
+                is ReaderDisplayItem.DoublePage -> {
+                    val spread = DoublePageSpreadView(container.context, isRtl = isRtl)
+                    spread.setHasSecondPage(item.secondPage != null)
+                    spread.firstView.onRetryClick = { item.session.loader.retryPage(item.firstPage.index) }
+                    spread.firstView.onTap = { x, y -> handleTap(spread.width, spread.height, x, y) }
+                    spread.firstView.onLongTap = { f -> onPageLongTap(item.session.name, item.firstPage.index, f) }
+                    item.session.loader.loadPage(item.firstPage.index, preloadFollowing = false)
+
+                    val jobs = mutableListOf<Job>()
+                    jobs += scope.launch {
+                        item.firstPage.status.collect { status ->
+                            spread.firstView.render(status, item.firstPage.index + 1, pageConfig)
+                        }
+                    }
+                    item.secondPage?.let { second ->
+                        spread.secondView.onRetryClick = { item.session.loader.retryPage(second.index) }
+                        spread.secondView.onTap = { x, y ->
+                            val offsetX = if (isRtl) x else x + spread.width / 2f
+                            handleTap(spread.width, spread.height, offsetX, y)
+                        }
+                        spread.secondView.onLongTap = { f -> onPageLongTap(item.session.name, second.index, f) }
+                        item.session.loader.loadPage(second.index, preloadFollowing = false)
+                        jobs += scope.launch {
+                            second.status.collect { status ->
+                                spread.secondView.render(status, second.index + 1, pageConfig)
+                            }
+                        }
+                    }
+                    activeJobs[spread] = jobs
+                    spread
+                }
+                is ReaderDisplayItem.Transition -> {
+                    createPagerTransitionView(container.context, item)
                 }
             }
-            container.addView(pageView, MATCH_PARENT, MATCH_PARENT)
-            loader?.loadPage(page.index, preloadFollowing = false)
-            val job = scope.launch {
-                page.status.collect { status ->
-                    pageView.render(status, page.index + 1, cropBorders)
-                }
-            }
-            activeJobs[pageView] = job
-            return pageView
+
+            container.addView(view, MATCH_PARENT, MATCH_PARENT)
+            activeViews[position] = view
+            return view
         }
 
         override fun destroyItem(container: ViewGroup, position: Int, obj: Any) {
-            val view = obj as ReaderPageView
-            activeJobs.remove(view)?.cancel()
-            view.recycle()
+            val view = obj as View
+            activeViews.remove(position)
+            activeJobs.remove(view)?.forEach { it.cancel() }
+            when (view) {
+                is ReaderPageView -> view.recycle()
+                is DoublePageSpreadView -> view.recycle()
+            }
             container.removeView(view)
+        }
+    }
+
+    private fun createPagerTransitionView(ctx: Context, item: ReaderDisplayItem.Transition): View {
+        val dp = ctx.resources.displayMetrics.density
+        return LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(pageConfig.fallbackBgColor)
+            setPadding((28 * dp).toInt(), (28 * dp).toInt(), (28 * dp).toInt(), (28 * dp).toInt())
+            setOnClickListener { onToggleMenu() }
+
+            addView(
+                TextView(ctx).apply {
+                    text = if (item.isNext) "已完成：${item.fromChapterName}" else "当前：${item.fromChapterName}"
+                    setTextColor(Color.GRAY)
+                    textSize = 14f
+                    gravity = Gravity.CENTER
+                },
+            )
+            addView(
+                TextView(ctx).apply {
+                    text = when {
+                        !item.isNext -> "上一话：${item.toChapterName ?: "无"}"
+                        item.isLoaded -> "继续翻页进入：${item.toChapterName ?: "下一话"}"
+                        item.isPreloading -> "正在预加载下一话：${item.toChapterName ?: ""}..."
+                        !item.toChapterUuid.isNullOrBlank() -> "下一话：${item.toChapterName ?: ""}"
+                        else -> "已经是最新一话了"
+                    }
+                    setTextColor(Color.WHITE)
+                    textSize = 17f
+                    gravity = Gravity.CENTER
+                    setPadding(0, (12 * dp).toInt(), 0, (18 * dp).toInt())
+                },
+            )
+            if (item.isPreloading) {
+                addView(ProgressBar(ctx).apply { isIndeterminate = true })
+            } else if (!item.isLoaded && !item.toChapterUuid.isNullOrBlank()) {
+                addView(
+                    Button(ctx).apply {
+                        text = if (item.isNext) "加载下一话" else "切换到上一话"
+                        setOnClickListener {
+                            onJumpToChapter(item.toChapterUuid, item.toChapterName.orEmpty())
+                        }
+                    },
+                )
+            }
         }
     }
 }

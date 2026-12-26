@@ -4,8 +4,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Color as AndroidColor
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -18,13 +22,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,33 +39,26 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.List
-import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -74,8 +68,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,20 +86,27 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import app.copymanga.core.data.download.ChapterStorage
+import app.copymanga.core.data.prefs.ColorFilterBlendMode
+import app.copymanga.core.data.prefs.ImageScaleType
 import app.copymanga.core.data.prefs.ReaderBackground
 import app.copymanga.core.data.prefs.ReaderOrientation
 import app.copymanga.core.data.prefs.ReaderPreferences
 import app.copymanga.core.data.prefs.ReadingMode
 import app.copymanga.core.data.prefs.TapZoneLayout
+import app.copymanga.core.data.prefs.ZoomStartPosition
 import app.copymanga.core.data.repository.BookshelfRepository
 import app.copymanga.core.data.repository.HistoryRepository
 import app.copymanga.core.network.api.CopyMangaApiService
-import app.copymanga.core.network.core.CopyMangaConstants
 import app.copymanga.core.network.core.CopyMangaPreferences
+import app.copymanga.feature.reader.decode.ImageProcessor
 import app.copymanga.feature.reader.viewer.PagerViewer
+import app.copymanga.feature.reader.viewer.ReaderPageConfig
 import app.copymanga.feature.reader.viewer.WebtoonViewer
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import org.koin.android.ext.android.get
+import java.io.File
 
 class ReaderActivity : ComponentActivity() {
 
@@ -210,6 +213,44 @@ class ReaderActivity : ComponentActivity() {
         }
     }
 
+    private fun applyBrightness(enabled: Boolean, value: Int) {
+        val lp = window.attributes
+        lp.screenBrightness = if (!enabled) {
+            WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        } else if (value <= 0) {
+            0.01f
+        } else {
+            (value / 100f).coerceIn(0.01f, 1f)
+        }
+        window.attributes = lp
+    }
+
+    private fun applyHardwareColorMatrix(view: View, grayscale: Boolean, inverted: Boolean) {
+        if (!grayscale && !inverted) {
+            view.setLayerType(View.LAYER_TYPE_NONE, null)
+            return
+        }
+        val matrix = ColorMatrix()
+        if (grayscale) {
+            matrix.setSaturation(0f)
+        }
+        if (inverted) {
+            val inv = ColorMatrix(
+                floatArrayOf(
+                    -1f, 0f, 0f, 0f, 255f,
+                    0f, -1f, 0f, 0f, 255f,
+                    0f, 0f, -1f, 0f, 255f,
+                    0f, 0f, 0f, 1f, 0f,
+                ),
+            )
+            matrix.postConcat(inv)
+        }
+        val paint = Paint().apply {
+            colorFilter = ColorMatrixColorFilter(matrix)
+        }
+        view.setLayerType(View.LAYER_TYPE_HARDWARE, paint)
+    }
+
     override fun onDestroy() {
         activeWebtoonViewer?.destroy()
         activePagerViewer?.destroy()
@@ -221,37 +262,131 @@ class ReaderActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    private data class LongPressPageTarget(
+        val chapterName: String,
+        val pageIndex: Int,
+        val file: File,
+    )
+
     @Composable
     private fun ReaderScreenContent() {
         val state by viewModel.state.collectAsState()
+        val scope = rememberCoroutineScope()
 
-        val modeVal by remember { readerPrefs.defaultReadingMode().changes() }
+        // Global + per-comic reactive preferences
+        val globalModeVal by remember { readerPrefs.defaultReadingMode().changes() }
             .collectAsState(initial = readerPrefs.defaultReadingMode().get())
-        val orientationVal by remember { readerPrefs.defaultOrientation().changes() }
+        val comicModeOverride by remember(viewModel.comicPathWord) {
+            readerPrefs.comicReadingMode(viewModel.comicPathWord).changes()
+        }.collectAsState(initial = readerPrefs.comicReadingMode(viewModel.comicPathWord).get())
+
+        val globalOrientVal by remember { readerPrefs.defaultOrientation().changes() }
             .collectAsState(initial = readerPrefs.defaultOrientation().get())
+        val comicOrientOverride by remember(viewModel.comicPathWord) {
+            readerPrefs.comicOrientation(viewModel.comicPathWord).changes()
+        }.collectAsState(initial = readerPrefs.comicOrientation(viewModel.comicPathWord).get())
+
+        val scaleTypeVal by remember { readerPrefs.imageScaleType().changes() }
+            .collectAsState(initial = readerPrefs.imageScaleType().get())
+        val zoomStartVal by remember { readerPrefs.zoomStartPosition().changes() }
+            .collectAsState(initial = readerPrefs.zoomStartPosition().get())
+        val landscapeZoom by remember { readerPrefs.landscapeZoom().changes() }
+            .collectAsState(initial = readerPrefs.landscapeZoom().get())
+        val doubleTapZoom by remember { readerPrefs.doubleTapZoom().changes() }
+            .collectAsState(initial = readerPrefs.doubleTapZoom().get())
+        val dualPageSplit by remember { readerPrefs.dualPageSplit().changes() }
+            .collectAsState(initial = readerPrefs.dualPageSplit().get())
+        val dualPageSplitInvert by remember { readerPrefs.dualPageSplitInvert().changes() }
+            .collectAsState(initial = readerPrefs.dualPageSplitInvert().get())
+        val dualPageRotate by remember { readerPrefs.dualPageRotateToFit().changes() }
+            .collectAsState(initial = readerPrefs.dualPageRotateToFit().get())
+        val dualPageRotateInvert by remember { readerPrefs.dualPageRotateInvert().changes() }
+            .collectAsState(initial = readerPrefs.dualPageRotateInvert().get())
+        val doublePages by remember { readerPrefs.doublePages().changes() }
+            .collectAsState(initial = readerPrefs.doublePages().get())
+
+        val sidePadding by remember { readerPrefs.webtoonSidePadding().changes() }
+            .collectAsState(initial = readerPrefs.webtoonSidePadding().get())
+        val webtoonGaps by remember { readerPrefs.webtoonGaps().changes() }
+            .collectAsState(initial = readerPrefs.webtoonGaps().get())
+        val webtoonDisableZoomOut by remember { readerPrefs.webtoonDisableZoomOut().changes() }
+            .collectAsState(initial = readerPrefs.webtoonDisableZoomOut().get())
+        val autoScrollSpeed by remember { readerPrefs.autoScrollSpeed().changes() }
+            .collectAsState(initial = readerPrefs.autoScrollSpeed().get())
+
         val tapZoneVal by remember { readerPrefs.tapZoneLayout().changes() }
             .collectAsState(initial = readerPrefs.tapZoneLayout().get())
-        val bgVal by remember { readerPrefs.backgroundColor().changes() }
-            .collectAsState(initial = readerPrefs.backgroundColor().get())
+        val invertTapping by remember { readerPrefs.invertTapping().changes() }
+            .collectAsState(initial = readerPrefs.invertTapping().get())
+        val volumeKeys by remember { readerPrefs.volumeKeysEnabled().changes() }
+            .collectAsState(initial = readerPrefs.volumeKeysEnabled().get())
+        val volumeKeysInverted by remember { readerPrefs.volumeKeysInverted().changes() }
+            .collectAsState(initial = readerPrefs.volumeKeysInverted().get())
         val cropBorders by remember { readerPrefs.cropBorders().changes() }
             .collectAsState(initial = readerPrefs.cropBorders().get())
         val keepScreenOn by remember { readerPrefs.keepScreenOn().changes() }
             .collectAsState(initial = readerPrefs.keepScreenOn().get())
         val showPageNumber by remember { readerPrefs.showPageNumber().changes() }
             .collectAsState(initial = readerPrefs.showPageNumber().get())
-        val volumeKeys by remember { readerPrefs.volumeKeysEnabled().changes() }
-            .collectAsState(initial = readerPrefs.volumeKeysEnabled().get())
-        val sidePadding by remember { readerPrefs.webtoonSidePadding().changes() }
-            .collectAsState(initial = readerPrefs.webtoonSidePadding().get())
+        val bgVal by remember { readerPrefs.backgroundColor().changes() }
+            .collectAsState(initial = readerPrefs.backgroundColor().get())
 
-        val readingMode = ReadingMode.fromValue(modeVal)
-        val orientation = ReaderOrientation.fromValue(orientationVal)
+        val customBrightness by remember { readerPrefs.customBrightness().changes() }
+            .collectAsState(initial = readerPrefs.customBrightness().get())
+        val customBrightnessValue by remember { readerPrefs.customBrightnessValue().changes() }
+            .collectAsState(initial = readerPrefs.customBrightnessValue().get())
+        val colorFilter by remember { readerPrefs.colorFilter().changes() }
+            .collectAsState(initial = readerPrefs.colorFilter().get())
+        val colorFilterValue by remember { readerPrefs.colorFilterValue().changes() }
+            .collectAsState(initial = readerPrefs.colorFilterValue().get())
+        val colorFilterBlendVal by remember { readerPrefs.colorFilterBlendMode().changes() }
+            .collectAsState(initial = readerPrefs.colorFilterBlendMode().get())
+        val grayscale by remember { readerPrefs.grayscale().changes() }
+            .collectAsState(initial = readerPrefs.grayscale().get())
+        val invertedColors by remember { readerPrefs.invertedColors().changes() }
+            .collectAsState(initial = readerPrefs.invertedColors().get())
+
+        val readingMode = ReadingMode.fromValue(if (comicModeOverride >= 0) comicModeOverride else globalModeVal)
+        val orientation = ReaderOrientation.fromValue(if (comicOrientOverride >= 0) comicOrientOverride else globalOrientVal)
+        val scaleType = ImageScaleType.fromValue(scaleTypeVal)
+        val zoomStart = ZoomStartPosition.fromValue(zoomStartVal)
         val tapZone = TapZoneLayout.fromValue(tapZoneVal)
         val readerBg = ReaderBackground.fromValue(bgVal)
-        val bgColorInt = when (readerBg) {
-            ReaderBackground.BLACK -> AndroidColor.BLACK
+        val blendMode = ColorFilterBlendMode.fromValue(colorFilterBlendVal)
+
+        val fallbackBgInt = when (readerBg) {
+            ReaderBackground.BLACK, ReaderBackground.AUTO -> AndroidColor.BLACK
             ReaderBackground.DARK_GRAY -> AndroidColor.rgb(24, 28, 34)
             ReaderBackground.WHITE -> AndroidColor.WHITE
+        }
+
+        val pageConfig = remember(
+            cropBorders, scaleType, zoomStart, landscapeZoom, doubleTapZoom,
+            dualPageSplit, dualPageSplitInvert, dualPageRotate, dualPageRotateInvert,
+            readingMode, readerBg, fallbackBgInt,
+        ) {
+            ReaderPageConfig(
+                cropBorders = cropBorders,
+                scaleType = scaleType,
+                zoomStartPosition = zoomStart,
+                landscapeZoom = landscapeZoom,
+                doubleTapZoom = doubleTapZoom,
+                dualPageSplit = dualPageSplit,
+                dualPageSplitInvert = dualPageSplitInvert,
+                dualPageRotateToFit = dualPageRotate,
+                dualPageRotateInvert = dualPageRotateInvert,
+                isRtl = readingMode == ReadingMode.RIGHT_TO_LEFT,
+                autoBackground = readerBg == ReaderBackground.AUTO,
+                fallbackBgColor = fallbackBgInt,
+            )
+        }
+
+        // Sync double-page spread flag into ViewModel (only active for horizontal pager modes)
+        val effectiveDoublePages = doublePages &&
+            (readingMode == ReadingMode.LEFT_TO_RIGHT || readingMode == ReadingMode.RIGHT_TO_LEFT) &&
+            !dualPageSplit
+        LaunchedEffect(effectiveDoublePages) {
+            viewModel.setDoublePagesEnabled(effectiveDoublePages)
         }
 
         var overlayVisible by remember { mutableStateOf(true) }
@@ -259,12 +394,21 @@ class ReaderActivity : ComponentActivity() {
         var showQualityDialog by remember { mutableStateOf(false) }
         var showRoastSheet by remember { mutableStateOf(false) }
         var showChaptersSheet by remember { mutableStateOf(false) }
+        var longPressTarget by remember { mutableStateOf<LongPressPageTarget?>(null) }
+        var tapGuideTrigger by remember { mutableIntStateOf(0) }
+        var tapGuideVisible by remember { mutableStateOf(false) }
 
-        LaunchedEffect(overlayVisible) {
-            setImmersiveBars(overlayVisible)
+        LaunchedEffect(tapGuideTrigger) {
+            if (tapGuideTrigger > 0) {
+                tapGuideVisible = true
+                delay(2200L)
+                tapGuideVisible = false
+            }
         }
-        LaunchedEffect(orientation) {
-            applyOrientation(orientation)
+        LaunchedEffect(overlayVisible) { setImmersiveBars(overlayVisible) }
+        LaunchedEffect(orientation) { applyOrientation(orientation) }
+        LaunchedEffect(customBrightness, customBrightnessValue) {
+            applyBrightness(customBrightness, customBrightnessValue)
         }
         LaunchedEffect(keepScreenOn) {
             if (keepScreenOn) {
@@ -277,10 +421,9 @@ class ReaderActivity : ComponentActivity() {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(bgColorInt)),
+                .background(Color(fallbackBgInt)),
         ) {
-            val loader = state.pageLoader
-            if (loader != null) {
+            if (state.displayItems.isNotEmpty()) {
                 if (readingMode == ReadingMode.WEBTOON) {
                     DisposableEffect(readingMode) {
                         onDispose {
@@ -288,38 +431,63 @@ class ReaderActivity : ComponentActivity() {
                             activeWebtoonViewer = null
                         }
                     }
-                    var boundRevision by remember(readingMode) { mutableStateOf(-1) }
+                    var boundResetRev by remember(readingMode) { mutableIntStateOf(-1) }
+                    var boundListRev by remember(readingMode) { mutableIntStateOf(-1) }
+
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
                         factory = { ctx ->
                             WebtoonViewer(
                                 context = ctx,
-                                onPageChanged = viewModel::onPageChanged,
+                                onDisplayItemVisible = viewModel::onDisplayItemVisible,
                                 onToggleMenu = { overlayVisible = !overlayVisible },
-                                onNextChapter = {
-                                    if (!viewModel.openNextChapter()) {
-                                        Toast.makeText(ctx, "已经是最新一话了", Toast.LENGTH_SHORT).show()
-                                    }
-                                },
-                                onPrevChapter = {
-                                    if (!viewModel.openPrevChapter()) {
-                                        Toast.makeText(ctx, "已经是第一话了", Toast.LENGTH_SHORT).show()
-                                    }
+                                onJumpToChapter = { uuid, name -> viewModel.loadChapter(uuid, name, startPage = 0) },
+                                onPageLongTap = { chName, pageIdx, file ->
+                                    longPressTarget = LongPressPageTarget(chName, pageIdx, file)
                                 },
                             ).also { viewer ->
                                 activeWebtoonViewer = viewer
                                 activePagerViewer = null
-                                viewer.updateConfig(cropBorders, tapZone, sidePadding, bgColorInt)
-                                viewer.setChapter(loader, state.currentPage, state.nextChapterName)
-                                boundRevision = state.loaderRevision
+                                viewer.updateConfig(
+                                    pageConfig = pageConfig,
+                                    tapZoneLayout = tapZone,
+                                    invertTapping = invertTapping,
+                                    sidePaddingPercent = sidePadding,
+                                    webtoonGaps = webtoonGaps,
+                                    disableZoomOut = webtoonDisableZoomOut,
+                                    doubleTapZoom = doubleTapZoom,
+                                    autoScrollSpeed = autoScrollSpeed,
+                                    overlayVisible = overlayVisible || showSettingsSheet || showChaptersSheet,
+                                )
+                                applyHardwareColorMatrix(viewer.container, grayscale, invertedColors)
+                                val startIdx = viewModel.findDisplayIndexForPage(state.chapterUuid, state.currentPage)
+                                viewer.setItems(state.displayItems, resetToPosition = startIdx)
+                                boundResetRev = state.resetRevision
+                                boundListRev = state.listRevision
                             }.container
                         },
-                        update = {
+                        update = { frame ->
                             val viewer = activeWebtoonViewer ?: return@AndroidView
-                            viewer.updateConfig(cropBorders, tapZone, sidePadding, bgColorInt)
-                            if (boundRevision != state.loaderRevision) {
-                                viewer.setChapter(loader, state.currentPage, state.nextChapterName)
-                                boundRevision = state.loaderRevision
+                            viewer.updateConfig(
+                                pageConfig = pageConfig,
+                                tapZoneLayout = tapZone,
+                                invertTapping = invertTapping,
+                                sidePaddingPercent = sidePadding,
+                                webtoonGaps = webtoonGaps,
+                                disableZoomOut = webtoonDisableZoomOut,
+                                doubleTapZoom = doubleTapZoom,
+                                autoScrollSpeed = autoScrollSpeed,
+                                overlayVisible = overlayVisible || showSettingsSheet || showChaptersSheet,
+                            )
+                            applyHardwareColorMatrix(frame, grayscale, invertedColors)
+                            if (boundResetRev != state.resetRevision) {
+                                val startIdx = viewModel.findDisplayIndexForPage(state.chapterUuid, state.initialTargetPage)
+                                viewer.setItems(state.displayItems, resetToPosition = startIdx)
+                                boundResetRev = state.resetRevision
+                                boundListRev = state.listRevision
+                            } else if (boundListRev != state.listRevision) {
+                                viewer.setItems(state.displayItems, resetToPosition = null)
+                                boundListRev = state.listRevision
                             }
                         },
                     )
@@ -330,46 +498,67 @@ class ReaderActivity : ComponentActivity() {
                             activePagerViewer = null
                         }
                     }
-                    var boundRevision by remember(readingMode) { mutableStateOf(-1) }
+                    var boundResetRev by remember(readingMode) { mutableIntStateOf(-1) }
+                    var boundListRev by remember(readingMode) { mutableIntStateOf(-1) }
+
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
                         factory = { ctx ->
                             PagerViewer(
                                 context = ctx,
                                 mode = readingMode,
-                                onPageChanged = viewModel::onPageChanged,
+                                onDisplayItemVisible = viewModel::onDisplayItemVisible,
                                 onToggleMenu = { overlayVisible = !overlayVisible },
-                                onNextChapter = {
-                                    if (!viewModel.openNextChapter()) {
-                                        Toast.makeText(ctx, "已经是最新一话了", Toast.LENGTH_SHORT).show()
-                                    }
-                                },
-                                onPrevChapter = {
-                                    if (!viewModel.openPrevChapter()) {
-                                        Toast.makeText(ctx, "已经是第一话了", Toast.LENGTH_SHORT).show()
-                                    }
+                                onJumpToChapter = { uuid, name -> viewModel.loadChapter(uuid, name, startPage = 0) },
+                                onPageLongTap = { chName, pageIdx, file ->
+                                    longPressTarget = LongPressPageTarget(chName, pageIdx, file)
                                 },
                             ).also { viewer ->
                                 activePagerViewer = viewer
                                 activeWebtoonViewer = null
-                                viewer.updateConfig(cropBorders, tapZone, bgColorInt)
-                                viewer.setChapter(loader, state.currentPage)
-                                boundRevision = state.loaderRevision
+                                viewer.updateConfig(pageConfig, tapZone, invertTapping)
+                                applyHardwareColorMatrix(viewer.container, grayscale, invertedColors)
+                                val startIdx = viewModel.findDisplayIndexForPage(state.chapterUuid, state.currentPage)
+                                viewer.setItems(state.displayItems, resetToPosition = startIdx)
+                                boundResetRev = state.resetRevision
+                                boundListRev = state.listRevision
                             }.container
                         },
-                        update = {
+                        update = { frame ->
                             val viewer = activePagerViewer ?: return@AndroidView
-                            viewer.updateConfig(cropBorders, tapZone, bgColorInt)
-                            if (boundRevision != state.loaderRevision) {
-                                viewer.setChapter(loader, state.currentPage)
-                                boundRevision = state.loaderRevision
+                            viewer.updateConfig(pageConfig, tapZone, invertTapping)
+                            applyHardwareColorMatrix(frame, grayscale, invertedColors)
+                            if (boundResetRev != state.resetRevision) {
+                                val startIdx = viewModel.findDisplayIndexForPage(state.chapterUuid, state.initialTargetPage)
+                                viewer.setItems(state.displayItems, resetToPosition = startIdx)
+                                boundResetRev = state.resetRevision
+                                boundListRev = state.listRevision
+                            } else if (boundListRev != state.listRevision) {
+                                viewer.setItems(state.displayItems, resetToPosition = null)
+                                boundListRev = state.listRevision
                             }
                         },
                     )
                 }
             }
 
-            // Initial loading / error state
+            // Eye-care color filter & below-minimum-brightness dim scrim
+            ReaderVisualFilterOverlay(
+                customBrightness = customBrightness,
+                customBrightnessValue = customBrightnessValue,
+                colorFilter = colorFilter,
+                colorFilterValue = colorFilterValue,
+                blendMode = blendMode,
+            )
+
+            // Tap zone visual guide overlay
+            TapZoneGuideOverlay(
+                visible = tapGuideVisible,
+                layout = tapZone,
+                invertHorizontal = if (readingMode == ReadingMode.RIGHT_TO_LEFT) !invertTapping else invertTapping,
+            )
+
+            // Loading / Error states
             if (state.isLoading) {
                 Box(
                     modifier = Modifier
@@ -389,7 +578,7 @@ class ReaderActivity : ComponentActivity() {
                         )
                     }
                 }
-            } else if (state.error != null && loader == null) {
+            } else if (state.error != null && state.displayItems.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -423,7 +612,7 @@ class ReaderActivity : ComponentActivity() {
                         .padding(bottom = 12.dp),
                 ) {
                     Text(
-                        text = "${state.currentPage + 1} / ${state.totalPages}",
+                        text = "${state.chapterName} · ${state.currentPage + 1} / ${state.totalPages}",
                         color = Color.White.copy(alpha = 0.9f),
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
@@ -527,9 +716,8 @@ class ReaderActivity : ComponentActivity() {
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    // Page slider bar
                     if (state.totalPages > 1) {
-                        var sliderPos by remember(state.currentPage, state.loaderRevision) {
+                        var sliderPos by remember(state.chapterUuid, state.currentPage) {
                             mutableFloatStateOf(state.currentPage.toFloat())
                         }
                         Row(
@@ -555,10 +743,10 @@ class ReaderActivity : ComponentActivity() {
                                 value = sliderPos.coerceIn(0f, (state.totalPages - 1).toFloat()),
                                 onValueChange = { sliderPos = it },
                                 onValueChangeFinished = {
-                                    val target = sliderPos.toInt().coerceIn(0, state.totalPages - 1)
-                                    activeWebtoonViewer?.moveToPage(target)
-                                    activePagerViewer?.moveToPage(target, smooth = false)
-                                    viewModel.onPageChanged(target)
+                                    val targetPage = sliderPos.toInt().coerceIn(0, state.totalPages - 1)
+                                    val displayIdx = viewModel.findDisplayIndexForPage(state.chapterUuid, targetPage)
+                                    activeWebtoonViewer?.moveToDisplayIndex(displayIdx)
+                                    activePagerViewer?.moveToDisplayIndex(displayIdx, smooth = false)
                                 },
                                 valueRange = 0f..(state.totalPages - 1).toFloat(),
                                 modifier = Modifier.weight(1f),
@@ -585,7 +773,6 @@ class ReaderActivity : ComponentActivity() {
                         }
                     }
 
-                    // Bottom quick action row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -600,8 +787,8 @@ class ReaderActivity : ComponentActivity() {
                             onClick = {
                                 val modes = ReadingMode.entries
                                 val next = modes[(modes.indexOf(readingMode) + 1) % modes.size]
-                                readerPrefs.defaultReadingMode().set(next.value)
-                                Toast.makeText(this@ReaderActivity, "已切换：${next.label}", Toast.LENGTH_SHORT).show()
+                                readerPrefs.comicReadingMode(viewModel.comicPathWord).set(next.value)
+                                Toast.makeText(this@ReaderActivity, "本漫已切换：${next.label}", Toast.LENGTH_SHORT).show()
                             },
                         ) {
                             Text(readingMode.label.substringBefore("（"))
@@ -616,28 +803,117 @@ class ReaderActivity : ComponentActivity() {
             }
         }
 
-        // ---- Settings Sheet ----
+        // ---- 3-Tab Settings Sheet ----
         if (showSettingsSheet) {
             ReaderSettingsSheet(
-                readingMode = readingMode,
-                orientation = orientation,
-                tapZone = tapZone,
-                background = readerBg,
-                cropBorders = cropBorders,
-                volumeKeys = volumeKeys,
-                keepScreenOn = keepScreenOn,
-                showPageNumber = showPageNumber,
-                sidePadding = sidePadding,
-                onSelectMode = { readerPrefs.defaultReadingMode().set(it.value) },
-                onSelectOrientation = { readerPrefs.defaultOrientation().set(it.value) },
-                onSelectTapZone = { readerPrefs.tapZoneLayout().set(it.value) },
-                onSelectBackground = { readerPrefs.backgroundColor().set(it.value) },
-                onToggleCrop = { readerPrefs.cropBorders().set(it) },
-                onToggleVolumeKeys = { readerPrefs.volumeKeysEnabled().set(it) },
-                onToggleKeepScreenOn = { readerPrefs.keepScreenOn().set(it) },
-                onTogglePageNumber = { readerPrefs.showPageNumber().set(it) },
+                snapshot = ReaderSettingsSnapshot(
+                    comicModeOverride = comicModeOverride,
+                    effectiveMode = readingMode,
+                    comicOrientOverride = comicOrientOverride,
+                    effectiveOrientation = orientation,
+                    scaleType = scaleType,
+                    zoomStart = zoomStart,
+                    landscapeZoom = landscapeZoom,
+                    doubleTapZoom = doubleTapZoom,
+                    dualPageSplit = dualPageSplit,
+                    dualPageSplitInvert = dualPageSplitInvert,
+                    dualPageRotate = dualPageRotate,
+                    dualPageRotateInvert = dualPageRotateInvert,
+                    doublePages = doublePages,
+                    sidePadding = sidePadding,
+                    webtoonGaps = webtoonGaps,
+                    webtoonDisableZoomOut = webtoonDisableZoomOut,
+                    autoScrollSpeed = autoScrollSpeed,
+                    tapZone = tapZone,
+                    invertTapping = invertTapping,
+                    volumeKeys = volumeKeys,
+                    volumeKeysInverted = volumeKeysInverted,
+                    cropBorders = cropBorders,
+                    keepScreenOn = keepScreenOn,
+                    showPageNumber = showPageNumber,
+                    background = readerBg,
+                    customBrightness = customBrightness,
+                    customBrightnessValue = customBrightnessValue,
+                    colorFilter = colorFilter,
+                    colorFilterValue = colorFilterValue,
+                    colorFilterBlendMode = blendMode,
+                    grayscale = grayscale,
+                    invertedColors = invertedColors,
+                ),
+                onSetComicMode = { readerPrefs.comicReadingMode(viewModel.comicPathWord).set(it) },
+                onSetComicOrientation = { readerPrefs.comicOrientation(viewModel.comicPathWord).set(it) },
+                onSetScaleType = { readerPrefs.imageScaleType().set(it.value) },
+                onSetZoomStart = { readerPrefs.zoomStartPosition().set(it.value) },
+                onToggleLandscapeZoom = { readerPrefs.landscapeZoom().set(it) },
+                onToggleDoubleTapZoom = { readerPrefs.doubleTapZoom().set(it) },
+                onToggleDualPageSplit = { readerPrefs.dualPageSplit().set(it) },
+                onToggleDualPageSplitInvert = { readerPrefs.dualPageSplitInvert().set(it) },
+                onToggleDualPageRotate = { readerPrefs.dualPageRotateToFit().set(it) },
+                onToggleDualPageRotateInvert = { readerPrefs.dualPageRotateInvert().set(it) },
+                onToggleDoublePages = { readerPrefs.doublePages().set(it) },
                 onSidePaddingChange = { readerPrefs.webtoonSidePadding().set(it) },
+                onToggleWebtoonGaps = { readerPrefs.webtoonGaps().set(it) },
+                onToggleWebtoonDisableZoomOut = { readerPrefs.webtoonDisableZoomOut().set(it) },
+                onAutoScrollSpeedChange = { readerPrefs.autoScrollSpeed().set(it) },
+                onSelectTapZone = { tz ->
+                    readerPrefs.tapZoneLayout().set(tz.value)
+                    tapGuideTrigger++
+                },
+                onPreviewTapZones = { tapGuideTrigger++ },
+                onToggleInvertTapping = {
+                    readerPrefs.invertTapping().set(it)
+                    tapGuideTrigger++
+                },
+                onToggleVolumeKeys = { readerPrefs.volumeKeysEnabled().set(it) },
+                onToggleVolumeKeysInverted = { readerPrefs.volumeKeysInverted().set(it) },
+                onToggleCropBorders = { readerPrefs.cropBorders().set(it) },
+                onToggleKeepScreenOn = { readerPrefs.keepScreenOn().set(it) },
+                onToggleShowPageNumber = { readerPrefs.showPageNumber().set(it) },
+                onSelectBackground = { readerPrefs.backgroundColor().set(it.value) },
+                onToggleCustomBrightness = { readerPrefs.customBrightness().set(it) },
+                onCustomBrightnessChange = { readerPrefs.customBrightnessValue().set(it) },
+                onToggleColorFilter = { readerPrefs.colorFilter().set(it) },
+                onColorFilterValueChange = { readerPrefs.colorFilterValue().set(it) },
+                onColorFilterBlendChange = { readerPrefs.colorFilterBlendMode().set(it.value) },
+                onToggleGrayscale = { readerPrefs.grayscale().set(it) },
+                onToggleInvertedColors = { readerPrefs.invertedColors().set(it) },
                 onDismiss = { showSettingsSheet = false },
+            )
+        }
+
+        // ---- Long-Press Save / Share Page Sheet ----
+        val target = longPressTarget
+        if (target != null) {
+            PageActionSheet(
+                chapterName = target.chapterName,
+                pageNumber = target.pageIndex + 1,
+                onSaveToGallery = {
+                    scope.launch {
+                        ImageProcessor.savePageToGallery(
+                            context = this@ReaderActivity,
+                            sourceFile = target.file,
+                            comicTitle = state.comicTitle,
+                            chapterName = target.chapterName,
+                            pageNumber = target.pageIndex + 1,
+                        ).onSuccess { filename ->
+                            Toast.makeText(this@ReaderActivity, "已保存到相册：$filename", Toast.LENGTH_SHORT).show()
+                        }.onFailure { err ->
+                            Toast.makeText(this@ReaderActivity, "保存失败：${err.message}", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                },
+                onShareImage = {
+                    scope.launch {
+                        ImageProcessor.sharePage(
+                            context = this@ReaderActivity,
+                            sourceFile = target.file,
+                            title = "${state.comicTitle} ${target.chapterName} P${target.pageIndex + 1}",
+                        ).onFailure { err ->
+                            Toast.makeText(this@ReaderActivity, "分享失败：${err.message}", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                },
+                onDismiss = { longPressTarget = null },
             )
         }
 
@@ -753,293 +1029,6 @@ class ReaderActivity : ComponentActivity() {
                 putExtra(EXTRA_CHAPTER_UUID, params.chapterUuid)
                 putExtra(EXTRA_CHAPTER_NAME, params.chapterName)
                 putExtra(EXTRA_START_PAGE, params.startPage)
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ReaderSettingsSheet(
-    readingMode: ReadingMode,
-    orientation: ReaderOrientation,
-    tapZone: TapZoneLayout,
-    background: ReaderBackground,
-    cropBorders: Boolean,
-    volumeKeys: Boolean,
-    keepScreenOn: Boolean,
-    showPageNumber: Boolean,
-    sidePadding: Int,
-    onSelectMode: (ReadingMode) -> Unit,
-    onSelectOrientation: (ReaderOrientation) -> Unit,
-    onSelectTapZone: (TapZoneLayout) -> Unit,
-    onSelectBackground: (ReaderBackground) -> Unit,
-    onToggleCrop: (Boolean) -> Unit,
-    onToggleVolumeKeys: (Boolean) -> Unit,
-    onToggleKeepScreenOn: (Boolean) -> Unit,
-    onTogglePageNumber: (Boolean) -> Unit,
-    onSidePaddingChange: (Int) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text("阅读器设置", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-
-            Text("阅读模式", style = MaterialTheme.typography.labelLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ReadingMode.entries.forEach { mode ->
-                    FilterChip(
-                        selected = mode == readingMode,
-                        onClick = { onSelectMode(mode) },
-                        label = { Text(mode.label) },
-                    )
-                }
-            }
-
-            Text("屏幕方向", style = MaterialTheme.typography.labelLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ReaderOrientation.entries.forEach { o ->
-                    FilterChip(
-                        selected = o == orientation,
-                        onClick = { onSelectOrientation(o) },
-                        label = { Text(o.label) },
-                    )
-                }
-            }
-
-            Text("点击翻页热区", style = MaterialTheme.typography.labelLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                TapZoneLayout.entries.forEach { tz ->
-                    FilterChip(
-                        selected = tz == tapZone,
-                        onClick = { onSelectTapZone(tz) },
-                        label = { Text(tz.label) },
-                    )
-                }
-            }
-
-            Text("阅读背景", style = MaterialTheme.typography.labelLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ReaderBackground.entries.forEach { bg ->
-                    FilterChip(
-                        selected = bg == background,
-                        onClick = { onSelectBackground(bg) },
-                        label = { Text(bg.label) },
-                    )
-                }
-            }
-
-            if (readingMode == ReadingMode.WEBTOON) {
-                Text("条漫左右留白：$sidePadding%", style = MaterialTheme.typography.labelLarge)
-                Slider(
-                    value = sidePadding.toFloat(),
-                    onValueChange = { onSidePaddingChange(it.toInt()) },
-                    valueRange = 0f..25f,
-                    steps = 4,
-                )
-            }
-
-            SettingSwitchRow("自动裁切白边", cropBorders, onToggleCrop)
-            SettingSwitchRow("音量键翻页", volumeKeys, onToggleVolumeKeys)
-            SettingSwitchRow("阅读时保持屏幕常亮", keepScreenOn, onToggleKeepScreenOn)
-            SettingSwitchRow("底部常驻页码指示器", showPageNumber, onTogglePageNumber)
-
-            Spacer(Modifier.height(16.dp))
-        }
-    }
-}
-
-@Composable
-private fun SettingSwitchRow(
-    label: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge)
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ReaderHotQualityDialog(
-    prefs: CopyMangaPreferences,
-    onDismiss: () -> Unit,
-    onApplied: () -> Unit,
-) {
-    var selectedQuality by remember { mutableStateOf(prefs.imageQuality().get()) }
-    var useWebp by remember { mutableStateOf(prefs.useWebp().get()) }
-    var region by remember { mutableStateOf(prefs.region().get()) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("画质与线路（即时生效）", fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("图片清晰度", style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CopyMangaConstants.IMAGE_QUALITIES.forEach { q ->
-                        FilterChip(
-                            selected = selectedQuality == q,
-                            onClick = { selectedQuality = q },
-                            label = { Text(if (q == "raw") "原图" else "${q}px") },
-                        )
-                    }
-                }
-                Text("图片格式", style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = useWebp, onClick = { useWebp = true }, label = { Text("WebP (省流)") })
-                    FilterChip(selected = !useWebp, onClick = { useWebp = false }, label = { Text("JPG") })
-                }
-                Text("网络区域", style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = region == "0", onClick = { region = "0" }, label = { Text("海外加速") })
-                    FilterChip(selected = region == "1", onClick = { region = "1" }, label = { Text("大陆直连") })
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    prefs.imageQuality().set(selectedQuality)
-                    prefs.useWebp().set(useWebp)
-                    prefs.region().set(region)
-                    onApplied()
-                    onDismiss()
-                },
-            ) {
-                Text("立即重载本话")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
-        },
-    )
-}
-
-@Composable
-private fun ChapterRoastSheet(
-    chapterName: String,
-    roasts: List<app.copymanga.core.network.dto.RoastItemDto>,
-    total: Int,
-    isLoading: Boolean,
-    error: String?,
-    onRetry: () -> Unit,
-    onSend: (String, () -> Unit) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var input by remember { mutableStateOf("") }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(480.dp)
-                .padding(horizontal = 16.dp),
-        ) {
-            Text(
-                text = "章节吐槽 · $chapterName ($total)",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(bottom = 10.dp),
-            )
-            HorizontalDivider()
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                when {
-                    isLoading && roasts.isEmpty() -> {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
-                        }
-                    }
-                    error != null && roasts.isEmpty() -> {
-                        Column(
-                            modifier = Modifier.fillMaxSize(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            Text(error)
-                            TextButton(onClick = onRetry) { Text("重试") }
-                        }
-                    }
-                    roasts.isEmpty() -> {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text("还没有吐槽，来抢沙发吧！", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    else -> {
-                        LazyColumn(
-                            contentPadding = PaddingValues(vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
-                            items(roasts, key = { it.id }) { item ->
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                        .border(0.5.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
-                                        .padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        Text(
-                                            text = item.userName.ifBlank { "匿名读者" },
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            fontWeight = FontWeight.SemiBold,
-                                        )
-                                        Text(
-                                            text = item.createAt,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                    Text(
-                                        text = item.comment,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    placeholder = { Text("发一条本话吐槽...") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(
-                    onClick = {
-                        onSend(input) { input = "" }
-                    },
-                    enabled = input.isNotBlank(),
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "发送")
-                }
             }
         }
     }

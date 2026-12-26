@@ -39,6 +39,15 @@ class WebtoonRecyclerView @JvmOverloads constructor(
 
     var doubleTapZoom = true
     var pinchToZoom = true
+    var zoomOutDisabled = true
+        set(value) {
+            field = value
+            if (value && currentScale < DEFAULT_RATE) {
+                zoom(currentScale, DEFAULT_RATE, x, 0f, y, 0f)
+            }
+        }
+    private val minRate: Float
+        get() = if (zoomOutDisabled) DEFAULT_RATE else MIN_RATE
 
     var tapListener: ((MotionEvent) -> Unit)? = null
     var longTapListener: ((MotionEvent) -> Boolean)? = null
@@ -167,10 +176,10 @@ class WebtoonRecyclerView @JvmOverloads constructor(
     }
 
     fun scaleTo(scale: Float) {
-        currentScale = scale.coerceIn(DEFAULT_RATE, MAX_SCALE_RATE)
+        currentScale = scale.coerceIn(minRate, MAX_SCALE_RATE)
         setScaleRate(currentScale)
         layoutParams?.let { lp ->
-            lp.height = originalHeight
+            lp.height = if (currentScale < 1f) (originalHeight / currentScale).toInt() else originalHeight
             halfHeight = lp.height / 2
         }
         if (currentScale != DEFAULT_RATE) {
@@ -190,8 +199,8 @@ class WebtoonRecyclerView @JvmOverloads constructor(
     }
 
     fun onScaleEnd() {
-        if (scaleX < DEFAULT_RATE) {
-            zoom(currentScale, DEFAULT_RATE, x, 0f, y, 0f)
+        if (scaleX < minRate) {
+            zoom(currentScale, minRate, x, 0f, y, 0f)
         }
     }
 
@@ -300,6 +309,7 @@ class WebtoonRecyclerView @JvmOverloads constructor(
 
     companion object {
         private const val ANIMATOR_DURATION_TIME = 200L
+        private const val MIN_RATE = 0.5f
         private const val DEFAULT_RATE = 1f
         private const val MAX_SCALE_RATE = 3f
     }

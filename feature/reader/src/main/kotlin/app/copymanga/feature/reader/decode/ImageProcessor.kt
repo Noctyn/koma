@@ -1,0 +1,294 @@
+package app.copymanga.feature.reader.decode
+
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.Matrix
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.math.abs
+
+/**
+ * On-device image utilities for CopyManga V2 reader:
+ * - Wide/double-page detection, split, and auto-rotate (cached on disk)
+ * - Fast page-edge background color extraction (for ReaderBackground.AUTO)
+ * - Save page to gallery (MediaStore) & system share (FileProvider)
+ */
+object ImageProcessor {
+
+    data class ProcessedPages(
+        val files: List<File>,
+        val isSplit: Boolean = false,
+        val isRotated: Boolean = false,
+    )
+
+    fun readImageDimensions(file: File): Pair<Int, Int>? {
+        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, opts)
+        return if (opts.outWidth > 0 && opts.outHeight > 0) {
+            opts.outWidth to opts.outHeight
+        } else {
+            null
+        }
+    }
+
+    fun isWideImage(file: File): Boolean {
+        val (w, h) = readImageDimensions(file) ?: return false
+        return w > h * 1.15f
+    }
+
+    /**
+     * Applies optional wide-image splitting or 90-degree rotation, caching transformed outputs
+     * under `cacheDir/reader_processed/` so subsequent binds are instantaneous.
+     */
+    suspend fun processForDisplay(
+        context: Context,
+        sourceFile: File,
+        splitWide: Boolean,
+        splitInvert: Boolean,
+        rotateWide: Boolean,
+        rotateInvert: Boolean,
+        isRtlOrder: Boolean,
+    ): ProcessedPages = withContext(Dispatchers.IO) {
+        if (!splitWide && !rotateWide) {
+            return@withContext ProcessedPages(listOf(sourceFile))
+        }
+        val dims = readImageDimensions(sourceFile) ?: return@withContext ProcessedPages(listOf(sourceFile))
+        val (w, h) = dims
+        if (w <= h * 1.15f) {
+            return@withContext ProcessedPages(listOf(sourceFile))
+        }
+
+        val outDir = File(context.cacheDir, "reader_processed").apply { mkdirs() }
+        val baseKey = "${sourceFile.absolutePath.hashCode().toUInt()}_${sourceFile.length()}"
+
+        if (splitWide) {
+            val rightFirst = if (splitInvert) !isRtlOrder else isRtlOrder
+            val firstFile = File(outDir, "${baseKey}_split_${if (rightFirst) "r1" else "l1"}.jpg")
+            val secondFile = File(outDir, "${baseKey}_split_${if (rightFirst) "l2" else "r2"}.jpg")
+            if (firstFile.exists() && firstFile.length() > 0L && secondFile.exists() && secondFile.length() > 0L) {
+                return@withContext ProcessedPages(listOf(firstFile, secondFile), isSplit = true)
+            }
+            val bitmap = BitmapFactory.decodeFile(sourceFile.absolutePath)
+                ?: return@withContext ProcessedPages(listOf(sourceFile))
+            try {
+                val halfW = bitmap.width / 2
+                val leftBmp = Bitmap.createBitmap(bitmap, 0, 0, halfW, bitmap.height)
+                val rightBmp = Bitmap.createBitmap(bitmap, halfW, 0, bitmap.width - halfW, bitmap.height)
+                try {
+                    val ordered = if (rightFirst) listOf(rightBmp to firstFile, leftBmp to secondFile)
+                    else listOf(leftBmp to firstFile, rightBmp to secondFile)
+                    ordered.forEach { (bmp, outFile) ->
+                        outFile.outputStream().use { out ->
+                            bmp.compress(Bitmap.CompressFormat.JPEG, 92, out)
+                        }
+                    }
+                    return@withContext ProcessedPages(listOf(firstFile, secondFile), isSplit = true)
+                } finally {
+                    leftBmp.recycle()
+                    rightBmp.recycle()
+                }
+            } finally {
+                bitmap.recycle()
+            }
+        }
+
+        if (rotateWide) {
+            val angle = if (rotateInvert) -90f else 90f
+            val rotFile = File(outDir, "${baseKey}_rot_${angle.toInt()}.jpg")
+            if (rotFile.exists() && rotFile.length() > 0L) {
+                return@withContext ProcessedPages(listOf(rotFile), isRotated = true)
+            }
+            val bitmap = BitmapFactory.decodeFile(sourceFile.absolutePath)
+                ?: return@withContext ProcessedPages(listOf(sourceFile))
+            try {
+                val matrix = Matrix().apply { postRotate(angle) }
+                val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+                try {
+                    rotFile.outputStream().use { out ->
+                        rotated.compress(Bitmap.CompressFormat.JPEG, 92, out)
+                    }
+                    return@withContext ProcessedPages(listOf(rotFile), isRotated = true)
+                } finally {
+                    if (rotated !== bitmap) rotated.recycle()
+                }
+            } finally {
+                bitmap.recycle()
+            }
+        }
+
+        ProcessedPages(listOf(sourceFile))
+    }
+
+    /**
+     * Samples the 4 borders of a heavily downscaled thumbnail to pick a matching background color
+     * (Komikku-style automatic page background).
+     */
+    suspend fun extractEdgeBackgroundColor(file: File): Int = withContext(Dispatchers.Default) {
+        runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching Color.BLACK
+            val sample = (maxOf(bounds.outWidth, bounds.outHeight) / 128).coerceAtLeast(1)
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+            val bmp = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return@runCatching Color.BLACK
+            try {
+                val w = bmp.width
+                val h = bmp.height
+                if (w < 4 || h < 4) return@runCatching Color.BLACK
+
+                var darkCount = 0
+                var lightCount = 0
+                var rSum = 0L
+                var gSum = 0L
+                var bSum = 0L
+                var count = 0
+
+                fun samplePixel(x: Int, y: Int) {
+                    val p = bmp.getPixel(x, y)
+                    val r = Color.red(p)
+                    val g = Color.green(p)
+                    val b = Color.blue(p)
+                    rSum += r
+                    gSum += g
+                    bSum += b
+                    count++
+                    val lum = (0.299 * r + 0.587 * g + 0.114 * b)
+                    if (lum < 72) darkCount++ else if (lum > 188) lightCount++
+                }
+
+                val stepX = (w / 16).coerceAtLeast(1)
+                val stepY = (h / 16).coerceAtLeast(1)
+                var x = 0
+                while (x < w) {
+                    samplePixel(x, 1)
+                    samplePixel(x, h - 2)
+                    x += stepX
+                }
+                var y = 0
+                while (y < h) {
+                    samplePixel(1, y)
+                    samplePixel(w - 2, y)
+                    y += stepY
+                }
+                if (count == 0) return@runCatching Color.BLACK
+                when {
+                    lightCount > count * 0.65 -> Color.WHITE
+                    darkCount > count * 0.65 -> Color.BLACK
+                    else -> {
+                        val r = (rSum / count).toInt().coerceIn(0, 255)
+                        val g = (gSum / count).toInt().coerceIn(0, 255)
+                        val b = (bSum / count).toInt().coerceIn(0, 255)
+                        // If close to neutral gray/white/black, snap cleanly
+                        val maxDiff = maxOf(abs(r - g), abs(g - b), abs(r - b))
+                        if (maxDiff < 16 && r > 230) Color.WHITE
+                        else if (maxDiff < 16 && r < 28) Color.BLACK
+                        else Color.rgb(r, g, b)
+                    }
+                }
+            } finally {
+                bmp.recycle()
+            }
+        }.getOrDefault(Color.BLACK)
+    }
+
+    /**
+     * Saves the comic page image into the device's Pictures/CopyManga gallery via MediaStore.
+     */
+    suspend fun savePageToGallery(
+        context: Context,
+        sourceFile: File,
+        comicTitle: String,
+        chapterName: String,
+        pageNumber: Int,
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val safeComic = comicTitle.replace(Regex("[\\\\/:*?\"<>|]"), "_").take(40).ifBlank { "CopyManga" }
+            val safeChapter = chapterName.replace(Regex("[\\\\/:*?\"<>|]"), "_").take(30).ifBlank { "ch" }
+            val ext = detectExtension(sourceFile)
+            val mime = when (ext) {
+                "png" -> "image/png"
+                "webp" -> "image/webp"
+                "gif" -> "image/gif"
+                else -> "image/jpeg"
+            }
+            val displayName = "${safeComic}_${safeChapter}_p${pageNumber}_${System.currentTimeMillis() % 10000}.$ext"
+
+            val resolver = context.contentResolver
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
+                put(MediaStore.Images.Media.MIME_TYPE, mime)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/CopyManga")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+            }
+            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                ?: error("无法创建相册文件")
+            resolver.openOutputStream(uri)?.use { out ->
+                sourceFile.inputStream().use { input -> input.copyTo(out) }
+            } ?: error("无法写入相册")
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+                resolver.update(uri, done, null, null)
+            }
+            displayName
+        }
+    }
+
+    /**
+     * Shares a comic page image via Android system share sheet using FileProvider.
+     */
+    suspend fun sharePage(context: Context, sourceFile: File, title: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val shareDir = File(context.cacheDir, "reader_share").apply { mkdirs() }
+            val ext = detectExtension(sourceFile)
+            val shareFile = File(shareDir, "share_page_${System.currentTimeMillis()}.$ext")
+            sourceFile.copyTo(shareFile, overwrite = true)
+
+            val authority = "${context.packageName}.reader.fileprovider"
+            val uri = FileProvider.getUriForFile(context, authority, shareFile)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "image/*"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_TEXT, title)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            withContext(Dispatchers.Main) {
+                context.startActivity(Intent.createChooser(intent, "分享漫画页面"))
+            }
+        }
+    }
+
+    private fun detectExtension(file: File): String {
+        return runCatching {
+            file.inputStream().use { input ->
+                val h = ByteArray(12)
+                val n = input.read(h)
+                if (n >= 4 && h[0] == 0x89.toByte() && h[1] == 'P'.code.toByte() && h[2] == 'N'.code.toByte()) {
+                    "png"
+                } else if (n >= 12 && h[0] == 'R'.code.toByte() && h[1] == 'I'.code.toByte() &&
+                    h[8] == 'W'.code.toByte() && h[9] == 'E'.code.toByte()
+                ) {
+                    "webp"
+                } else if (n >= 6 && h[0] == 'G'.code.toByte() && h[1] == 'I'.code.toByte() && h[2] == 'F'.code.toByte()) {
+                    "gif"
+                } else {
+                    "jpg"
+                }
+            }
+        }.getOrDefault("jpg")
+    }
+}

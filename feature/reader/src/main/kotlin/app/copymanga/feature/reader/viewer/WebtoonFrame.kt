@@ -28,6 +28,12 @@ class WebtoonFrame(context: Context) : FrameLayout(context) {
             recycler?.pinchToZoom = value
         }
 
+    var zoomOutDisabled = true
+        set(value) {
+            field = value
+            recycler?.zoomOutDisabled = value
+        }
+
     private val recycler: WebtoonRecyclerView?
         get() = getChildAt(0) as? WebtoonRecyclerView
 

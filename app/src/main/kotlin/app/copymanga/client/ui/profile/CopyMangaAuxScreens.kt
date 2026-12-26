@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,6 +74,8 @@ import app.copymanga.client.ui.components.CopyMangaEmptyView
 import app.copymanga.client.ui.components.CopyMangaErrorView
 import app.copymanga.client.ui.design.CmRadius
 import app.copymanga.client.ui.design.CmSpace
+import app.copymanga.client.ui.design.cm
+import app.copymanga.client.ui.design.cmPressable
 import app.copymanga.client.util.toast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -193,10 +196,13 @@ class FeedbackScreen : Screen() {
                     else -> {
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(feedbacks, key = { it.id }) { fb ->
+                                val fbShape = RoundedCornerShape(CmRadius.md)
                                 Surface(
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = fbShape,
                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .border(0.5.dp, MaterialTheme.cm.cardBorder, fbShape),
                                 ) {
                                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(fb.content, style = MaterialTheme.typography.bodyMedium)
@@ -265,22 +271,24 @@ class GamesScreen : Screen() {
                 error != null -> CopyMangaErrorView(
                     error.orEmpty(),
                     onRetry = { retryTrigger++ },
-                    modifier = Modifier.padding(padding),
+                    modifier = Modifier.fillMaxSize().padding(padding),
                 )
-                games.isEmpty() -> CopyMangaEmptyView("暂无游戏列表", modifier = Modifier.padding(padding))
+                games.isEmpty() -> CopyMangaEmptyView("暂无游戏列表", modifier = Modifier.fillMaxSize().padding(padding))
                 else -> LazyColumn(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize().padding(padding),
                 ) {
                     items(games, key = { it.uuid.ifBlank { it.name } }) { game ->
+                        val gameShape = RoundedCornerShape(CmRadius.md)
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = gameShape,
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable {
+                                .clip(gameShape)
+                                .border(0.5.dp, MaterialTheme.cm.cardBorder, gameShape)
+                                .cmPressable(pressedScale = 0.985f) {
                                     if (game.url.isNotBlank()) {
                                         runCatching {
                                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(game.url)))
@@ -295,7 +303,7 @@ class GamesScreen : Screen() {
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
                                         .size(64.dp)
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .clip(RoundedCornerShape(CmRadius.sm))
                                         .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                                 )
                                 Spacer(Modifier.width(12.dp))
@@ -376,17 +384,21 @@ class SponsorOrdersScreen : Screen() {
                     CopyMangaErrorView(
                         message = error.orEmpty(),
                         onRetry = { retryTrigger++ },
+                        modifier = Modifier.fillMaxSize(),
                     )
                 } else if (tabIndex == 0) {
                     if (goods.isEmpty()) {
-                        CopyMangaEmptyView("当前无可用赞助方案展示")
+                        CopyMangaEmptyView("当前无可用赞助方案展示", modifier = Modifier.fillMaxSize())
                     } else {
                         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(goods, key = { it.uuid.ifBlank { "${it.vipType}-${it.name}-${it.price}" } }) { item ->
+                                val itemShape = RoundedCornerShape(CmRadius.md)
                                 Surface(
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = itemShape,
                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .border(0.5.dp, MaterialTheme.cm.cardBorder, itemShape),
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(14.dp),
@@ -421,14 +433,20 @@ class SponsorOrdersScreen : Screen() {
                     }
                 } else {
                     if (orders.isEmpty()) {
-                        CopyMangaEmptyView(if (preferences.isLoggedIn()) "暂无订单记录" else "登录后可查看历史订单")
+                        CopyMangaEmptyView(
+                            if (preferences.isLoggedIn()) "暂无订单记录" else "登录后可查看历史订单",
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     } else {
                         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(orders, key = { it.id }) { order ->
+                                val orderShape = RoundedCornerShape(CmRadius.md)
                                 Surface(
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = orderShape,
                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .border(0.5.dp, MaterialTheme.cm.cardBorder, orderShape),
                                 ) {
                                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(order.name, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
@@ -473,6 +491,7 @@ fun ShareAppQrDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(CmRadius.lg),
         title = { Text("分享拷贝漫画", fontWeight = FontWeight.Bold) },
         text = {
             Column(
@@ -487,7 +506,7 @@ fun ShareAppQrDialog(
                         contentDescription = "分享二维码",
                         modifier = Modifier
                             .size(200.dp)
-                            .clip(RoundedCornerShape(12.dp)),
+                            .clip(RoundedCornerShape(CmRadius.sm)),
                     )
                 } else {
                     Box(

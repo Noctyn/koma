@@ -121,11 +121,11 @@ class CopyMangaAuthorScreen(
                     CopyMangaErrorView(
                         message = state.error.orEmpty(),
                         onRetry = { screenModel.load(reset = true) },
-                        modifier = Modifier.padding(padding),
+                        modifier = Modifier.fillMaxSize().padding(padding),
                     )
                 }
                 state.comics.isEmpty() -> {
-                    CopyMangaEmptyView("暂无收录该作者的作品", modifier = Modifier.padding(padding))
+                    CopyMangaEmptyView("暂无收录该作者的作品", modifier = Modifier.fillMaxSize().padding(padding))
                 }
                 isListMode -> {
                     val listState = rememberLazyListState()

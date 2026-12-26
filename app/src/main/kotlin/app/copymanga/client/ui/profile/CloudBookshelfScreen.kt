@@ -15,7 +15,9 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -210,13 +212,17 @@ class CloudBookshelfScreen(
 
                 when {
                     !state.isLoggedIn -> {
-                        CopyMangaErrorView(
+                        CopyMangaEmptyView(
+                            title = "登录拷贝漫画账号",
                             message = if (hideMediaHub) {
                                 "登录后即可同步与查看云端漫画记录"
                             } else {
                                 "登录后即可同步与查看四类云端记录"
                             },
-                            onRetry = { navigator.push(CopyMangaAuthScreen()) },
+                            icon = Icons.Rounded.AccountCircle,
+                            actionLabel = "前往登录",
+                            onAction = { navigator.push(CopyMangaAuthScreen()) },
+                            modifier = Modifier.fillMaxSize(),
                         )
                     }
                     state.isLoading && state.currentListSize() == 0 -> {
@@ -225,7 +231,11 @@ class CloudBookshelfScreen(
                         }
                     }
                     state.error != null && state.currentListSize() == 0 -> {
-                        CopyMangaErrorView(message = state.error.orEmpty(), onRetry = { screenModel.load(reset = true) })
+                        CopyMangaErrorView(
+                            message = state.error.orEmpty(),
+                            onRetry = { screenModel.load(reset = true) },
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     }
                     else -> {
                         key(state.tabIndex) {

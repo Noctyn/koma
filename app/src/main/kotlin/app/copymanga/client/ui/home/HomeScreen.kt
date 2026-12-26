@@ -4,9 +4,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -134,9 +137,11 @@ object HomeScreen : CmScreen() {
                 }
             }
 
+            val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
             CompositionLocalProvider(
                 LocalCmHazeState provides hazeState,
-                LocalCmBottomBarPadding provides if (isTablet) 24.dp else 104.dp,
+                LocalCmBottomBarPadding provides if (isTablet) navBarBottom + 24.dp else navBarBottom + 94.dp,
             ) {
                 if (isTablet) {
                     Row(

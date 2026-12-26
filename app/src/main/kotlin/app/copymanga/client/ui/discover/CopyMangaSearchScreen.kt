@@ -1,5 +1,8 @@
 package app.copymanga.client.ui.discover
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -230,6 +233,7 @@ class CopyMangaSearchScreen(
                             modifier = Modifier.padding(horizontal = 8.dp),
                         )
                     }
+                    HorizontalDivider(color = MaterialTheme.cm.cardBorder)
                 }
             },
         ) { padding ->
@@ -242,6 +246,7 @@ class CopyMangaSearchScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
                             .padding(horizontal = CmSpace.md, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -302,7 +307,10 @@ class CopyMangaSearchScreen(
                                 }
                             }
                         } else {
-                            CopyMangaEmptyView("输入关键词即可搜索拷贝全站内容")
+                            CopyMangaEmptyView(
+                                "输入关键词即可搜索拷贝全站内容",
+                                modifier = Modifier.fillMaxSize(),
+                            )
                         }
                     }
                 } else if (state.isLoading && state.currentResultSize() == 0) {
@@ -313,12 +321,13 @@ class CopyMangaSearchScreen(
                     CopyMangaErrorView(
                         message = state.error.orEmpty(),
                         onRetry = { screenModel.search(reset = true) },
+                        modifier = Modifier.fillMaxSize(),
                     )
                 } else {
                     when (state.category) {
                         CopyMangaSearchCategory.COMIC -> {
                             if (state.comics.isEmpty()) {
-                                CopyMangaEmptyView("未找到相关漫画")
+                                CopyMangaEmptyView("未找到相关漫画", modifier = Modifier.fillMaxSize())
                             } else if (isListMode) {
                                 val listState = rememberLazyListState()
                                 CmLazyListPaginationEffect(

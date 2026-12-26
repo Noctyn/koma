@@ -2,9 +2,9 @@ package app.copymanga.client.ui.cartoon
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,16 +16,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -35,17 +38,44 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.copymanga.client.ui.components.CmCoverLightboxDialog
+import app.copymanga.client.ui.components.CmDetailGlassTopBar
+import app.copymanga.client.ui.components.CmDetailHero
+import app.copymanga.client.ui.components.CmDetailLoadingSkeleton
+import app.copymanga.client.ui.components.CmDetailSynopsisCard
+import app.copymanga.client.ui.components.CmGlassIconButton
+import app.copymanga.client.ui.components.CopyMangaEmptyView
+import app.copymanga.client.ui.components.CopyMangaErrorView
+import app.copymanga.client.ui.components.formatPopularCount
+import app.copymanga.client.ui.design.CmRadius
+import app.copymanga.client.ui.design.CmSpace
+import app.copymanga.client.ui.design.cm
+import app.copymanga.client.ui.design.cmPressable
+import app.copymanga.client.util.CmScreen as Screen
+import app.copymanga.client.util.koinGet
+import app.copymanga.client.util.toast
+import app.copymanga.core.data.repository.CopyMangaMediaProgress
+import app.copymanga.core.data.repository.CopyMangaProgressStore
+import app.copymanga.core.network.api.CopyMangaApiService
+import app.copymanga.core.network.core.CopyMangaPreferences
+import app.copymanga.core.network.dto.CartoonChapterDto
+import app.copymanga.core.network.dto.CartoonSummaryDto
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
@@ -53,29 +83,10 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
-import app.copymanga.client.util.CmScreen as Screen
-import app.copymanga.core.network.api.CopyMangaApiService
-import app.copymanga.core.data.repository.CopyMangaMediaProgress
-import app.copymanga.core.network.core.CopyMangaPreferences
-import app.copymanga.core.data.repository.CopyMangaProgressStore
-import app.copymanga.core.network.dto.CartoonChapterDto
-import app.copymanga.core.network.dto.CartoonSummaryDto
-import app.copymanga.client.ui.components.CmChip
-import app.copymanga.client.ui.components.CmDetailHero
-import app.copymanga.client.ui.components.CmGlassIconButton
-import app.copymanga.client.ui.components.CmLoading
-import app.copymanga.client.ui.components.CopyMangaErrorView
-import app.copymanga.client.ui.components.formatPopularCount
-import app.copymanga.client.ui.design.CmRadius
-import app.copymanga.client.ui.design.CmSpace
-import app.copymanga.client.ui.design.cm
-import app.copymanga.client.ui.design.cmPressable
-import app.copymanga.client.util.toast
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import app.copymanga.client.util.koinGet
 
 class CartoonDetailScreen(
     private val pathWord: String,
@@ -92,7 +103,17 @@ class CartoonDetailScreen(
         val state by screenModel.state.collectAsState()
         val lifecycleOwner = LocalLifecycleOwner.current
         val detailHazeState = remember { HazeState() }
+        val listState = rememberLazyListState()
         val cm = MaterialTheme.cm
+
+        var reverseOrder by remember { mutableStateOf(false) }
+        var showCoverLightbox by remember { mutableStateOf(false) }
+
+        val scrolledPastHero by remember {
+            derivedStateOf {
+                listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 280
+            }
+        }
 
         DisposableEffect(lifecycleOwner, screenModel) {
             val observer = LifecycleEventObserver { _, event ->
@@ -104,18 +125,20 @@ class CartoonDetailScreen(
             onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
         }
 
+        val cartoon = state.cartoon
+        val title = cartoon?.name?.ifBlank { fallbackTitle } ?: fallbackTitle
+        val cover = cartoon?.cover?.ifBlank { fallbackCover } ?: fallbackCover
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background),
         ) {
             when {
-                state.isLoading && state.cartoon == null -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CmLoading()
-                    }
+                state.isLoading && cartoon == null -> {
+                    CmDetailLoadingSkeleton()
                 }
-                state.error != null && state.cartoon == null -> {
+                state.error != null && cartoon == null -> {
                     CopyMangaErrorView(
                         message = state.error.orEmpty(),
                         onRetry = { screenModel.load() },
@@ -123,9 +146,10 @@ class CartoonDetailScreen(
                     )
                 }
                 else -> {
-                    val cartoon = state.cartoon
-                    val title = cartoon?.name?.ifBlank { fallbackTitle } ?: fallbackTitle
-                    val cover = cartoon?.cover?.ifBlank { fallbackCover } ?: fallbackCover
+                    val orderedEpisodes = remember(state.chapters, reverseOrder) {
+                        if (reverseOrder) state.chapters.reversed() else state.chapters
+                    }
+                    val episodeRows = remember(orderedEpisodes) { orderedEpisodes.chunked(3) }
 
                     fun launchEpisode(ep: CartoonChapterDto) {
                         val intent = CartoonPlayerActivity.newIntent(
@@ -144,8 +168,9 @@ class CartoonDetailScreen(
                     }
 
                     LazyColumn(
-                        contentPadding = PaddingValues(bottom = 28.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        state = listState,
+                        contentPadding = PaddingValues(bottom = 32.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier
                             .fillMaxSize()
                             .navigationBarsPadding()
@@ -155,29 +180,39 @@ class CartoonDetailScreen(
                             CmDetailHero(
                                 title = title,
                                 coverUrl = cover,
+                                onCoverClick = if (cover.isNotBlank()) ({ showCoverLightbox = true }) else null,
                                 metaContent = {
                                     val meta = listOfNotNull(
-                                        cartoon?.category?.display,
-                                        cartoon?.cartoonType?.display,
-                                        cartoon?.grade?.display,
+                                        cartoon?.category?.display?.takeIf(String::isNotBlank),
+                                        cartoon?.cartoonType?.display?.takeIf(String::isNotBlank),
+                                        cartoon?.grade?.display?.takeIf(String::isNotBlank),
                                         cartoon?.years?.takeIf(String::isNotBlank),
-                                        state.popular.takeIf { it > 0 }?.let { "人气 ${formatPopularCount(it)}" },
                                     ).joinToString(" · ")
                                     if (meta.isNotBlank()) {
                                         Text(
                                             text = meta,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
-                                    if (!cartoon?.theme.isNullOrEmpty()) {
-                                        FlowRow(
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    if (state.popular > 0) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp),
                                         ) {
-                                            cartoon!!.theme.take(5).forEach { tag ->
-                                                CmChip(label = tag.name, selected = false, onClick = {})
-                                            }
+                                            Icon(
+                                                imageVector = Icons.Rounded.LocalFireDepartment,
+                                                contentDescription = null,
+                                                tint = cm.flame,
+                                                modifier = Modifier.size(15.dp),
+                                            )
+                                            Text(
+                                                text = "人气 ${formatPopularCount(state.popular)}",
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                color = cm.flame,
+                                            )
                                         }
                                     }
                                 },
@@ -202,6 +237,8 @@ class CartoonDetailScreen(
                                             Text(
                                                 text = if (state.lastProgress != null) "续播 ${state.lastProgress!!.itemName}" else "立即播放",
                                                 fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
                                             )
                                         }
                                         FilledTonalButton(
@@ -224,39 +261,112 @@ class CartoonDetailScreen(
 
                         if (!cartoon?.brief.isNullOrBlank()) {
                             item(key = "brief") {
-                                val cardShape = RoundedCornerShape(CmRadius.md)
-                                Surface(
-                                    shape = cardShape,
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                CmDetailSynopsisCard(
+                                    text = cartoon!!.brief,
+                                    modifier = Modifier.padding(horizontal = CmSpace.md),
+                                )
+                            }
+                        }
+
+                        if (!cartoon?.theme.isNullOrEmpty()) {
+                            item(key = "tags") {
+                                FlowRow(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = CmSpace.md)
-                                        .border(0.5.dp, cm.cardBorder, cardShape),
+                                        .padding(horizontal = CmSpace.md),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Text(
-                                        text = cartoon!!.brief,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(14.dp),
-                                    )
+                                    cartoon!!.theme.forEach { tag ->
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            modifier = Modifier.border(0.5.dp, cm.cardBorder, CircleShape),
+                                        ) {
+                                            Text(
+                                                text = tag.name,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
 
-                        item(key = "episodes") {
-                            Column(
-                                modifier = Modifier.padding(horizontal = CmSpace.md),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                        item(key = "ep_header") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = CmSpace.md, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Text(
-                                    text = "选集 (${state.chapters.size})",
-                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                )
-                                FlowRow(
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    state.chapters.forEach { ep ->
+                                    Text(
+                                        text = "选集列表",
+                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                    )
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                                    ) {
+                                        Text(
+                                            text = "${state.chapters.size} 集",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        )
+                                    }
+                                }
+                                if (state.chapters.size > 1) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .border(0.5.dp, cm.cardBorder, CircleShape)
+                                            .clickable { reverseOrder = !reverseOrder },
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.SwapVert,
+                                                contentDescription = "切换正倒序",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(15.dp),
+                                            )
+                                            Text(
+                                                text = if (reverseOrder) "倒序" else "正序",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (episodeRows.isEmpty()) {
+                            item(key = "empty_eps") {
+                                CopyMangaEmptyView("暂无可播放剧集")
+                            }
+                        } else {
+                            itemsIndexed(episodeRows, key = { rowIdx, row -> "ep_row_${rowIdx}_${row.first().uuid}" }) { _, row ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = CmSpace.md),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    row.forEach { ep ->
                                         val isWatched = state.lastProgress?.itemId == ep.uuid
                                         val epShape = RoundedCornerShape(CmRadius.sm)
                                         Surface(
@@ -267,9 +377,14 @@ class CartoonDetailScreen(
                                                 MaterialTheme.colorScheme.surfaceContainerLow
                                             },
                                             modifier = Modifier
+                                                .weight(1f)
                                                 .clip(epShape)
-                                                .border(0.5.dp, cm.cardBorder, epShape)
-                                                .cmPressable(pressedScale = 0.94f) { launchEpisode(ep) },
+                                                .border(
+                                                    width = if (isWatched) 1.dp else 0.5.dp,
+                                                    color = if (isWatched) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else cm.cardBorder,
+                                                    shape = epShape,
+                                                )
+                                                .cmPressable(pressedScale = 0.95f) { launchEpisode(ep) },
                                         ) {
                                             Text(
                                                 text = ep.name,
@@ -281,9 +396,17 @@ class CartoonDetailScreen(
                                                 } else {
                                                     MaterialTheme.colorScheme.onSurface
                                                 },
-                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 8.dp, vertical = 12.dp),
                                             )
                                         }
+                                    }
+                                    repeat(3 - row.size) {
+                                        Spacer(Modifier.weight(1f))
                                     }
                                 }
                             }
@@ -292,20 +415,34 @@ class CartoonDetailScreen(
                 }
             }
 
-            // Floating Glass Back Button
-            CmGlassIconButton(
-                onClick = { navigator.pop() },
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .statusBarsPadding()
-                    .padding(horizontal = CmSpace.md, vertical = 10.dp),
+            // Scroll-aware Haze Glass Top Bar
+            CmDetailGlassTopBar(
+                title = title,
+                scrolledPastHero = scrolledPastHero,
+                hazeState = detailHazeState,
+                onBack = { navigator.pop() },
+                modifier = Modifier.align(Alignment.TopCenter),
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "返回",
-                    tint = MaterialTheme.colorScheme.onSurface,
-                )
+                CmGlassIconButton(
+                    onClick = { screenModel.load() },
+                    hazeState = detailHazeState,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "刷新",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
             }
+        }
+
+        if (showCoverLightbox && cover.isNotBlank()) {
+            CmCoverLightboxDialog(
+                coverUrl = cover,
+                title = title,
+                onDismiss = { showCoverLightbox = false },
+            )
         }
     }
 }

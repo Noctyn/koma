@@ -109,6 +109,7 @@ import app.copymanga.client.ui.comment.CopyMangaCommentsScreen
 import app.copymanga.client.ui.components.CmChip
 import app.copymanga.client.ui.components.CmDetailHero
 import app.copymanga.client.ui.components.CmGlassIconButton
+import app.copymanga.client.ui.components.CmLoading
 import app.copymanga.client.ui.components.CopyMangaEmptyView
 import app.copymanga.client.ui.components.CopyMangaErrorView
 import app.copymanga.client.ui.components.CopyMangaShimmerBlock
@@ -627,6 +628,7 @@ data class ComicDetailScreen(
                     CopyMangaErrorView(
                         message = state.error ?: "加载漫画详情失败",
                         onRetry = { screenModel.load(refresh = true) },
+                        modifier = Modifier.align(Alignment.Center),
                     )
                 } else if (isTablet) {
                     Row(
@@ -1390,10 +1392,7 @@ private fun ChapterListRow(
             IconButton(onClick = onDownloadClick) {
                 when (downloadStatus) {
                     DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> {
-                        CircularProgressIndicator(
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(18.dp),
-                        )
+                        CmLoading(size = 18.dp)
                     }
                     DownloadStatus.DONE -> {
                         Icon(

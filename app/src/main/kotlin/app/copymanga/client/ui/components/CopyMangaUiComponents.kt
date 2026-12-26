@@ -343,6 +343,8 @@ fun CopyMangaErrorView(
     modifier: Modifier = Modifier,
     secondaryActionLabel: String? = null,
     onSecondaryAction: (() -> Unit)? = null,
+    onSurfaceColor: Color = MaterialTheme.colorScheme.onSurface,
+    onSurfaceVariantColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
     Column(
         modifier = modifier
@@ -369,13 +371,13 @@ fun CopyMangaErrorView(
         Text(
             text = "加载遇到一点问题",
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.onSurface,
+            color = onSurfaceColor,
         )
         Spacer(Modifier.height(6.dp))
         Text(
             text = message.ifBlank { "请检查网络连接或尝试切换线路" },
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = onSurfaceVariantColor,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(20.dp))
@@ -406,6 +408,10 @@ fun CopyMangaErrorView(
 fun CopyMangaEmptyView(
     message: String,
     modifier: Modifier = Modifier,
+    title: String? = null,
+    icon: ImageVector = Icons.Outlined.Inbox,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
@@ -422,19 +428,38 @@ fun CopyMangaEmptyView(
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         ) {
             Icon(
-                imageVector = Icons.Outlined.Inbox,
+                imageVector = icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(40.dp),
             )
         }
         Spacer(Modifier.height(14.dp))
+        if (!title.isNullOrBlank()) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(6.dp))
+        }
         Text(
             text = message,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
+        if (actionLabel != null && onAction != null) {
+            Spacer(Modifier.height(18.dp))
+            Button(
+                onClick = onAction,
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp),
+            ) {
+                Text(actionLabel, fontWeight = FontWeight.Bold)
+            }
+        }
     }
 }
 

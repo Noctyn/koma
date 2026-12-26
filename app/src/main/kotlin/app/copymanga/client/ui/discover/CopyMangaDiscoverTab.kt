@@ -787,15 +787,16 @@ private fun HomeRankPodiumSection(
             .border(0.5.dp, cm.cardBorder, cardShape),
     ) {
         Column {
-            // Gradient Header Banner
+            // Gradient Header Banner (deep vibrant gradient keeps white text crisp in both Light & Dark modes)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(
                         Brush.horizontalGradient(
                             colors = listOf(
-                                MaterialTheme.colorScheme.primary,
-                                MaterialTheme.colorScheme.tertiary,
+                                Color(0xFF0A6CFF),
+                                Color(0xFF6B4BFF),
+                                Color(0xFFD94A6A),
                             ),
                         ),
                     )

@@ -97,6 +97,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import app.copymanga.client.ui.components.CmLoading
 import app.copymanga.client.ui.components.CopyMangaErrorView
 import app.copymanga.client.util.CmScreen as Screen
 import app.copymanga.client.util.koinGet
@@ -367,7 +368,7 @@ class NovelReaderScreen(
         ) {
             when {
                 state.isLoading -> {
-                    CircularProgressIndicator(
+                    CmLoading(
                         color = paperTheme.accent,
                         modifier = Modifier.align(Alignment.Center),
                     )
@@ -376,6 +377,8 @@ class NovelReaderScreen(
                     CopyMangaErrorView(
                         message = state.error.orEmpty(),
                         onRetry = { screenModel.loadVolume(state.currentVolumeId, state.currentVolumeName) },
+                        onSurfaceColor = paperTheme.text,
+                        onSurfaceVariantColor = paperTheme.text.copy(alpha = 0.72f),
                         modifier = Modifier.align(Alignment.Center),
                     )
                 }
@@ -565,73 +568,74 @@ class NovelReaderScreen(
                 Surface(
                     color = paperTheme.bar,
                     tonalElevation = 4.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(0.5.dp, paperTheme.text.copy(alpha = 0.08f)),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Box(
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
                             modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(paperTheme.text.copy(alpha = 0.08f))
-                                .clickable { navigator.pop() },
-                            contentAlignment = Alignment.Center,
+                                .fillMaxWidth()
+                                .statusBarsPadding()
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "返回",
-                                tint = paperTheme.text,
-                                modifier = Modifier.size(19.dp),
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(paperTheme.text.copy(alpha = 0.08f))
+                                    .clickable { navigator.pop() },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = "返回",
+                                    tint = paperTheme.text,
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = bookTitle,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = paperTheme.text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "$currentSubChapterName · $progressPercent%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = paperTheme.text.copy(alpha = 0.68f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(paperTheme.text.copy(alpha = 0.08f))
+                                    .clickable {
+                                        val nextTheme = if (isLightPaper) {
+                                            lastLightThemeIndex = themeIndex
+                                            3 // 暗夜灰
+                                        } else {
+                                            lastLightThemeIndex.coerceIn(0, 2)
+                                        }
+                                        themeIndex = nextTheme
+                                        preferences.novelTheme().set(nextTheme)
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = if (isLightPaper) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
+                                    contentDescription = "切换日夜间",
+                                    tint = paperTheme.text,
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            }
                         }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = bookTitle,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = paperTheme.text,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = "$currentSubChapterName · $progressPercent%",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = paperTheme.text.copy(alpha = 0.68f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(paperTheme.text.copy(alpha = 0.08f))
-                                .clickable {
-                                    val nextTheme = if (isLightPaper) {
-                                        lastLightThemeIndex = themeIndex
-                                        3 // 暗夜灰
-                                    } else {
-                                        lastLightThemeIndex.coerceIn(0, 2)
-                                    }
-                                    themeIndex = nextTheme
-                                    preferences.novelTheme().set(nextTheme)
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = if (isLightPaper) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
-                                contentDescription = "切换日夜间",
-                                tint = paperTheme.text,
-                                modifier = Modifier.size(19.dp),
-                            )
-                        }
+                        HorizontalDivider(color = paperTheme.text.copy(alpha = 0.08f))
                     }
                 }
             }
@@ -955,6 +959,7 @@ class NovelReaderScreen(
             var tocTab by remember {
                 mutableIntStateOf(if (state.chapters.isNotEmpty()) 0 else 1)
             }
+            val onAccentColor = if (paperTheme.accent.luminance() > 0.5f) Color(0xFF002F57) else Color.White
             NovelThemedBottomSheet(
                 paperTheme = paperTheme,
                 isLightPaper = isLightPaper,
@@ -987,7 +992,7 @@ class NovelReaderScreen(
                                 label = "novelTocTabBg",
                             )
                             val fg by animateColorAsState(
-                                targetValue = if (selected) Color.White else paperTheme.text.copy(alpha = 0.72f),
+                                targetValue = if (selected) onAccentColor else paperTheme.text.copy(alpha = 0.72f),
                                 label = "novelTocTabFg",
                             )
                             Box(
@@ -1130,7 +1135,7 @@ class NovelReaderScreen(
                                         Surface(shape = CircleShape, color = paperTheme.accent) {
                                             Text(
                                                 text = "当前",
-                                                color = Color.White,
+                                                color = onAccentColor,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),

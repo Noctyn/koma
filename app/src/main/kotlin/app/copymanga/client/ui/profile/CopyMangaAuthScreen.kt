@@ -16,11 +16,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.LocalAutofillManager
 import androidx.compose.ui.semantics.contentType
@@ -125,6 +128,7 @@ class CopyMangaAuthScreen : Screen() {
                         title = if (mode == 0) "登录拷贝漫画" else "注册拷贝账号",
                         onBack = { navigator.pop() },
                         scrollBehavior = scrollBehavior,
+                        containerColor = Color.Transparent,
                         actions = {
                             TextButton(onClick = { navigator.push(LineSettingsScreen()) }) {
                                 Text("切换线路")
@@ -137,7 +141,9 @@ class CopyMangaAuthScreen : Screen() {
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(padding)
-                        .padding(horizontal = 24.dp),
+                        .imePadding()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 24.dp, vertical = 8.dp),
                 ) {
                     CmSegmentedTabs(
                         tabs = listOf("账号登录", "新用户注册"),
@@ -331,6 +337,8 @@ class ProfileEditScreen : Screen() {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
                     .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -371,7 +379,7 @@ class ProfileEditScreen : Screen() {
                     onValueChange = { nickname = it },
                     label = { Text("昵称") },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(CmRadius.md),
                     modifier = Modifier.fillMaxWidth(),
                 )
 
@@ -396,7 +404,11 @@ class ProfileEditScreen : Screen() {
                     },
                     modifier = Modifier.fillMaxWidth().height(50.dp),
                 ) {
-                    Text("保存修改", fontWeight = FontWeight.Bold)
+                    if (isSaving) {
+                        CmLoading(size = 22.dp, color = MaterialTheme.colorScheme.onPrimary)
+                    } else {
+                        Text("保存修改", fontWeight = FontWeight.Bold)
+                    }
                 }
 
                 FilledTonalButton(

@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -80,7 +82,7 @@ object DownloadQueueScreen : CmScreen() {
             if (tasks.isEmpty()) {
                 CopyMangaEmptyView(
                     message = "暂无离线下载任务\n在漫画详情页点击章节右侧下载按钮即可离线缓存",
-                    modifier = Modifier.padding(padding),
+                    modifier = Modifier.fillMaxSize().padding(padding),
                 )
             } else {
                 LazyColumn(
@@ -150,7 +152,11 @@ object DownloadQueueScreen : CmScreen() {
                                     progress = {
                                         (task.downloaded_count.toFloat() / task.total_count.toFloat()).coerceIn(0f, 1f)
                                     },
-                                    modifier = Modifier.fillMaxWidth(),
+                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(4.dp)
+                                        .clip(CircleShape),
                                 )
                             }
                         }

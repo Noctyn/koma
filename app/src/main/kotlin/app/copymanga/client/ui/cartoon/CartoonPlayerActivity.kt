@@ -122,6 +122,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import app.copymanga.client.ui.components.CmChip
+import app.copymanga.client.ui.components.CmLoading
 import app.copymanga.client.ui.components.CopyMangaErrorView
 import app.copymanga.client.ui.theme.CopyMangaTheme
 import app.copymanga.client.util.koinGet
@@ -872,10 +873,9 @@ class CartoonPlayerActivity : ComponentActivity() {
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
                             ) {
-                                CircularProgressIndicator(
+                                CmLoading(
                                     color = MaterialTheme.colorScheme.primary,
-                                    strokeWidth = 2.5.dp,
-                                    modifier = Modifier.size(22.dp),
+                                    size = 24.dp,
                                 )
                                 Text(
                                     text = if (isLoading) "正在解析播放线路..." else "缓冲中...",
@@ -1161,6 +1161,7 @@ class CartoonPlayerActivity : ComponentActivity() {
                 ) {
                     val displayedPosMs = if (isScrubbing) scrubTargetMs else currentPosMs
                     val safeMaxMs = durationMs.coerceAtLeast(1L)
+                    val hasPortraitStrip = !isLandscape && (availableLinePaths.size > 1 || allChapterUuids.size > 1)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1173,7 +1174,9 @@ class CartoonPlayerActivity : ComponentActivity() {
                                 if (isLandscape) {
                                     Modifier.displayCutoutPadding().padding(horizontal = 18.dp, vertical = 12.dp)
                                 } else {
-                                    Modifier.padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 10.dp)
+                                    Modifier
+                                        .then(if (!hasPortraitStrip) Modifier.navigationBarsPadding() else Modifier)
+                                        .padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 10.dp)
                                 },
                             ),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1327,7 +1330,13 @@ class CartoonPlayerActivity : ComponentActivity() {
                             .width(if (isLandscape) 310.dp else 270.dp)
                             .background(Color(0xF210161D))
                             .border(0.6.dp, Color.White.copy(alpha = 0.12f))
-                            .then(if (isLandscape) Modifier.displayCutoutPadding() else Modifier.statusBarsPadding())
+                            .then(
+                                if (isLandscape) {
+                                    Modifier.displayCutoutPadding()
+                                } else {
+                                    Modifier.statusBarsPadding().navigationBarsPadding()
+                                },
+                            )
                             .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {

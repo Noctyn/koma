@@ -115,10 +115,11 @@ class CopyMangaCollectionScreen(
                         CopyMangaErrorView(
                             message = state.error.orEmpty(),
                             onRetry = { screenModel.load(reset = true) },
+                            modifier = Modifier.fillMaxSize(),
                         )
                     }
                     state.comics.isEmpty() -> {
-                        CopyMangaEmptyView("暂无作品数据")
+                        CopyMangaEmptyView("暂无作品数据", modifier = Modifier.fillMaxSize())
                     }
                     isListMode -> {
                         val listState = rememberLazyListState()

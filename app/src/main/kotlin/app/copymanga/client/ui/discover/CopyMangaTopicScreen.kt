@@ -108,11 +108,11 @@ class CopyMangaTopicListScreen : Screen() {
                     CopyMangaErrorView(
                         message = state.error.orEmpty(),
                         onRetry = { screenModel.load(reset = true) },
-                        modifier = Modifier.padding(padding),
+                        modifier = Modifier.fillMaxSize().padding(padding),
                     )
                 }
                 state.topics.isEmpty() -> {
-                    CopyMangaEmptyView("暂无专题内容", modifier = Modifier.padding(padding))
+                    CopyMangaEmptyView("暂无专题内容", modifier = Modifier.fillMaxSize().padding(padding))
                 }
                 else -> {
                     val listState = rememberLazyListState()
@@ -168,11 +168,17 @@ class CopyMangaTopicListScreen : Screen() {
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         if (topic.period.isNotBlank()) {
-                                            Text(
-                                                text = topic.period,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.primaryContainer,
-                                            )
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            ) {
+                                                Text(
+                                                    text = topic.period,
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = MaterialTheme.colorScheme.onPrimary,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                                )
+                                            }
                                         }
                                         if (topic.datetimeCreated.isNotBlank()) {
                                             Text(
@@ -314,7 +320,7 @@ class CopyMangaTopicDetailScreen(
                     CopyMangaErrorView(
                         message = state.error.orEmpty(),
                         onRetry = { screenModel.load(reset = true) },
-                        modifier = Modifier.padding(padding),
+                        modifier = Modifier.fillMaxSize().padding(padding),
                     )
                 }
                 isListMode -> {

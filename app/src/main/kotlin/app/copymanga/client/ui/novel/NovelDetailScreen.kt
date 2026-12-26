@@ -17,18 +17,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Comment
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -38,8 +40,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +55,30 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.copymanga.client.ui.comment.CommentTargetType
+import app.copymanga.client.ui.comment.CopyMangaCommentsScreen
+import app.copymanga.client.ui.components.CmCoverLightboxDialog
+import app.copymanga.client.ui.components.CmDetailGlassTopBar
+import app.copymanga.client.ui.components.CmDetailHero
+import app.copymanga.client.ui.components.CmDetailLoadingSkeleton
+import app.copymanga.client.ui.components.CmDetailSynopsisCard
+import app.copymanga.client.ui.components.CmGlassIconButton
+import app.copymanga.client.ui.components.CopyMangaEmptyView
+import app.copymanga.client.ui.components.CopyMangaErrorView
+import app.copymanga.client.ui.components.formatPopularCount
+import app.copymanga.client.ui.design.CmRadius
+import app.copymanga.client.ui.design.CmSpace
+import app.copymanga.client.ui.design.cm
+import app.copymanga.client.ui.design.cmPressable
+import app.copymanga.client.util.CmScreen as Screen
+import app.copymanga.client.util.koinGet
+import app.copymanga.client.util.toast
+import app.copymanga.core.data.repository.CopyMangaMediaProgress
+import app.copymanga.core.data.repository.CopyMangaProgressStore
+import app.copymanga.core.network.api.CopyMangaApiService
+import app.copymanga.core.network.core.CopyMangaPreferences
+import app.copymanga.core.network.dto.BookDetailDto
+import app.copymanga.core.network.dto.BookVolumeDto
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
@@ -57,30 +86,10 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
-import app.copymanga.client.util.CmScreen as Screen
-import app.copymanga.core.network.api.CopyMangaApiService
-import app.copymanga.core.data.repository.CopyMangaMediaProgress
-import app.copymanga.core.network.core.CopyMangaPreferences
-import app.copymanga.core.data.repository.CopyMangaProgressStore
-import app.copymanga.core.network.dto.BookDetailDto
-import app.copymanga.core.network.dto.BookVolumeDto
-import app.copymanga.client.ui.comment.CommentTargetType
-import app.copymanga.client.ui.comment.CopyMangaCommentsScreen
-import app.copymanga.client.ui.components.CmChip
-import app.copymanga.client.ui.components.CmDetailHero
-import app.copymanga.client.ui.components.CmGlassIconButton
-import app.copymanga.client.ui.components.CmLoading
-import app.copymanga.client.ui.components.CopyMangaErrorView
-import app.copymanga.client.ui.components.formatPopularCount
-import app.copymanga.client.ui.design.CmRadius
-import app.copymanga.client.ui.design.CmSpace
-import app.copymanga.client.ui.design.cm
-import app.copymanga.client.util.toast
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import app.copymanga.client.util.koinGet
 
 class NovelDetailScreen(
     private val pathWord: String,
@@ -97,7 +106,17 @@ class NovelDetailScreen(
         val state by screenModel.state.collectAsState()
         val lifecycleOwner = LocalLifecycleOwner.current
         val detailHazeState = remember { HazeState() }
+        val listState = rememberLazyListState()
         val cm = MaterialTheme.cm
+
+        var reverseOrder by remember { mutableStateOf(false) }
+        var showCoverLightbox by remember { mutableStateOf(false) }
+
+        val scrolledPastHero by remember {
+            derivedStateOf {
+                listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 280
+            }
+        }
 
         DisposableEffect(lifecycleOwner, screenModel) {
             val observer = LifecycleEventObserver { _, event ->
@@ -109,18 +128,20 @@ class NovelDetailScreen(
             onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
         }
 
+        val book = state.book
+        val coverUrl = book?.cover?.ifBlank { fallbackCover } ?: fallbackCover
+        val title = book?.name?.ifBlank { fallbackTitle } ?: fallbackTitle
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background),
         ) {
             when {
-                state.isLoading && state.book == null -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CmLoading()
-                    }
+                state.isLoading && book == null -> {
+                    CmDetailLoadingSkeleton()
                 }
-                state.error != null && state.book == null -> {
+                state.error != null && book == null -> {
                     CopyMangaErrorView(
                         message = state.error.orEmpty(),
                         onRetry = { screenModel.load() },
@@ -128,12 +149,28 @@ class NovelDetailScreen(
                     )
                 }
                 else -> {
-                    val book = state.book
-                    val coverUrl = book?.cover?.ifBlank { fallbackCover } ?: fallbackCover
-                    val title = book?.name?.ifBlank { fallbackTitle } ?: fallbackTitle
+                    val orderedVolumes = remember(state.volumes, reverseOrder) {
+                        if (reverseOrder) state.volumes.reversed() else state.volumes
+                    }
+
+                    fun openVolume(vol: BookVolumeDto) {
+                        navigator.push(
+                            NovelReaderScreen(
+                                bookPathWord = pathWord,
+                                bookTitle = title,
+                                bookCover = coverUrl,
+                                volumeId = vol.id,
+                                volumeName = vol.name,
+                                allVolumeIds = state.volumes.map { it.id },
+                                allVolumeNames = state.volumes.map { it.name },
+                            ),
+                        )
+                    }
+
                     LazyColumn(
-                        contentPadding = PaddingValues(bottom = 28.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        state = listState,
+                        contentPadding = PaddingValues(bottom = 32.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier
                             .fillMaxSize()
                             .navigationBarsPadding()
@@ -143,6 +180,7 @@ class NovelDetailScreen(
                             CmDetailHero(
                                 title = title,
                                 coverUrl = coverUrl,
+                                onCoverClick = if (coverUrl.isNotBlank()) ({ showCoverLightbox = true }) else null,
                                 metaContent = {
                                     val authors = book?.author?.joinToString(" / ") { it.name }.orEmpty()
                                     if (authors.isNotBlank()) {
@@ -150,27 +188,42 @@ class NovelDetailScreen(
                                             text = authors,
                                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                             color = MaterialTheme.colorScheme.primary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
-                                    val meta = listOfNotNull(
-                                        book?.status?.display,
-                                        book?.region?.display,
-                                        book?.popular?.takeIf { it > 0 }?.let { "人气 ${formatPopularCount(it)}" },
-                                    ).joinToString(" · ")
-                                    if (meta.isNotBlank()) {
-                                        Text(
-                                            text = meta,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                    if (!book?.theme.isNullOrEmpty()) {
-                                        FlowRow(
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                                        ) {
-                                            book!!.theme.take(5).forEach { tag ->
-                                                CmChip(label = tag.name, selected = false, onClick = {})
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        val statusText = listOfNotNull(
+                                            book?.status?.display?.takeIf(String::isNotBlank),
+                                            book?.region?.display?.takeIf(String::isNotBlank),
+                                        ).joinToString(" · ")
+                                        if (statusText.isNotBlank()) {
+                                            Text(
+                                                text = statusText,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        val pop = book?.popular ?: 0
+                                        if (pop > 0) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.LocalFireDepartment,
+                                                    contentDescription = null,
+                                                    tint = cm.flame,
+                                                    modifier = Modifier.size(14.dp),
+                                                )
+                                                Text(
+                                                    text = formatPopularCount(pop),
+                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = cm.flame,
+                                                )
                                             }
                                         }
                                     }
@@ -184,21 +237,7 @@ class NovelDetailScreen(
                                             state.volumes.firstOrNull { it.id == p.itemId }
                                         } ?: state.volumes.firstOrNull()
                                         Button(
-                                            onClick = {
-                                                if (resumeVol != null) {
-                                                    navigator.push(
-                                                        NovelReaderScreen(
-                                                            bookPathWord = pathWord,
-                                                            bookTitle = title,
-                                                            bookCover = coverUrl,
-                                                            volumeId = resumeVol.id,
-                                                            volumeName = resumeVol.name,
-                                                            allVolumeIds = state.volumes.map { it.id },
-                                                            allVolumeNames = state.volumes.map { it.name },
-                                                        ),
-                                                    )
-                                                }
-                                            },
+                                            onClick = { resumeVol?.let(::openVolume) },
                                             enabled = resumeVol != null,
                                             shape = CircleShape,
                                             modifier = Modifier
@@ -214,6 +253,8 @@ class NovelDetailScreen(
                                             Text(
                                                 text = if (state.lastProgress != null) "继续阅读" else "开始阅读",
                                                 fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
                                             )
                                         }
                                         FilledTonalButton(
@@ -238,82 +279,158 @@ class NovelDetailScreen(
 
                         if (!book?.brief.isNullOrBlank()) {
                             item(key = "brief") {
-                                val cardShape = RoundedCornerShape(CmRadius.md)
-                                Surface(
-                                    shape = cardShape,
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                CmDetailSynopsisCard(
+                                    text = book!!.brief,
+                                    modifier = Modifier.padding(horizontal = CmSpace.md),
+                                )
+                            }
+                        }
+
+                        if (!book?.theme.isNullOrEmpty()) {
+                            item(key = "tags") {
+                                FlowRow(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = CmSpace.md)
-                                        .border(0.5.dp, cm.cardBorder, cardShape),
+                                        .padding(horizontal = CmSpace.md),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Text(
-                                        text = book!!.brief,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(14.dp),
-                                    )
+                                    book!!.theme.forEach { tag ->
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            modifier = Modifier.border(0.5.dp, cm.cardBorder, CircleShape),
+                                        ) {
+                                            Text(
+                                                text = tag.name,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
 
                         item(key = "vol_header") {
-                            Text(
-                                text = "分卷目录 (${state.volumes.size})",
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                modifier = Modifier.padding(horizontal = CmSpace.md),
-                            )
-                        }
-
-                        itemsIndexed(state.volumes, key = { _, v -> v.id }) { idx, volume ->
-                            val isLastRead = state.lastProgress?.itemId == volume.id
-                            val volShape = RoundedCornerShape(CmRadius.sm)
-                            Surface(
-                                shape = volShape,
-                                color = if (isLastRead) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerLow
-                                },
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = CmSpace.md)
-                                    .clip(volShape)
-                                    .border(0.5.dp, cm.cardBorder, volShape)
-                                    .clickable {
-                                        navigator.push(
-                                            NovelReaderScreen(
-                                                bookPathWord = pathWord,
-                                                bookTitle = title,
-                                                bookCover = coverUrl,
-                                                volumeId = volume.id,
-                                                volumeName = volume.name,
-                                                allVolumeIds = state.volumes.map { it.id },
-                                                allVolumeNames = state.volumes.map { it.name },
-                                            ),
-                                        )
-                                    },
+                                    .padding(horizontal = CmSpace.md, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     Text(
-                                        text = "${idx + 1}. ${volume.name}",
-                                        style = MaterialTheme.typography.bodyMedium.copy(
-                                            fontWeight = if (isLastRead) FontWeight.Bold else FontWeight.Medium,
-                                        ),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
+                                        text = "分卷目录",
+                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                                     )
-                                    if (isLastRead) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                                    ) {
                                         Text(
-                                            text = "上次读到",
+                                            text = "${state.volumes.size} 卷",
                                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.primary,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                         )
+                                    }
+                                }
+                                if (state.volumes.size > 1) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .border(0.5.dp, cm.cardBorder, CircleShape)
+                                            .clickable { reverseOrder = !reverseOrder },
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.SwapVert,
+                                                contentDescription = "切换正倒序",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(15.dp),
+                                            )
+                                            Text(
+                                                text = if (reverseOrder) "倒序" else "正序",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (orderedVolumes.isEmpty()) {
+                            item(key = "empty_vols") {
+                                CopyMangaEmptyView("暂无可阅读分卷")
+                            }
+                        } else {
+                            itemsIndexed(orderedVolumes, key = { _, v -> v.id }) { idx, volume ->
+                                val displayNum = if (reverseOrder) state.volumes.size - idx else idx + 1
+                                val isLastRead = state.lastProgress?.itemId == volume.id
+                                val volShape = RoundedCornerShape(CmRadius.md)
+                                Surface(
+                                    shape = volShape,
+                                    color = if (isLastRead) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerLow
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = CmSpace.md)
+                                        .clip(volShape)
+                                        .border(
+                                            width = if (isLastRead) 1.dp else 0.5.dp,
+                                            color = if (isLastRead) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else cm.cardBorder,
+                                            shape = volShape,
+                                        )
+                                        .cmPressable(pressedScale = 0.985f) { openVolume(volume) },
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Text(
+                                            text = "$displayNum. ${volume.name}",
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                fontWeight = if (isLastRead) FontWeight.Bold else FontWeight.Medium,
+                                            ),
+                                            color = if (isLastRead) {
+                                                MaterialTheme.colorScheme.onPrimaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            },
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        if (isLastRead) {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            ) {
+                                                Text(
+                                                    text = "续读",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = MaterialTheme.colorScheme.onPrimary,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -322,24 +439,14 @@ class NovelDetailScreen(
                 }
             }
 
-            // Floating Glass Top Bar Controls
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(horizontal = CmSpace.md, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            // Scroll-aware Haze Glass Top Bar
+            CmDetailGlassTopBar(
+                title = title,
+                scrolledPastHero = scrolledPastHero,
+                hazeState = detailHazeState,
+                onBack = { navigator.pop() },
+                modifier = Modifier.align(Alignment.TopCenter),
             ) {
-                CmGlassIconButton(onClick = { navigator.pop() }) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "返回",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-                val book = state.book
                 if (book != null) {
                     CmGlassIconButton(
                         onClick = {
@@ -352,16 +459,36 @@ class NovelDetailScreen(
                                 ),
                             )
                         },
+                        hazeState = detailHazeState,
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.Comment,
                             contentDescription = "书评",
                             tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(19.dp),
                         )
                     }
                 }
+                CmGlassIconButton(
+                    onClick = { screenModel.load() },
+                    hazeState = detailHazeState,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "刷新",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
             }
+        }
+
+        if (showCoverLightbox && coverUrl.isNotBlank()) {
+            CmCoverLightboxDialog(
+                coverUrl = coverUrl,
+                title = title,
+                onDismiss = { showCoverLightbox = false },
+            )
         }
     }
 }

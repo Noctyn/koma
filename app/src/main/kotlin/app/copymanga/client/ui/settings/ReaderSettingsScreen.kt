@@ -20,6 +20,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Brightness4
@@ -35,7 +37,6 @@ import androidx.compose.material.icons.rounded.FitScreen
 import androidx.compose.material.icons.rounded.FormatLineSpacing
 import androidx.compose.material.icons.rounded.InvertColors
 import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Numbers
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.ScreenLockPortrait
@@ -44,7 +45,6 @@ import androidx.compose.material.icons.rounded.SpaceBar
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.ViewColumn
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material.icons.rounded.ZoomOutMap
@@ -67,6 +67,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -74,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import app.copymanga.client.ui.components.CmChip
 import app.copymanga.client.ui.components.CmLargeTopBar
 import app.copymanga.client.ui.components.CmListGroup
+import app.copymanga.client.ui.design.CmRadius
 import app.copymanga.client.ui.design.CmSpace
 import app.copymanga.client.util.CmScreen
 import app.copymanga.client.util.asState
@@ -196,7 +198,7 @@ class ReaderSettingsScreen : CmScreen() {
                 item {
                     CmListGroup(title = "常规与显示") {
                         item(
-                            icon = Icons.Rounded.MenuBook,
+                            icon = Icons.AutoMirrored.Rounded.MenuBook,
                             title = "默认阅读模式",
                             subtitle = ReadingMode.fromValue(readingModeVal).label,
                             onClick = { showModeDialog = true },
@@ -372,7 +374,7 @@ class ReaderSettingsScreen : CmScreen() {
                             onCheckedChange = { readerPrefs.invertTapping().set(it) },
                         )
                         switchItem(
-                            icon = Icons.Rounded.VolumeUp,
+                            icon = Icons.AutoMirrored.Rounded.VolumeUp,
                             title = "音量键翻页",
                             subtitle = "使用手机音量加减键切换上下页",
                             checked = volumeKeys,
@@ -445,10 +447,6 @@ class ReaderSettingsScreen : CmScreen() {
                             onCheckedChange = { readerPrefs.invertedColors().set(it) },
                         )
                     }
-                }
-
-                item {
-                    Spacer(Modifier.navigationBarsPadding())
                 }
             }
         }
@@ -571,6 +569,7 @@ class ReaderSettingsScreen : CmScreen() {
         if (showFilterColorDialog) {
             AlertDialog(
                 onDismissRequest = { showFilterColorDialog = false },
+                shape = RoundedCornerShape(CmRadius.lg),
                 title = { Text("护眼滤镜色调预设", fontWeight = FontWeight.Bold) },
                 text = {
                     FlowRow(
@@ -579,11 +578,12 @@ class ReaderSettingsScreen : CmScreen() {
                     ) {
                         FILTER_COLOR_PRESETS.forEach { (name, argb) ->
                             val selected = colorFilterVal == argb
+                            val swatchColor = Color(argb or (0xFF shl 24))
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(CmRadius.sm))
                                     .clickable {
                                         readerPrefs.colorFilterValue().set(argb)
                                         showFilterColorDialog = false
@@ -595,7 +595,7 @@ class ReaderSettingsScreen : CmScreen() {
                                     modifier = Modifier
                                         .size(40.dp)
                                         .clip(CircleShape)
-                                        .background(Color(argb or (0xFF shl 24)))
+                                        .background(swatchColor)
                                         .border(
                                             width = if (selected) 2.5.dp else 1.dp,
                                             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
@@ -606,7 +606,7 @@ class ReaderSettingsScreen : CmScreen() {
                                         Icon(
                                             imageVector = Icons.Rounded.Check,
                                             contentDescription = null,
-                                            tint = Color.Black,
+                                            tint = if (swatchColor.luminance() > 0.45f) Color.Black else Color.White,
                                             modifier = Modifier.size(18.dp),
                                         )
                                     }
@@ -640,6 +640,7 @@ class ReaderSettingsScreen : CmScreen() {
         if (showResetDialog) {
             AlertDialog(
                 onDismissRequest = { showResetDialog = false },
+                shape = RoundedCornerShape(CmRadius.lg),
                 title = { Text("恢复阅读器默认配置", fontWeight = FontWeight.Bold) },
                 text = { Text("将重置所有全局漫画阅读器偏好为出厂推荐值（保留单本漫画的独立模式记忆）。") },
                 confirmButton = {
@@ -707,9 +708,13 @@ internal fun ReaderOptionPickerDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(CmRadius.lg),
         title = { Text(title, fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 options.forEach { (value, label) ->
                     CmChip(
                         label = label,
@@ -738,6 +743,7 @@ private fun ReaderSliderPickerDialog(
     var current by remember { mutableFloatStateOf(initialValue.toFloat()) }
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(CmRadius.lg),
         title = { Text(title, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

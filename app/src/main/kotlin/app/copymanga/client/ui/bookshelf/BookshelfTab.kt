@@ -21,7 +21,9 @@ import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CollectionsBookmark
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -267,7 +269,10 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             CmGlassIconButton(
                                 onClick = {
                                     searchExpanded = !searchExpanded
@@ -283,10 +288,18 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
-                            CopyMangaViewModeToggleButton(
-                                isListMode = !isGrid,
-                                onToggle = { isGrid = !isGrid },
-                            )
+                            CmGlassIconButton(
+                                onClick = { isGrid = !isGrid },
+                                hazeState = tabHazeState,
+                                size = 36.dp,
+                            ) {
+                                Icon(
+                                    imageVector = if (!isGrid) Icons.Rounded.GridView else Icons.Rounded.ViewAgenda,
+                                    contentDescription = if (!isGrid) "切换网格视图" else "切换列表视图",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                             CmGlassIconButton(
                                 onClick = { navigator.push(CloudBookshelfScreen(isHistoryMode = false)) },
                                 hazeState = tabHazeState,

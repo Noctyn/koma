@@ -122,7 +122,7 @@ class CopyMangaThemeIndexScreen : Screen() {
                     CopyMangaErrorView(
                         message = state.error.orEmpty(),
                         onRetry = { screenModel.load() },
-                        modifier = Modifier.padding(padding),
+                        modifier = Modifier.fillMaxSize().padding(padding),
                     )
                 }
                 else -> {

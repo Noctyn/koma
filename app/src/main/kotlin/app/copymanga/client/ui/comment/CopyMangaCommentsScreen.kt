@@ -1,5 +1,7 @@
 package app.copymanga.client.ui.comment
 
+import android.graphics.Color as AndroidColor
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +47,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +60,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import app.copymanga.client.ui.design.cmIsDark
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.model.StateScreenModel
@@ -135,16 +142,20 @@ class CopyMangaCommentsScreen(
                 )
             },
             bottomBar = {
+                val barShape = RoundedCornerShape(topStart = CmRadius.lg, topEnd = CmRadius.lg)
                 Surface(
-                    shape = RoundedCornerShape(topStart = CmRadius.lg, topEnd = CmRadius.lg),
+                    shape = barShape,
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(0.5.dp, cm.cardBorder, RoundedCornerShape(topStart = CmRadius.lg, topEnd = CmRadius.lg))
-                        .navigationBarsPadding()
-                        .imePadding(),
+                        .border(0.5.dp, cm.cardBorder, barShape),
                 ) {
-                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .navigationBarsPadding()
+                            .imePadding()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                    ) {
                         val replyTo = state.replyingTo
                         if (replyTo != null) {
                             Row(
@@ -247,10 +258,11 @@ class CopyMangaCommentsScreen(
                         CopyMangaErrorView(
                             message = state.error.orEmpty(),
                             onRetry = { screenModel.load(reset = true) },
+                            modifier = Modifier.fillMaxSize(),
                         )
                     }
                     state.comments.isEmpty() -> {
-                        CopyMangaEmptyView("还没有评论，快来抢沙发吧")
+                        CopyMangaEmptyView("还没有评论，快来抢沙发吧", modifier = Modifier.fillMaxSize())
                     }
                     else -> {
                         val listState = rememberLazyListState()
@@ -594,10 +606,23 @@ fun ChapterRoastBottomSheet(
         shape = RoundedCornerShape(topStart = CmRadius.xl, topEnd = CmRadius.xl),
     ) {
         val cm = MaterialTheme.cm
+        val isDark = MaterialTheme.cmIsDark
+        val view = LocalView.current
+        SideEffect {
+            val dialogWindow = (view.parent as? DialogWindowProvider)?.window
+            if (dialogWindow != null) {
+                @Suppress("DEPRECATION")
+                dialogWindow.navigationBarColor = AndroidColor.TRANSPARENT
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    dialogWindow.isNavigationBarContrastEnforced = false
+                }
+                WindowCompat.getInsetsController(dialogWindow, view).isAppearanceLightNavigationBars = !isDark
+            }
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(500.dp)
+                .height(480.dp)
                 .imePadding()
                 .navigationBarsPadding(),
         ) {
@@ -625,8 +650,15 @@ fun ChapterRoastBottomSheet(
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     isLoading -> CmLoading(modifier = Modifier.align(Alignment.Center))
-                    error != null -> CopyMangaErrorView(message = error.orEmpty(), onRetry = ::reload)
-                    roasts.isEmpty() -> CopyMangaEmptyView("这一话还没有吐槽，来发第一条吧")
+                    error != null -> CopyMangaErrorView(
+                        message = error.orEmpty(),
+                        onRetry = ::reload,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                    roasts.isEmpty() -> CopyMangaEmptyView(
+                        "这一话还没有吐槽，来发第一条吧",
+                        modifier = Modifier.align(Alignment.Center),
+                    )
                     else -> {
                         LazyColumn(
                             contentPadding = PaddingValues(16.dp),
@@ -711,7 +743,11 @@ fun ChapterRoastBottomSheet(
                         }
                     },
                 ) {
-                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "发送")
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.Send,
+                        contentDescription = "发送",
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
                 }
             }
         }
@@ -727,20 +763,21 @@ private fun ReportReasonDialog(
     val presets = listOf("广告或垃圾信息", "剧透/引战内容", "违法违规内容", "人身攻击")
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("举报原因") },
+        shape = RoundedCornerShape(CmRadius.lg),
+        title = { Text("举报原因", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 presets.forEach { preset ->
-                    androidx.compose.material3.FilterChip(
+                    CmChip(
+                        label = preset,
                         selected = reason == preset,
                         onClick = { reason = preset },
-                        label = { Text(preset) },
                     )
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(reason) }) { Text("提交举报") }
+            TextButton(onClick = { onConfirm(reason) }) { Text("提交举报", fontWeight = FontWeight.Bold) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("取消") }

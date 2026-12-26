@@ -147,6 +147,7 @@ class HistoryScreen : CmScreen() {
                 if (items.isEmpty()) {
                     CopyMangaEmptyView(
                         message = "暂无阅读记录\n浏览漫画、轻小说、动画或写真后会自动记录进度",
+                        modifier = Modifier.fillMaxSize(),
                     )
                 } else {
                     LazyColumn(

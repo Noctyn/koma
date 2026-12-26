@@ -259,10 +259,11 @@ class CopyMangaFilterScreen(
                         CopyMangaErrorView(
                             message = state.error.orEmpty(),
                             onRetry = { screenModel.load(reset = true) },
+                            modifier = Modifier.fillMaxSize(),
                         )
                     }
                     state.comics.isEmpty() -> {
-                        CopyMangaEmptyView(message = "该筛选条件下暂无漫画")
+                        CopyMangaEmptyView(message = "该筛选条件下暂无漫画", modifier = Modifier.fillMaxSize())
                     }
                     isListMode -> {
                         val listState = rememberLazyListState()

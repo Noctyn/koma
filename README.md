@@ -96,7 +96,7 @@ copymanga-v2/
 ```
 
 ### 自动发布（GitHub Actions）
-推送 `v*` 格式的 Tag（例如 `v2.0.0-alpha01`）或在 Actions 页面手动触发 **Build & Release APK** 工作流，将自动执行单元测试、构建多架构 Release APK、上传构建产物并创建 GitHub Release。
+推送 `v*` 格式的 Tag（例如 `v1.0.0`）或在 Actions 页面手动触发 **Build & Release APK** 工作流，将自动执行单元测试、构建多架构 Release APK、上传构建产物并创建 GitHub Release。
 
 > **签名提示**：如需在 CI 中使用正式签名密钥，可在仓库 Secrets 中配置 `KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`（未配置时默认回退 debug 签名）。
 

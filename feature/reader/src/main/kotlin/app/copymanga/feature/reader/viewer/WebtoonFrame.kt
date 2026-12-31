@@ -6,6 +6,7 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.widget.FrameLayout
+import kotlin.math.abs
 
 /**
  * Pinch-to-zoom and fling wrapper around [WebtoonRecyclerView].
@@ -35,6 +36,10 @@ class WebtoonFrame(context: Context) : FrameLayout(context) {
         }
 
     var onUserZoom: (() -> Unit)? = null
+    var onHorizontalSwipe: ((forward: Boolean) -> Unit)? = null
+
+    private val minSwipeDistancePx = 56f * context.resources.displayMetrics.density
+    private val minSwipeVelocityPx = 280f * context.resources.displayMetrics.density
 
     private val recyclerRect = Rect()
 
@@ -85,8 +90,21 @@ class WebtoonFrame(context: Context) : FrameLayout(context) {
             velocityX: Float,
             velocityY: Float,
         ): Boolean {
-            recycler?.onManualScroll()
-            return recycler?.zoomFling(velocityX.toInt(), velocityY.toInt()) ?: false
+            val rv = recycler ?: return false
+            if (!rv.isZoomed() && e1 != null) {
+                val dx = e2.x - e1.x
+                val dy = e2.y - e1.y
+                if (
+                    abs(dx) >= minSwipeDistancePx &&
+                    abs(dx) > abs(dy) * 1.5f &&
+                    abs(velocityX) >= minSwipeVelocityPx
+                ) {
+                    onHorizontalSwipe?.invoke(dx < 0f)
+                    return true
+                }
+            }
+            rv.onManualScroll()
+            return rv.zoomFling(velocityX.toInt(), velocityY.toInt())
         }
     }
 }

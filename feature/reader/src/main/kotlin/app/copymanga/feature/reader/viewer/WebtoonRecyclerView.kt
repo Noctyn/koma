@@ -52,6 +52,8 @@ class WebtoonRecyclerView @JvmOverloads constructor(
     var tapListener: ((MotionEvent) -> Unit)? = null
     var longTapListener: ((MotionEvent) -> Boolean)? = null
 
+    fun isZoomed(): Boolean = currentScale > DEFAULT_RATE + 0.01f
+
     private var isManuallyScrolling = false
     private var tapDuringManualScroll = false
     private var activeAnimator: AnimatorSet? = null

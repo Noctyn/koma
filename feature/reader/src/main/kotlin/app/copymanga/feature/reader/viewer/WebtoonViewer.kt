@@ -140,6 +140,9 @@ class WebtoonViewer(
     val container: WebtoonFrame = WebtoonFrame(context).apply {
         layoutParams = ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
         onUserZoom = { onHideMenu() }
+        onHorizontalSwipe = { forward ->
+            scrollByPage(forward = if (invertTapping) !forward else forward)
+        }
         addView(recyclerView)
     }
 

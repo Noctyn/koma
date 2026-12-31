@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -62,7 +63,23 @@ class PagerViewer(
 
     private val adapter = ComicPagerAdapter()
 
-    val pager: DirectionalViewPager = DirectionalViewPager(context, !isVertical).apply {
+    val pager: DirectionalViewPager = object : DirectionalViewPager(context, !isVertical) {
+        override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+            return try {
+                super.onInterceptTouchEvent(ev)
+            } catch (_: IllegalArgumentException) {
+                false
+            }
+        }
+
+        override fun onTouchEvent(ev: MotionEvent): Boolean {
+            return try {
+                super.onTouchEvent(ev)
+            } catch (_: IllegalArgumentException) {
+                false
+            }
+        }
+    }.apply {
         layoutParams = ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
         offscreenPageLimit = 1
         this.adapter = this@PagerViewer.adapter

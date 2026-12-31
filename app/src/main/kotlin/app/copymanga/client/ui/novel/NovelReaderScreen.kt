@@ -15,6 +15,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -439,6 +440,26 @@ class NovelReaderScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .pointerInput(viewportSize) {
+                                var totalDragX = 0f
+                                val thresholdPx = 56.dp.toPx()
+                                detectHorizontalDragGestures(
+                                    onDragStart = { totalDragX = 0f },
+                                    onHorizontalDrag = { _, dragAmount -> totalDragX += dragAmount },
+                                    onDragEnd = {
+                                        val h = viewportSize.height.toFloat().coerceAtLeast(1f)
+                                        if (totalDragX <= -thresholdPx) {
+                                            showChrome = false
+                                            scope.launch { listState.animateScrollBy(h * 0.85f) }
+                                        } else if (totalDragX >= thresholdPx) {
+                                            showChrome = false
+                                            scope.launch { listState.animateScrollBy(-h * 0.85f) }
+                                        }
+                                        totalDragX = 0f
+                                    },
+                                    onDragCancel = { totalDragX = 0f },
+                                )
+                            }
                             .pointerInput(viewportSize) {
                                 detectTapGestures(
                                     onTap = { tapOffset ->

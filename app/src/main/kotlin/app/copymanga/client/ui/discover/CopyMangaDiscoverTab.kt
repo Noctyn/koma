@@ -330,55 +330,6 @@ data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
                             modifier = Modifier.width(if (isExpanded) 380.dp else 320.dp),
                         )
                         Spacer(Modifier.weight(1f))
-                        if (isExpanded) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.82f),
-                                modifier = Modifier
-                                    .widthIn(min = 220.dp, max = 360.dp)
-                                    .height(40.dp)
-                                    .clip(CircleShape)
-                                    .border(0.5.dp, cm.cardBorder, CircleShape)
-                                    .cmPressable(pressedScale = 0.98f) {
-                                        navigator.push(CopyMangaSearchScreen())
-                                    },
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(horizontal = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Search,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Text(
-                                        text = searchHintText,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        } else {
-                            CmGlassIconButton(
-                                onClick = { navigator.push(CopyMangaSearchScreen()) },
-                                hazeState = tabHazeState,
-                                size = 40.dp,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Search,
-                                    contentDescription = "搜索",
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(19.dp),
-                                )
-                            }
-                        }
                         CmGlassIconButton(
                             onClick = { navigator.push(LineSettingsScreen()) },
                             hazeState = tabHazeState,

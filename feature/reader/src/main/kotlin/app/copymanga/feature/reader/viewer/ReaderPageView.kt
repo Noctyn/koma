@@ -90,6 +90,26 @@ class ReaderPageView(
     private var loadedSignature: String? = null
     private var currentConfig: ReaderPageConfig = ReaderPageConfig()
     private var spineAlignment: Int = Gravity.CENTER
+    private var activePointerCount: Int = 0
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        activePointerCount = when (ev.actionMasked) {
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> 0
+            else -> ev.pointerCount
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun requestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {
+        if (!isWebtoon && disallowIntercept && activePointerCount <= 1) {
+            val ssiv = primarySsiv
+            if (ssiv == null || !ssiv.isReady || ssiv.scale <= ssiv.minScale * 1.02f) {
+                super.requestDisallowInterceptTouchEvent(false)
+                return
+            }
+        }
+        super.requestDisallowInterceptTouchEvent(disallowIntercept)
+    }
 
     fun setSpineAlignment(gravity: Int) {
         if (spineAlignment == gravity) return

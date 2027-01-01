@@ -1,12 +1,54 @@
 package app.copymanga.core.design
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 
+enum class CmAccentPalette(
+    val key: String,
+    val label: String,
+    val subtitle: String,
+    val previewLight: Color,
+    val previewDark: Color,
+) {
+    KOMA_LIME(
+        key = "koma_lime",
+        label = "格间绿",
+        subtitle = "Koma 标志性荧光绿与高对比橄榄绿",
+        previewLight = Color(0xFF4A6700),
+        previewDark = Color(0xFFC9F23D),
+    ),
+    AZURE(
+        key = "azure",
+        label = "晴空蓝",
+        subtitle = "经典清透湛蓝与柔和浅蓝容器",
+        previewLight = Color(0xFF0A6CFF),
+        previewDark = Color(0xFF7CC0FF),
+    ),
+    CORAL(
+        key = "coral",
+        label = "珊瑚橘",
+        subtitle = "温暖活力珊瑚红与柔粉容器",
+        previewLight = Color(0xFFC83E2B),
+        previewDark = Color(0xFFFF9382),
+    ),
+    VIOLET(
+        key = "violet",
+        label = "暮光紫",
+        subtitle = "柔和优雅靛紫与薰衣草容器",
+        previewLight = Color(0xFF6750A4),
+        previewDark = Color(0xFFCBB8FF),
+    );
+
+    companion object {
+        fun fromKey(key: String?): CmAccentPalette =
+            entries.firstOrNull { it.key == key } ?: KOMA_LIME
+    }
+}
+
 /**
  * CopyManga Glass Expressive Color Scheme
- * Translucent CopyManga azure primary paired with vibrant coral accents and layered tonal surfaces.
  */
 object CopyMangaColorScheme {
 
@@ -73,4 +115,65 @@ object CopyMangaColorScheme {
         surfaceContainerHigh = Color(0xFFE1E8F2),
         surfaceContainerHighest = Color(0xFFD9E3EF),
     )
+
+    fun schemeFor(palette: CmAccentPalette, darkTheme: Boolean): ColorScheme = when (palette) {
+        CmAccentPalette.AZURE -> if (darkTheme) darkScheme else lightScheme
+        CmAccentPalette.KOMA_LIME -> if (darkTheme) {
+            darkScheme.copy(
+                primary = Color(0xFFC9F23D),
+                onPrimary = Color(0xFF172200),
+                primaryContainer = Color(0xFF354A00),
+                onPrimaryContainer = Color(0xFFE6FF8A),
+                inversePrimary = Color(0xFF4A6700),
+                surfaceTint = Color(0xFFC9F23D),
+            )
+        } else {
+            lightScheme.copy(
+                primary = Color(0xFF4A6700),
+                onPrimary = Color(0xFFFFFFFF),
+                primaryContainer = Color(0xFFDCFC68),
+                onPrimaryContainer = Color(0xFF152000),
+                inversePrimary = Color(0xFFC9F23D),
+                surfaceTint = Color(0xFF4A6700),
+            )
+        }
+        CmAccentPalette.CORAL -> if (darkTheme) {
+            darkScheme.copy(
+                primary = Color(0xFFFF9382),
+                onPrimary = Color(0xFF561209),
+                primaryContainer = Color(0xFF7A2215),
+                onPrimaryContainer = Color(0xFFFFDAD4),
+                inversePrimary = Color(0xFFC83E2B),
+                surfaceTint = Color(0xFFFF9382),
+            )
+        } else {
+            lightScheme.copy(
+                primary = Color(0xFFC83E2B),
+                onPrimary = Color(0xFFFFFFFF),
+                primaryContainer = Color(0xFFFFDAD4),
+                onPrimaryContainer = Color(0xFF410802),
+                inversePrimary = Color(0xFFFF9382),
+                surfaceTint = Color(0xFFC83E2B),
+            )
+        }
+        CmAccentPalette.VIOLET -> if (darkTheme) {
+            darkScheme.copy(
+                primary = Color(0xFFCBB8FF),
+                onPrimary = Color(0xFF331D6B),
+                primaryContainer = Color(0xFF4A3485),
+                onPrimaryContainer = Color(0xFFE8DDFF),
+                inversePrimary = Color(0xFF6750A4),
+                surfaceTint = Color(0xFFCBB8FF),
+            )
+        } else {
+            lightScheme.copy(
+                primary = Color(0xFF6750A4),
+                onPrimary = Color(0xFFFFFFFF),
+                primaryContainer = Color(0xFFEADDFF),
+                onPrimaryContainer = Color(0xFF220B5B),
+                inversePrimary = Color(0xFFCBB8FF),
+                surfaceTint = Color(0xFF6750A4),
+            )
+        }
+    }
 }

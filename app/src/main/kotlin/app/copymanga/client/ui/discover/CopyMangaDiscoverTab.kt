@@ -1,6 +1,9 @@
 package app.copymanga.client.ui.discover
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.res.painterResource
+import app.copymanga.client.R
 
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -351,6 +354,32 @@ data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
             }
 
             // Floating Glass Top Bar: compact single-row on tablet, stacked on phone
+            var lastSubTabTapIdx by remember { mutableStateOf(-1) }
+            var lastSubTabTapAtMs by remember { mutableStateOf(0L) }
+            val onTopSubTabClick: (Int) -> Unit = { index ->
+                if (index != pagerState.currentPage) {
+                    lastSubTabTapIdx = -1
+                    lastSubTabTapAtMs = 0L
+                    scope.launch { pagerState.animateScrollToPage(index) }
+                } else {
+                    val now = android.os.SystemClock.uptimeMillis()
+                    if (lastSubTabTapIdx == index && now - lastSubTabTapAtMs <= 400L) {
+                        lastSubTabTapIdx = -1
+                        lastSubTabTapAtMs = 0L
+                        scope.launch {
+                            when (index) {
+                                0 -> homeListState.animateScrollToItem(0)
+                                1 -> newestGridState.animateScrollToItem(0)
+                                2 -> filterGridState.animateScrollToItem(0)
+                                else -> rankGridState.animateScrollToItem(0)
+                            }
+                        }
+                    } else {
+                        lastSubTabTapIdx = index
+                        lastSubTabTapAtMs = now
+                    }
+                }
+            }
             CmGlassTopBar(
                 hazeState = tabHazeState,
                 onHeightChanged = { if (it > 0.dp) topBarHeight = it },
@@ -369,22 +398,9 @@ data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
                         CmSegmentedTabs(
                             tabs = subTabs,
                             pagerState = pagerState,
-                            onTabClick = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
+                            onTabClick = onTopSubTabClick,
                             modifier = Modifier.width(if (isExpanded) 380.dp else 320.dp),
                         )
-                        Spacer(Modifier.weight(1f))
-                        CmGlassIconButton(
-                            onClick = { navigator.pushOnce(LineSettingsScreen()) },
-                            hazeState = null,
-                            size = 38.dp,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Tune,
-                                contentDescription = "线路与画质设置",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(19.dp),
-                            )
-                        }
                     }
                 } else {
                     Row(
@@ -392,8 +408,22 @@ data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
                             .fillMaxWidth()
                             .padding(horizontal = CmSpace.md),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        Image(
+                            painter = painterResource(
+                                if (MaterialTheme.cmIsDark) {
+                                    R.drawable.ic_koma_wordmark_dark
+                                } else {
+                                    R.drawable.ic_koma_wordmark_light
+                                },
+                            ),
+                            contentDescription = "格间 Koma",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .height(22.dp)
+                                .padding(end = 2.dp),
+                        )
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -429,24 +459,12 @@ data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
                                 )
                             }
                         }
-                        CmGlassIconButton(
-                            onClick = { navigator.pushOnce(LineSettingsScreen()) },
-                            hazeState = null,
-                            size = 38.dp,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Tune,
-                                contentDescription = "线路与画质设置",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
                     }
 
                     CmSegmentedTabs(
                         tabs = subTabs,
                         pagerState = pagerState,
-                        onTabClick = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
+                        onTabClick = onTopSubTabClick,
                         modifier = Modifier.padding(start = CmSpace.md, end = CmSpace.md, bottom = 2.dp),
                     )
                 }

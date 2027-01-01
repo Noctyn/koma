@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import app.copymanga.client.util.collectAsState
+import app.copymanga.core.design.CmAccentPalette
 import app.copymanga.core.design.CmTheme
 import app.copymanga.core.design.CopyMangaColorScheme
 import app.copymanga.core.design.rememberSystemAnimationsEnabled
@@ -29,6 +30,7 @@ fun CopyMangaTheme(
 ) {
     val prefs = koinInject<CopyMangaPreferences>()
     val glassEnabled by prefs.glassEffects().collectAsState()
+    val accentPaletteKey by prefs.accentPalette().collectAsState()
     val dynamicColorEnabled by prefs.dynamicColor().collectAsState()
     val reduceMotionPref by prefs.reduceMotion().collectAsState()
     val systemAnimationsEnabled by rememberSystemAnimationsEnabled()
@@ -38,12 +40,12 @@ fun CopyMangaTheme(
     )
 
     val context = LocalContext.current
+    val palette = CmAccentPalette.fromKey(accentPaletteKey)
     val colorScheme = when {
         dynamicColorEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-        darkTheme -> CopyMangaColorScheme.darkScheme
-        else -> CopyMangaColorScheme.lightScheme
+        else -> CopyMangaColorScheme.schemeFor(palette, darkTheme)
     }
 
     CmTheme(

@@ -36,6 +36,7 @@ class CopyMangaPreferences(
     private val ignoredUpdateTagPref = preferenceStore.getString("app_ignored_update_tag", "")
     private val glassEffectsPref = preferenceStore.getBoolean("copymanga_glass_effects", true)
     private val themeModePref = preferenceStore.getString("copymanga_theme_mode", "system")
+    private val accentPalettePref = preferenceStore.getString("copymanga_accent_palette", "koma_lime")
     private val dynamicColorPref = preferenceStore.getBoolean("copymanga_dynamic_color", false)
     private val reduceMotionPref = preferenceStore.getBoolean("copymanga_reduce_motion", false)
     private val autoHideBottomBarPref = preferenceStore.getBoolean("copymanga_auto_hide_bottom_bar", true)
@@ -103,6 +104,7 @@ class CopyMangaPreferences(
     // UI Appearance
     fun glassEffects(): Pref<Boolean> = glassEffectsPref
     fun themeMode(): Pref<String> = themeModePref
+    fun accentPalette(): Pref<String> = accentPalettePref
     fun dynamicColor(): Pref<Boolean> = dynamicColorPref
     fun reduceMotion(): Pref<Boolean> = reduceMotionPref
     fun autoHideBottomBar(): Pref<Boolean> = autoHideBottomBarPref

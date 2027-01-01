@@ -163,6 +163,8 @@ data object CopyMangaMediaHubTab : Tab, CmImmersiveTab {
                 modifier = Modifier.align(Alignment.TopCenter),
             ) {
                 val isTablet = windowLayout.isTablet
+                var lastTabTapIdx by remember { mutableStateOf(-1) }
+                var lastTabTapAtMs by remember { mutableStateOf(0L) }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -176,7 +178,29 @@ data object CopyMangaMediaHubTab : Tab, CmImmersiveTab {
                     CmSegmentedTabs(
                         tabs = segments,
                         pagerState = pagerState,
-                        onTabClick = { idx -> scope.launch { pagerState.animateScrollToPage(idx) } },
+                        onTabClick = { idx ->
+                            if (idx != pagerState.currentPage) {
+                                lastTabTapIdx = -1
+                                lastTabTapAtMs = 0L
+                                scope.launch { pagerState.animateScrollToPage(idx) }
+                            } else {
+                                val now = android.os.SystemClock.uptimeMillis()
+                                if (lastTabTapIdx == idx && now - lastTabTapAtMs <= 400L) {
+                                    lastTabTapIdx = -1
+                                    lastTabTapAtMs = 0L
+                                    scope.launch {
+                                        when (idx) {
+                                            0 -> novelGridState.animateScrollToItem(0)
+                                            1 -> cartoonGridState.animateScrollToItem(0)
+                                            else -> portraitStaggeredState.animateScrollToItem(0)
+                                        }
+                                    }
+                                } else {
+                                    lastTabTapIdx = idx
+                                    lastTabTapAtMs = now
+                                }
+                            }
+                        },
                         modifier = if (isTablet) Modifier.widthIn(max = 420.dp) else Modifier.weight(1f),
                     )
                     if (isTablet) {

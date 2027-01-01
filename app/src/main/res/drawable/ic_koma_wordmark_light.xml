@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="76dp"
+    android:height="22dp"
+    android:viewportWidth="520"
+    android:viewportHeight="150">
+    <!-- k: vertical stem -->
+    <path
+        android:fillColor="#FF14161A"
+        android:pathData="M6,0 H26 Q32,0 32,6 V144 Q32,150 26,150 H6 Q0,150 0,144 V6 Q0,0 6,0 Z" />
+    <!-- k: upper diagonal arm -->
+    <path
+        android:fillColor="#FF14161A"
+        android:pathData="M36,78 L71,39 Q74,36 79,36 H94 Q100,36 96,42 L51,92 Q47,96 42,96 H36 Z" />
+    <!-- k: lower diagonal leg (comic-gutter cut) -->
+    <path
+        android:fillColor="#FF14161A"
+        android:pathData="M56,104 L69,90 Q73,86 77,91 L100,143 Q102,150 95,150 H74 Q69,150 66,145 L54,113 Q52,108 56,104 Z" />
+
+    <!-- o: outer squircle ring -->
+    <path
+        android:fillColor="#FF14161A"
+        android:fillType="evenOdd"
+        android:pathData="M144,36 H186 Q220,36 220,70 V116 Q220,150 186,150 H144 Q110,150 110,116 V70 Q110,36 144,36 Z M153,66 Q143,66 143,76 V110 Q143,120 153,120 H177 Q187,120 187,110 V76 Q187,66 177,66 Z" />
+    <!-- o: signature acid-lime comic panel core -->
+    <path
+        android:fillColor="#FFC9F23D"
+        android:pathData="M153,66 H177 Q187,66 187,76 V110 Q187,120 177,120 H153 Q143,120 143,110 V76 Q143,66 153,66 Z" />
+
+    <!-- m: bold geometric 3-leg lowercase m -->
+    <path
+        android:fillColor="#FF14161A"
+        android:pathData="M240,36 H262 Q267,36 268,42 L269,48 C277,39 288,35 301,35 C315,35 326,41 333,51 C341,40 353,35 367,35 C390,35 404,49 404,74 V144 Q404,150 398,150 H376 Q370,150 370,144 V78 C370,68 364,63 356,63 C347,63 341,69 341,79 V144 Q341,150 335,150 H313 Q307,150 307,144 V78 C307,68 301,63 293,63 C284,63 278,69 278,79 V144 Q278,150 272,150 H240 Q234,150 234,144 V42 Q234,36 240,36 Z" />
+
+    <!-- a: bold geometric lowercase a -->
+    <path
+        android:fillColor="#FF14161A"
+        android:fillType="evenOdd"
+        android:pathData="M430,36 H484 Q520,36 520,72 V144 Q520,150 514,150 H452 Q418,150 418,118 V112 Q418,82 452,82 H488 V74 Q488,63 475,63 H430 Q424,63 424,57 V42 Q424,36 430,36 Z M460,104 Q450,104 450,114 V116 Q450,126 460,126 H488 V104 Z" />
+</vector>

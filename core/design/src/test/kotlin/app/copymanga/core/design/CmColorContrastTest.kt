@@ -42,4 +42,12 @@ class CmColorContrastTest {
     fun darkScheme_meetsWcagAaTextContrast() {
         assertSchemeContrast("Dark", CopyMangaColorScheme.darkScheme)
     }
+
+    @Test
+    fun allAccentPalettes_meetWcagAaTextContrast() {
+        CmAccentPalette.entries.forEach { palette ->
+            assertSchemeContrast("${palette.name} Light", CopyMangaColorScheme.schemeFor(palette, darkTheme = false))
+            assertSchemeContrast("${palette.name} Dark", CopyMangaColorScheme.schemeFor(palette, darkTheme = true))
+        }
+    }
 }

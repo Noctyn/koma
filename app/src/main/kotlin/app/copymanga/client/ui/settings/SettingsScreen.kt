@@ -2,6 +2,7 @@ package app.copymanga.client.ui.settings
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import app.copymanga.core.design.CmAccentPalette
 import app.copymanga.core.design.CmIconButton
 import app.copymanga.core.design.cmIsDark
 
@@ -154,6 +155,8 @@ class SettingsScreen(
 
         val glassEnabled by prefs.glassEffects().collectAsState()
         val themeMode by prefs.themeMode().collectAsState()
+        val accentPaletteKey by prefs.accentPalette().collectAsState()
+        val activeAccentPalette = CmAccentPalette.fromKey(accentPaletteKey)
         val dynamicColor by prefs.dynamicColor().collectAsState()
         val reduceMotionPref by prefs.reduceMotion().collectAsState()
         val autoHideBottomBar by prefs.autoHideBottomBar().collectAsState()
@@ -181,6 +184,7 @@ class SettingsScreen(
             mutableStateOf(settingsCategoryFromKey(initialCategoryKey)?.name)
         }
         var showThemeSheet by remember { mutableStateOf(false) }
+        var showAccentSheet by remember { mutableStateOf(false) }
         var showModeDialog by remember { mutableStateOf(false) }
         var showOrientationDialog by remember { mutableStateOf(false) }
         var showPrivacySheet by remember { mutableStateOf(false) }
@@ -229,6 +233,21 @@ class SettingsScreen(
                     subtitle = "浅色、深色或跟随系统",
                     trailingValue = themeShortLabel,
                     onClick = { showThemeSheet = true },
+                )
+                item(
+                    icon = Icons.Rounded.Palette,
+                    title = "主题配色",
+                    subtitle = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        "当前已开启 Material You 动态取色，点此可切换内置配色"
+                    } else {
+                        activeAccentPalette.subtitle
+                    },
+                    trailingValue = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        "动态取色"
+                    } else {
+                        activeAccentPalette.label
+                    },
+                    onClick = { showAccentSheet = true },
                 )
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     switchItem(
@@ -746,6 +765,26 @@ class SettingsScreen(
                     }
                 }
             }
+        }
+
+        if (showAccentSheet) {
+            CmOptionPickerSheet(
+                title = "主题配色",
+                subtitle = "所有内置强调色均针对浅色与深色模式单独调校对比度",
+                options = CmAccentPalette.entries.map { palette ->
+                    CmSheetOption(
+                        value = palette.key,
+                        label = palette.label,
+                        description = palette.subtitle,
+                    )
+                },
+                selected = activeAccentPalette.key,
+                onSelect = { key ->
+                    if (dynamicColor) prefs.dynamicColor().set(false)
+                    prefs.accentPalette().set(key)
+                },
+                onDismiss = { showAccentSheet = false },
+            )
         }
 
         if (showThemeSheet) {

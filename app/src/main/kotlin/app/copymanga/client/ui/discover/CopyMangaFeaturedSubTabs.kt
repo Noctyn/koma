@@ -352,11 +352,7 @@ internal fun FeaturedFilterSubTab(
         freeOnly = state.freeOnly,
     )
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(top = topPadding),
-    ) {
+    val filterBar: @Composable () -> Unit = {
         ComicFilterSummaryBar(
             draft = currentDraft,
             orderings = featuredSubFilterOrderings,
@@ -365,23 +361,61 @@ internal fun FeaturedFilterSubTab(
             onApplyDraft = { screenModel.applyFilterDraft(it) },
             onOpenFilterSheet = { showFilterSheet = true },
         )
+    }
 
-        PullToRefreshBox(
-            state = pullState,
-            isRefreshing = isRefreshing,
-            onRefresh = { load(reset = true, refreshing = true) },
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            when {
-                isLoading && comics.isEmpty() -> CmCoverGridSkeleton(
-                    modifier = Modifier.fillMaxSize(),
+    PullToRefreshBox(
+        state = pullState,
+        isRefreshing = isRefreshing,
+        onRefresh = { load(reset = true, refreshing = true) },
+        indicator = {
+            androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
+                state = pullState,
+                isRefreshing = isRefreshing,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = topPadding + 12.dp),
+            )
+        },
+        modifier = modifier.fillMaxSize(),
+    ) {
+        when {
+            isLoading && comics.isEmpty() -> Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = topPadding),
+            ) {
+                filterBar()
+                CmCoverGridSkeleton(
+                    horizontalPadding = windowLayout.horizontalPadding,
+                    topPadding = 8.dp,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(bottom = bottomPadding),
                 )
-                error != null && comics.isEmpty() -> CopyMangaErrorView(
+            }
+            error != null && comics.isEmpty() -> Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = topPadding),
+            ) {
+                filterBar()
+                CopyMangaErrorView(
                     message = error.orEmpty(),
                     onRetry = { load(reset = true, refreshing = true) },
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(bottom = bottomPadding),
                 )
-                comics.isEmpty() -> CopyMangaEmptyView(
+            }
+            comics.isEmpty() -> Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = topPadding),
+            ) {
+                filterBar()
+                CopyMangaEmptyView(
                     message = "该筛选条件下暂无漫画",
                     actionLabel = if (currentDraft.activeFilterCount() > 0) "清除筛选条件" else null,
                     onAction = if (currentDraft.activeFilterCount() > 0) {
@@ -389,30 +423,37 @@ internal fun FeaturedFilterSubTab(
                     } else {
                         null
                     },
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(bottom = bottomPadding),
                 )
-                else -> {
-                    val gridState = externalGridState ?: rememberLazyGridState()
-                    CmLazyGridPaginationEffect(
-                        gridState = gridState,
-                        hasMore = hasMore,
-                        isLoading = isLoading,
-                        hasError = paginationError != null,
-                        onLoadMore = { load(reset = false) },
-                    )
-                    LazyVerticalGrid(
-                        state = gridState,
-                        columns = CmCoverGridCells(),
-                        contentPadding = PaddingValues(
-                            start = windowLayout.horizontalPadding,
-                            end = windowLayout.horizontalPadding,
-                            top = 8.dp,
-                            bottom = bottomPadding + 16.dp,
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy(windowLayout.gridSpacing),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
+            }
+            else -> {
+                val gridState = externalGridState ?: rememberLazyGridState()
+                CmLazyGridPaginationEffect(
+                    gridState = gridState,
+                    hasMore = hasMore,
+                    isLoading = isLoading,
+                    hasError = paginationError != null,
+                    onLoadMore = { load(reset = false) },
+                )
+                LazyVerticalGrid(
+                    state = gridState,
+                    columns = CmCoverGridCells(),
+                    contentPadding = PaddingValues(
+                        start = windowLayout.horizontalPadding,
+                        end = windowLayout.horizontalPadding,
+                        top = topPadding + 4.dp,
+                        bottom = bottomPadding + 16.dp,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(windowLayout.gridSpacing),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "filter_summary_bar") {
+                        filterBar()
+                    }
                         itemsIndexed(
                             comics,
                             key = { idx, comic -> comic.pathWord.ifBlank { "ff_$idx" } },
@@ -454,7 +495,6 @@ internal fun FeaturedFilterSubTab(
                 }
             }
         }
-    }
 
     if (showFilterSheet) {
         ComicFilterFormSheet(
@@ -542,16 +582,13 @@ internal fun FeaturedRankSubTab(
     val pullState = rememberPullToRefreshState()
     val isTablet = windowLayout.widthTier != CmWidthTier.COMPACT
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(top = topPadding),
-    ) {
+    val rankFilterBar: @Composable (Boolean) -> Unit = { applyHorizontalPadding ->
+        val hPad = if (applyHorizontalPadding) windowLayout.horizontalPadding else 0.dp
         if (isTablet) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = windowLayout.horizontalPadding, vertical = 8.dp),
+                    .padding(horizontal = hPad, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -572,79 +609,118 @@ internal fun FeaturedRankSubTab(
                 }
             }
         } else {
-            CmSegmentedTabs(
-                tabs = availableCategories.map { it.label },
-                selectedIndex = availableCategories.indexOf(category).coerceAtLeast(0),
-                onSelect = { screenModel.selectCategory(availableCategories[it]) },
-                modifier = Modifier.padding(horizontal = windowLayout.horizontalPadding, vertical = 6.dp),
-            )
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = windowLayout.horizontalPadding),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(bottom = 4.dp),
-            ) {
-                items(dateTabs, key = { it.first }) { (key, label) ->
-                    CmChip(
-                        label = label,
-                        selected = dateType == key,
-                        onClick = { screenModel.selectDateType(key) },
-                    )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                CmSegmentedTabs(
+                    tabs = availableCategories.map { it.label },
+                    selectedIndex = availableCategories.indexOf(category).coerceAtLeast(0),
+                    onSelect = { screenModel.selectCategory(availableCategories[it]) },
+                    modifier = Modifier.padding(horizontal = hPad, vertical = 4.dp),
+                )
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = hPad),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(bottom = 2.dp),
+                ) {
+                    items(dateTabs, key = { it.first }) { (key, label) ->
+                        CmChip(
+                            label = label,
+                            selected = dateType == key,
+                            onClick = { screenModel.selectDateType(key) },
+                        )
+                    }
                 }
             }
         }
+    }
 
-        PullToRefreshBox(
-            state = pullState,
-            isRefreshing = isRefreshing,
-            onRefresh = { load(reset = true, refreshing = true) },
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            when {
-                isLoading && items.isEmpty() -> CmRankListSkeleton(
-                    columns = if (isTablet) 2 else 1,
+    PullToRefreshBox(
+        state = pullState,
+        isRefreshing = isRefreshing,
+        onRefresh = { load(reset = true, refreshing = true) },
+        indicator = {
+            androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
+                state = pullState,
+                isRefreshing = isRefreshing,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = topPadding + 12.dp),
+            )
+        },
+        modifier = modifier.fillMaxSize(),
+    ) {
+        when {
+            isLoading && items.isEmpty() -> Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = topPadding),
+            ) {
+                rankFilterBar(true)
+                CmRankListSkeleton(
+                    columns = if (windowLayout.isExpanded) 2 else 1,
                     horizontalPadding = windowLayout.horizontalPadding,
                     modifier = Modifier
-                        .fillMaxSize()
+                        .weight(1f)
+                        .fillMaxWidth()
                         .padding(top = 8.dp),
                 )
-                error != null && items.isEmpty() -> CopyMangaErrorView(
+            }
+            error != null && items.isEmpty() -> Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = topPadding),
+            ) {
+                rankFilterBar(true)
+                CopyMangaErrorView(
                     message = error.orEmpty(),
                     onRetry = { load(reset = true, refreshing = true) },
                     modifier = Modifier
-                        .fillMaxSize()
+                        .weight(1f)
+                        .fillMaxWidth()
                         .padding(bottom = bottomPadding),
                 )
-                items.isEmpty() -> CopyMangaEmptyView(
+            }
+            items.isEmpty() -> Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = topPadding),
+            ) {
+                rankFilterBar(true)
+                CopyMangaEmptyView(
                     message = "暂无榜单数据",
                     actionLabel = "刷新",
                     onAction = { load(reset = true, refreshing = true) },
                     modifier = Modifier
-                        .fillMaxSize()
+                        .weight(1f)
+                        .fillMaxWidth()
                         .padding(bottom = bottomPadding),
                 )
-                else -> {
-                    val gridState = externalGridState ?: rememberLazyGridState()
-                    CmLazyGridPaginationEffect(
-                        gridState = gridState,
-                        hasMore = hasMore,
-                        isLoading = isLoading,
-                        hasError = paginationError != null,
-                        buffer = 3,
-                        onLoadMore = { load(reset = false) },
-                    )
-                    LazyVerticalGrid(
-                            state = gridState,
-                            columns = GridCells.Fixed(if (windowLayout.isExpanded) 2 else 1),
-                            contentPadding = PaddingValues(
-                                start = windowLayout.horizontalPadding,
-                                end = windowLayout.horizontalPadding,
-                                top = 6.dp,
-                                bottom = bottomPadding + 16.dp,
-                            ),
-                            horizontalArrangement = Arrangement.spacedBy(windowLayout.gridSpacing),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
+            }
+            else -> {
+                val gridState = externalGridState ?: rememberLazyGridState()
+                CmLazyGridPaginationEffect(
+                    gridState = gridState,
+                    hasMore = hasMore,
+                    isLoading = isLoading,
+                    hasError = paginationError != null,
+                    buffer = 3,
+                    onLoadMore = { load(reset = false) },
+                )
+                LazyVerticalGrid(
+                        state = gridState,
+                        columns = GridCells.Fixed(if (windowLayout.isExpanded) 2 else 1),
+                        contentPadding = PaddingValues(
+                            start = windowLayout.horizontalPadding,
+                            end = windowLayout.horizontalPadding,
+                            top = topPadding + 4.dp,
+                            bottom = bottomPadding + 16.dp,
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(windowLayout.gridSpacing),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "rank_filter_bar") {
+                            rankFilterBar(false)
+                        }
                             itemsIndexed(
                                 items,
                                 key = { idx, it -> it.comic?.pathWord ?: it.book?.pathWord ?: "rk_$idx" },
@@ -804,4 +880,3 @@ internal fun FeaturedRankSubTab(
             }
         }
     }
-}

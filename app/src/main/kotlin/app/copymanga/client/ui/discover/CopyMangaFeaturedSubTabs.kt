@@ -533,6 +533,8 @@ internal fun FeaturedRankSubTab(
     val windowLayout = LocalCmWindowLayout.current
     val copyMangaPrefs: CopyMangaPreferences = remember { koinGet() }
     val hideMediaHub by copyMangaPrefs.hideMediaHub().collectAsState()
+    val hideNovel by copyMangaPrefs.hideNovel().collectAsState()
+    val hideNovelBoard = hideMediaHub || hideNovel
     val cm = MaterialTheme.cm
     val state by screenModel.state.collectAsState()
     val category = state.category
@@ -545,8 +547,8 @@ internal fun FeaturedRankSubTab(
     val paginationError = state.paginationError
     fun load(reset: Boolean, refreshing: Boolean = false) = screenModel.load(reset, refreshing)
 
-    val availableCategories = remember(hideMediaHub) {
-        if (hideMediaHub) {
+    val availableCategories = remember(hideNovelBoard) {
+        if (hideNovelBoard) {
             listOf(RankBoardCategory.MALE, RankBoardCategory.FEMALE)
         } else {
             RankBoardCategory.entries
@@ -555,8 +557,8 @@ internal fun FeaturedRankSubTab(
 
     LaunchedEffect(Unit) { screenModel.ensureLoaded() }
 
-    LaunchedEffect(hideMediaHub, category) {
-        if (hideMediaHub && category == RankBoardCategory.NOVEL) {
+    LaunchedEffect(hideNovelBoard, category) {
+        if (hideNovelBoard && category == RankBoardCategory.NOVEL) {
             screenModel.selectCategory(RankBoardCategory.MALE)
         }
     }

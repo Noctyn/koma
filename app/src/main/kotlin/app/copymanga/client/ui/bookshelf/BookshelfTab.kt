@@ -159,6 +159,10 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
         val historyRepo: HistoryRepository = remember { koinGet() }
         val prefs: CopyMangaPreferences = remember { koinGet() }
         val hideMediaHub by prefs.hideMediaHub().prefCollectAsState()
+        val hideNovel by prefs.hideNovel().prefCollectAsState()
+        val hideCartoon by prefs.hideCartoon().prefCollectAsState()
+        val hidePortrait by prefs.hidePortrait().prefCollectAsState()
+        val allMediaHidden = hideMediaHub || (hideNovel && hideCartoon && hidePortrait)
 
         val allItems by remember { bookshelfRepo.observeAllFavorites() }.collectAsState(initial = emptyList())
         val categories by remember { bookshelfRepo.observeCategories() }.collectAsState(initial = emptyList())
@@ -185,16 +189,18 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
         val windowLayout = LocalCmWindowLayout.current
         val isTablet = windowLayout.isTablet
 
-        val filters = if (hideMediaHub) {
-            listOf("全部" to null)
-        } else {
-            listOf(
-                "全部" to null,
-                "漫画" to MediaType.COMIC,
-                "轻小说" to MediaType.NOVEL,
-                "动画" to MediaType.CARTOON,
-                "写真" to MediaType.PORTRAIT,
-            )
+        val filters: List<Pair<String, MediaType?>> = remember(hideMediaHub, hideNovel, hideCartoon, hidePortrait, allMediaHidden) {
+            if (allMediaHidden) {
+                listOf("全部" to null)
+            } else {
+                buildList<Pair<String, MediaType?>> {
+                    add("全部" to null)
+                    add("漫画" to MediaType.COMIC)
+                    if (!hideMediaHub && !hideNovel) add("轻小说" to MediaType.NOVEL)
+                    if (!hideMediaHub && !hideCartoon) add("动画" to MediaType.CARTOON)
+                    if (!hideMediaHub && !hidePortrait) add("写真" to MediaType.PORTRAIT)
+                }
+            }
         }
         val activeFilterIndex = selectedFilter.coerceIn(0, filters.lastIndex)
         val activeType = filters[activeFilterIndex].second
@@ -222,7 +228,7 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
             }
         }
 
-        val visibleItems = remember(allItems, activeType, selectedCategoryId, query, hideMediaHub, sortMode) {
+        val visibleItems = remember(allItems, activeType, selectedCategoryId, query, hideMediaHub, hideNovel, hideCartoon, hidePortrait, sortMode) {
             sortBookshelfItems(
                 filterBookshelfItems(
                     items = allItems,
@@ -230,6 +236,9 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                     hideMediaHub = hideMediaHub,
                     categoryId = selectedCategoryId,
                     query = query,
+                    hideNovel = hideNovel,
+                    hideCartoon = hideCartoon,
+                    hidePortrait = hidePortrait,
                 ),
                 sortMode,
             )

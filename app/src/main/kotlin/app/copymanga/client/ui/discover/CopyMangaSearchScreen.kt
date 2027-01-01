@@ -162,7 +162,22 @@ class CopyMangaSearchScreen(
         val focusRequester = remember { FocusRequester() }
         val copyMangaPrefs: CopyMangaPreferences = remember { koinGet() }
         val hideMediaHub by copyMangaPrefs.hideMediaHub().prefCollectAsState()
-        val resolvedInitialCategory = if (hideMediaHub) CopyMangaSearchCategory.COMIC else initialCategory
+        val hideNovel by copyMangaPrefs.hideNovel().prefCollectAsState()
+        val hideCartoon by copyMangaPrefs.hideCartoon().prefCollectAsState()
+        val hidePortrait by copyMangaPrefs.hidePortrait().prefCollectAsState()
+        val visibleCategories = remember(hideMediaHub, hideNovel, hideCartoon, hidePortrait) {
+            buildList {
+                add(CopyMangaSearchCategory.COMIC)
+                if (!hideMediaHub && !hideNovel) add(CopyMangaSearchCategory.NOVEL)
+                if (!hideMediaHub && !hideCartoon) add(CopyMangaSearchCategory.CARTOON)
+                if (!hideMediaHub && !hidePortrait) add(CopyMangaSearchCategory.PORTRAIT)
+            }
+        }
+        val resolvedInitialCategory = if (initialCategory in visibleCategories) {
+            initialCategory
+        } else {
+            CopyMangaSearchCategory.COMIC
+        }
         val screenModel = rememberScreenModel(tag = "search-$initialQuery-${resolvedInitialCategory.name}") {
             CopyMangaSearchScreenModel(initialQuery, resolvedInitialCategory)
         }
@@ -170,8 +185,8 @@ class CopyMangaSearchScreen(
         val screenKey = key
         val saveableStateHolder = rememberSaveableStateHolder()
 
-        LaunchedEffect(hideMediaHub) {
-            if (hideMediaHub && state.category != CopyMangaSearchCategory.COMIC) {
+        LaunchedEffect(visibleCategories, state.category) {
+            if (state.category !in visibleCategories) {
                 screenModel.selectCategory(CopyMangaSearchCategory.COMIC)
             }
         }
@@ -337,11 +352,12 @@ class CopyMangaSearchScreen(
                             }
                         }
 
-                        if (!hideMediaHub) {
+                        if (visibleCategories.size > 1) {
+                            val selectedVisibleIndex = visibleCategories.indexOf(state.category).coerceAtLeast(0)
                             CmSegmentedTabs(
-                                tabs = CopyMangaSearchCategory.entries.map { it.label },
-                                selectedIndex = state.category.ordinal,
-                                onSelect = { screenModel.selectCategory(CopyMangaSearchCategory.entries[it]) },
+                                tabs = visibleCategories.map { it.label },
+                                selectedIndex = selectedVisibleIndex,
+                                onSelect = { screenModel.selectCategory(visibleCategories[it]) },
                                 modifier = Modifier
                                     .padding(horizontal = windowLayout.horizontalPadding)
                                     .padding(top = 8.dp)

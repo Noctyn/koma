@@ -86,6 +86,10 @@ object HomeScreen : CmScreen() {
         val scope = rememberCoroutineScope()
         val prefs = koinInject<CopyMangaPreferences>()
         val hideMediaHub by prefs.hideMediaHub().collectAsState()
+        val hideNovel by prefs.hideNovel().collectAsState()
+        val hideCartoon by prefs.hideCartoon().collectAsState()
+        val hidePortrait by prefs.hidePortrait().collectAsState()
+        val allMediaHidden = hideMediaHub || (hideNovel && hideCartoon && hidePortrait)
         val autoHideBottomBar by prefs.autoHideBottomBar().collectAsState()
         val windowLayout = LocalCmWindowLayout.current
         val navType = windowLayout.navigationType
@@ -94,10 +98,10 @@ object HomeScreen : CmScreen() {
         var userExpandedRail by sessionRailExpanded
         val railExpanded = userExpandedRail ?: windowLayout.defaultExpandedRail
 
-        val tabs: List<CmTab> = remember(hideMediaHub) {
+        val tabs: List<CmTab> = remember(allMediaHidden) {
             buildList {
                 add(CopyMangaDiscoverTab)
-                if (!hideMediaHub) {
+                if (!allMediaHidden) {
                     add(CopyMangaMediaHubTab)
                 }
                 add(BookshelfTab)

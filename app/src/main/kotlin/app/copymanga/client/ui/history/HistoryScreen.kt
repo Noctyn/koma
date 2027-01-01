@@ -106,31 +106,43 @@ class HistoryScreen : CmScreen() {
         val historyRepo: HistoryRepository = remember { koinGet() }
         val prefs: CopyMangaPreferences = remember { koinGet() }
         val hideMediaHub by prefs.hideMediaHub().prefCollectAsState()
+        val hideNovel by prefs.hideNovel().prefCollectAsState()
+        val hideCartoon by prefs.hideCartoon().prefCollectAsState()
+        val hidePortrait by prefs.hidePortrait().prefCollectAsState()
+        val allMediaHidden = hideMediaHub || (hideNovel && hideCartoon && hidePortrait)
         val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
         val allHistory by remember { historyRepo.observeRecent(limit = 200) }.collectAsState(initial = emptyList())
         var selectedFilter by rememberSaveable { mutableIntStateOf(0) }
         var confirmClear by remember { mutableStateOf(false) }
 
-        val filters = remember(hideMediaHub) {
-            if (hideMediaHub) {
+        val filters: List<Pair<String, MediaType?>> = remember(hideMediaHub, hideNovel, hideCartoon, hidePortrait, allMediaHidden) {
+            if (allMediaHidden) {
                 listOf("漫画" to MediaType.COMIC)
             } else {
-                listOf(
-                    "全部" to null,
-                    "漫画" to MediaType.COMIC,
-                    "轻小说" to MediaType.NOVEL,
-                    "动画" to MediaType.CARTOON,
-                    "写真" to MediaType.PORTRAIT,
-                )
+                buildList<Pair<String, MediaType?>> {
+                    add("全部" to null)
+                    add("漫画" to MediaType.COMIC)
+                    if (!hideMediaHub && !hideNovel) add("轻小说" to MediaType.NOVEL)
+                    if (!hideMediaHub && !hideCartoon) add("动画" to MediaType.CARTOON)
+                    if (!hideMediaHub && !hidePortrait) add("写真" to MediaType.PORTRAIT)
+                }
             }
         }
         val activeIndex = selectedFilter.coerceIn(0, filters.lastIndex)
         val activeType = filters[activeIndex].second
         val activeLabel = filters[activeIndex].first
 
-        val filteredHistory = remember(allHistory, activeType) {
-            if (activeType == null) allHistory else allHistory.filter { it.media_type == activeType.value }
+        val filteredHistory = remember(allHistory, activeType, hideMediaHub, hideNovel, hideCartoon, hidePortrait) {
+            allHistory.filter { row ->
+                val hidden = when (row.media_type) {
+                    MediaType.NOVEL.value -> hideMediaHub || hideNovel
+                    MediaType.CARTOON.value -> hideMediaHub || hideCartoon
+                    MediaType.PORTRAIT.value -> hideMediaHub || hidePortrait
+                    else -> false
+                }
+                !hidden && (activeType == null || row.media_type == activeType.value)
+            }
         }
         val zoneId = ZoneId.systemDefault()
         val nowMs = System.currentTimeMillis()

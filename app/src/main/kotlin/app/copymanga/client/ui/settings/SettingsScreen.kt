@@ -54,6 +54,7 @@ import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -218,6 +219,14 @@ class SettingsScreen(
         val reduceMotionPref by prefs.reduceMotion().collectAsState()
         val autoHideBottomBar by prefs.autoHideBottomBar().collectAsState()
         val hideMediaHub by prefs.hideMediaHub().collectAsState()
+        val hideNovel by prefs.hideNovel().collectAsState()
+        val hideCartoon by prefs.hideCartoon().collectAsState()
+        val hidePortrait by prefs.hidePortrait().collectAsState()
+        val effectiveHideNovel = hideMediaHub || hideNovel
+        val effectiveHideCartoon = hideMediaHub || hideCartoon
+        val effectiveHidePortrait = hideMediaHub || hidePortrait
+        val allMediaHidden = effectiveHideNovel && effectiveHideCartoon && effectiveHidePortrait
+        var showMediaVisibilitySheet by remember { mutableStateOf(false) }
         val autoSync by prefs.autoSyncCloudBookshelf().collectAsState()
         val autoCheckUpdate by prefs.autoCheckUpdate().collectAsState()
         val activeHost by prefs.apiHost().collectAsState()
@@ -336,12 +345,23 @@ class SettingsScreen(
                     checked = autoHideBottomBar,
                     onCheckedChange = { prefs.autoHideBottomBar().set(it) },
                 )
-                switchItem(
+                val hiddenNames = buildList {
+                    if (effectiveHideNovel) add("轻小说")
+                    if (effectiveHideCartoon) add("动画")
+                    if (effectiveHidePortrait) add("写真")
+                }
+                val mediaVisibilitySummary = when (hiddenNames.size) {
+                    0 -> "全部显示"
+                    3 -> "已全部隐藏"
+                    1 -> "隐藏${hiddenNames.first()}"
+                    else -> "已隐藏 ${hiddenNames.size} 项"
+                }
+                item(
                     icon = Icons.Rounded.VideoLibrary,
-                    title = "隐藏影音中心",
-                    subtitle = "首页与详情仅展示漫画内容",
-                    checked = hideMediaHub,
-                    onCheckedChange = { prefs.hideMediaHub().set(it) },
+                    title = "影音频道显示",
+                    subtitle = "可单独隐藏轻小说、动画番剧或写真画集",
+                    trailingValue = mediaVisibilitySummary,
+                    onClick = { showMediaVisibilitySheet = true },
                 )
             }
         }
@@ -911,6 +931,77 @@ class SettingsScreen(
             )
         }
 
+        if (showMediaVisibilitySheet) {
+            CmAdaptiveSheet(onDismissRequest = { showMediaVisibilitySheet = false }) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(CmSpace.lg),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = "影音频道显示",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "关闭全部频道时，底部影音标签页将自动隐藏",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    CmListGroup {
+                        switchItem(
+                            icon = Icons.Rounded.VideoLibrary,
+                            title = "隐藏全部影音频道",
+                            subtitle = "仅保留漫画发现、书架与我的",
+                            checked = allMediaHidden,
+                            onCheckedChange = { hideAll ->
+                                prefs.setHideAllMedia(hideAll)
+                            },
+                        )
+                        switchItem(
+                            icon = Icons.Rounded.MenuBook,
+                            title = "显示轻小说",
+                            subtitle = "影音中心、排行榜、搜索与书架中的轻小说",
+                            checked = !effectiveHideNovel,
+                            onCheckedChange = { show ->
+                                prefs.setMediaChannelVisibility(
+                                    hideNovel = !show,
+                                    hideCartoon = effectiveHideCartoon,
+                                    hidePortrait = effectiveHidePortrait,
+                                )
+                            },
+                        )
+                        switchItem(
+                            icon = Icons.Rounded.VideoLibrary,
+                            title = "显示动画番剧",
+                            subtitle = "影音中心、搜索与书架中的动画番剧",
+                            checked = !effectiveHideCartoon,
+                            onCheckedChange = { show ->
+                                prefs.setMediaChannelVisibility(
+                                    hideNovel = effectiveHideNovel,
+                                    hideCartoon = !show,
+                                    hidePortrait = effectiveHidePortrait,
+                                )
+                            },
+                        )
+                        switchItem(
+                            icon = Icons.Rounded.PhotoLibrary,
+                            title = "显示写真画集",
+                            subtitle = "影音中心、搜索与书架中的写真画集",
+                            checked = !effectiveHidePortrait,
+                            onCheckedChange = { show ->
+                                prefs.setMediaChannelVisibility(
+                                    hideNovel = effectiveHideNovel,
+                                    hideCartoon = effectiveHideCartoon,
+                                    hidePortrait = !show,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+        }
         if (showPrivacySheet) {
             CmAdaptiveSheet(onDismissRequest = { showPrivacySheet = false }) {
                 val closeSheet = LocalCmSheetClose.current

@@ -41,6 +41,9 @@ class CopyMangaPreferences(
     private val reduceMotionPref = preferenceStore.getBoolean("copymanga_reduce_motion", false)
     private val autoHideBottomBarPref = preferenceStore.getBoolean("copymanga_auto_hide_bottom_bar", true)
     private val hideMediaHubPref = preferenceStore.getBoolean("copymanga_hide_media_hub", false)
+    private val hideNovelPref = preferenceStore.getBoolean("copymanga_hide_novel", false)
+    private val hideCartoonPref = preferenceStore.getBoolean("copymanga_hide_cartoon", false)
+    private val hidePortraitPref = preferenceStore.getBoolean("copymanga_hide_portrait", false)
     private val enableExternalExtensionsPref = preferenceStore.getBoolean(
         "copymanga_enable_external_extensions",
         false,
@@ -109,6 +112,24 @@ class CopyMangaPreferences(
     fun reduceMotion(): Pref<Boolean> = reduceMotionPref
     fun autoHideBottomBar(): Pref<Boolean> = autoHideBottomBarPref
     fun hideMediaHub(): Pref<Boolean> = hideMediaHubPref
+    fun hideNovel(): Pref<Boolean> = hideNovelPref
+    fun hideCartoon(): Pref<Boolean> = hideCartoonPref
+    fun hidePortrait(): Pref<Boolean> = hidePortraitPref
+
+    fun setMediaChannelVisibility(hideNovel: Boolean, hideCartoon: Boolean, hidePortrait: Boolean) {
+        hideNovelPref.set(hideNovel)
+        hideCartoonPref.set(hideCartoon)
+        hidePortraitPref.set(hidePortrait)
+        hideMediaHubPref.set(hideNovel && hideCartoon && hidePortrait)
+    }
+
+    fun setHideAllMedia(hideAll: Boolean) {
+        setMediaChannelVisibility(
+            hideNovel = hideAll,
+            hideCartoon = hideAll,
+            hidePortrait = hideAll,
+        )
+    }
 
     // Komikku Multi-Source Compatibility Mode (hidden by default for focused CopyManga experience)
     fun enableExternalExtensions(): Pref<Boolean> = enableExternalExtensionsPref

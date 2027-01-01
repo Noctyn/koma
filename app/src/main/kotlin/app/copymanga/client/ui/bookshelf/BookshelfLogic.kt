@@ -39,14 +39,21 @@ fun filterBookshelfItems(
     hideMediaHub: Boolean,
     categoryId: Long?,
     query: String,
+    hideNovel: Boolean = false,
+    hideCartoon: Boolean = false,
+    hidePortrait: Boolean = false,
 ): List<Bookshelf_item> {
+    fun isTypeHidden(typeValue: String): Boolean = when (typeValue) {
+        MediaType.NOVEL.value -> hideMediaHub || hideNovel
+        MediaType.CARTOON.value -> hideMediaHub || hideCartoon
+        MediaType.PORTRAIT.value -> hideMediaHub || hidePortrait
+        else -> false
+    }
+    val effectiveMediaType = mediaType?.takeUnless { isTypeHidden(it.value) }
     val q = query.trim().lowercase()
     return items.filter { item ->
-        val mediaOk = if (hideMediaHub) {
-            item.media_type == MediaType.COMIC.value
-        } else {
-            mediaType == null || item.media_type == mediaType.value
-        }
+        val mediaOk = !isTypeHidden(item.media_type) &&
+            (effectiveMediaType == null || item.media_type == effectiveMediaType.value)
         val categoryOk = categoryId == null || item.category_id == categoryId
         val queryOk = q.isEmpty() ||
             item.title.lowercase().contains(q) ||

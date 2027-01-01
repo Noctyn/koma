@@ -57,6 +57,10 @@ import dev.chrisbanes.haze.HazeState
 import app.copymanga.core.design.CmImmersiveTab
 import app.copymanga.core.design.CmSegmentedTabs
 import app.copymanga.core.design.CmSpace
+import androidx.compose.runtime.key
+import app.copymanga.client.util.collectAsState
+import app.copymanga.client.util.koinGet
+import app.copymanga.core.network.core.CopyMangaPreferences
 import app.copymanga.core.design.LocalCmBottomBarPadding
 import app.copymanga.core.design.LocalCmReducedMotion
 import app.copymanga.core.design.LocalCmWindowLayout
@@ -82,14 +86,35 @@ data object CopyMangaMediaHubTab : Tab, CmImmersiveTab {
     @Volatile
     private var activeSegmentIndex: Int = 0
 
+    private enum class MediaHubChannel(
+        val title: String,
+        val searchCategory: CopyMangaSearchCategory,
+    ) {
+        NOVEL("轻小说", CopyMangaSearchCategory.NOVEL),
+        CARTOON("动画番剧", CopyMangaSearchCategory.CARTOON),
+        PORTRAIT("写真画集", CopyMangaSearchCategory.PORTRAIT),
+    }
+
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val scope = rememberCoroutineScope()
         val reducedMotion = LocalCmReducedMotion.current
         val windowLayout = LocalCmWindowLayout.current
-        val segments = remember { listOf("轻小说", "动画番剧", "写真画集") }
-        val pagerState = rememberPagerState(initialPage = 0, pageCount = { segments.size })
+        val prefs: CopyMangaPreferences = remember { koinGet() }
+        val hideMediaHub by prefs.hideMediaHub().collectAsState()
+        val hideNovel by prefs.hideNovel().collectAsState()
+        val hideCartoon by prefs.hideCartoon().collectAsState()
+        val hidePortrait by prefs.hidePortrait().collectAsState()
+
+        val visibleChannels = remember(hideMediaHub, hideNovel, hideCartoon, hidePortrait) {
+            buildList {
+                if (!hideMediaHub && !hideNovel) add(MediaHubChannel.NOVEL)
+                if (!hideMediaHub && !hideCartoon) add(MediaHubChannel.CARTOON)
+                if (!hideMediaHub && !hidePortrait) add(MediaHubChannel.PORTRAIT)
+            }.ifEmpty { listOf(MediaHubChannel.NOVEL) }
+        }
+        val segments = remember(visibleChannels) { visibleChannels.map { it.title } }
         val tabHazeState = remember { HazeState() }
         var topBarHeight by remember { mutableStateOf(78.dp) }
         val bottomBarPadding = LocalCmBottomBarPadding.current
@@ -102,144 +127,150 @@ data object CopyMangaMediaHubTab : Tab, CmImmersiveTab {
         val cartoonGridState = rememberLazyGridState()
         val portraitStaggeredState = rememberLazyStaggeredGridState()
 
-        LaunchedEffect(pagerState.currentPage) {
-            activeSegmentIndex = pagerState.currentPage
-            when (pagerState.currentPage) {
-                0 -> novelModel.ensureLoaded()
-                1 -> cartoonModel.ensureLoaded()
-                else -> portraitModel.ensureLoaded()
-            }
-        }
+        key(visibleChannels) {
+            val pagerState = rememberPagerState(initialPage = 0, pageCount = { visibleChannels.size })
 
-        LaunchedEffect(key, pagerState, reducedMotion) {
-            CmTabScrollBus.events.collect { eventKey ->
-                if (eventKey == key) {
-                    when (pagerState.currentPage) {
-                        0 -> if (reducedMotion) novelGridState.scrollToItem(0) else novelGridState.animateScrollToItem(0)
-                        1 -> if (reducedMotion) cartoonGridState.scrollToItem(0) else cartoonGridState.animateScrollToItem(0)
-                        else -> if (reducedMotion) portraitStaggeredState.scrollToItem(0) else portraitStaggeredState.animateScrollToItem(0)
-                    }
-                }
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background),
-        ) {
-            HorizontalPager(
-                state = pagerState,
-                beyondViewportPageCount = 0,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hazeSource(state = tabHazeState),
-            ) { page ->
-                when (page) {
-                    0 -> NovelHomeContent(
-                        screenModel = novelModel,
-                        topPadding = topBarHeight,
-                        bottomPadding = bottomBarPadding,
-                        externalGridState = novelGridState,
-                    )
-                    1 -> CartoonHomeContent(
-                        screenModel = cartoonModel,
-                        topPadding = topBarHeight,
-                        bottomPadding = bottomBarPadding,
-                        externalGridState = cartoonGridState,
-                    )
-                    else -> PortraitHomeContent(
-                        screenModel = portraitModel,
-                        topPadding = topBarHeight,
-                        bottomPadding = bottomBarPadding,
-                        externalStaggeredState = portraitStaggeredState,
-                    )
+            LaunchedEffect(pagerState.currentPage, visibleChannels) {
+                activeSegmentIndex = pagerState.currentPage
+                when (visibleChannels.getOrNull(pagerState.currentPage)) {
+                    MediaHubChannel.NOVEL -> novelModel.ensureLoaded()
+                    MediaHubChannel.CARTOON -> cartoonModel.ensureLoaded()
+                    MediaHubChannel.PORTRAIT -> portraitModel.ensureLoaded()
+                    null -> Unit
                 }
             }
 
-            CmGlassTopBar(
-                hazeState = tabHazeState,
-                onHeightChanged = { if (it > 0.dp) topBarHeight = it },
-                modifier = Modifier.align(Alignment.TopCenter),
-            ) {
-                val isTablet = windowLayout.isTablet
-                var lastTabTapIdx by remember { mutableStateOf(-1) }
-                var lastTabTapAtMs by remember { mutableStateOf(0L) }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            horizontal = windowLayout.horizontalPadding,
-                            vertical = 6.dp,
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    CmSegmentedTabs(
-                        tabs = segments,
-                        pagerState = pagerState,
-                        onTabClick = { idx ->
-                            if (idx != pagerState.currentPage) {
-                                lastTabTapIdx = -1
-                                lastTabTapAtMs = 0L
-                                scope.launch { pagerState.animateScrollToPage(idx) }
-                            } else {
-                                val now = android.os.SystemClock.uptimeMillis()
-                                if (lastTabTapIdx == idx && now - lastTabTapAtMs <= 400L) {
-                                    lastTabTapIdx = -1
-                                    lastTabTapAtMs = 0L
-                                    scope.launch {
-                                        when (idx) {
-                                            0 -> novelGridState.animateScrollToItem(0)
-                                            1 -> cartoonGridState.animateScrollToItem(0)
-                                            else -> portraitStaggeredState.animateScrollToItem(0)
-                                        }
-                                    }
-                                } else {
-                                    lastTabTapIdx = idx
-                                    lastTabTapAtMs = now
-                                }
-                            }
-                        },
-                        modifier = if (isTablet) Modifier.widthIn(max = 420.dp) else Modifier.weight(1f),
-                    )
-                    if (isTablet) {
-                        Spacer(Modifier.weight(1f))
-                    } else {
-                        CmGlassIconButton(
-                            onClick = {
-                                val cat = when (pagerState.currentPage) {
-                                    0 -> CopyMangaSearchCategory.NOVEL
-                                    1 -> CopyMangaSearchCategory.CARTOON
-                                    else -> CopyMangaSearchCategory.PORTRAIT
-                                }
-                                navigator.pushOnce(CopyMangaSearchScreen(initialCategory = cat))
-                            },
-                            hazeState = null,
-                            size = 38.dp,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = "搜索当前分类",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(20.dp),
-                            )
+            LaunchedEffect(key, pagerState, reducedMotion, visibleChannels) {
+                CmTabScrollBus.events.collect { eventKey ->
+                    if (eventKey == key) {
+                        when (visibleChannels.getOrNull(pagerState.currentPage)) {
+                            MediaHubChannel.NOVEL -> if (reducedMotion) novelGridState.scrollToItem(0) else novelGridState.animateScrollToItem(0)
+                            MediaHubChannel.CARTOON -> if (reducedMotion) cartoonGridState.scrollToItem(0) else cartoonGridState.animateScrollToItem(0)
+                            MediaHubChannel.PORTRAIT -> if (reducedMotion) portraitStaggeredState.scrollToItem(0) else portraitStaggeredState.animateScrollToItem(0)
+                            null -> Unit
                         }
                     }
                 }
-                when (pagerState.currentPage) {
-                    0 -> NovelFilterRow(
-                        screenModel = novelModel,
-                        modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
-                    )
-                    1 -> CartoonFilterRow(
-                        screenModel = cartoonModel,
-                        modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
-                    )
-                    else -> PortraitFilterRow(
-                        screenModel = portraitModel,
-                        modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
-                    )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
+            ) {
+                HorizontalPager(
+                    state = pagerState,
+                    beyondViewportPageCount = 0,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .hazeSource(state = tabHazeState),
+                ) { page ->
+                    when (visibleChannels.getOrNull(page)) {
+                        MediaHubChannel.NOVEL -> NovelHomeContent(
+                            screenModel = novelModel,
+                            topPadding = topBarHeight,
+                            bottomPadding = bottomBarPadding,
+                            externalGridState = novelGridState,
+                        )
+                        MediaHubChannel.CARTOON -> CartoonHomeContent(
+                            screenModel = cartoonModel,
+                            topPadding = topBarHeight,
+                            bottomPadding = bottomBarPadding,
+                            externalGridState = cartoonGridState,
+                        )
+                        MediaHubChannel.PORTRAIT -> PortraitHomeContent(
+                            screenModel = portraitModel,
+                            topPadding = topBarHeight,
+                            bottomPadding = bottomBarPadding,
+                            externalStaggeredState = portraitStaggeredState,
+                        )
+                        null -> Unit
+                    }
+                }
+
+                CmGlassTopBar(
+                    hazeState = tabHazeState,
+                    onHeightChanged = { if (it > 0.dp) topBarHeight = it },
+                    modifier = Modifier.align(Alignment.TopCenter),
+                ) {
+                    val isTablet = windowLayout.isTablet
+                    var lastTabTapIdx by remember { mutableStateOf(-1) }
+                    var lastTabTapAtMs by remember { mutableStateOf(0L) }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = windowLayout.horizontalPadding,
+                                vertical = 6.dp,
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        CmSegmentedTabs(
+                            tabs = segments,
+                            pagerState = pagerState,
+                            onTabClick = { idx ->
+                                if (idx != pagerState.currentPage) {
+                                    lastTabTapIdx = -1
+                                    lastTabTapAtMs = 0L
+                                    scope.launch { pagerState.animateScrollToPage(idx) }
+                                } else {
+                                    val now = android.os.SystemClock.uptimeMillis()
+                                    if (lastTabTapIdx == idx && now - lastTabTapAtMs <= 400L) {
+                                        lastTabTapIdx = -1
+                                        lastTabTapAtMs = 0L
+                                        scope.launch {
+                                            when (visibleChannels.getOrNull(idx)) {
+                                                MediaHubChannel.NOVEL -> novelGridState.animateScrollToItem(0)
+                                                MediaHubChannel.CARTOON -> cartoonGridState.animateScrollToItem(0)
+                                                MediaHubChannel.PORTRAIT -> portraitStaggeredState.animateScrollToItem(0)
+                                                null -> Unit
+                                            }
+                                        }
+                                    } else {
+                                        lastTabTapIdx = idx
+                                        lastTabTapAtMs = now
+                                    }
+                                }
+                            },
+                            modifier = if (isTablet) Modifier.widthIn(max = 420.dp) else Modifier.weight(1f),
+                        )
+                        if (isTablet) {
+                            Spacer(Modifier.weight(1f))
+                        } else {
+                            CmGlassIconButton(
+                                onClick = {
+                                    val cat = visibleChannels.getOrNull(pagerState.currentPage)?.searchCategory
+                                        ?: CopyMangaSearchCategory.NOVEL
+                                    navigator.pushOnce(CopyMangaSearchScreen(initialCategory = cat))
+                                },
+                                hazeState = null,
+                                size = 38.dp,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Search,
+                                    contentDescription = "搜索当前分类",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
+                    when (visibleChannels.getOrNull(pagerState.currentPage)) {
+                        MediaHubChannel.NOVEL -> NovelFilterRow(
+                            screenModel = novelModel,
+                            modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
+                        )
+                        MediaHubChannel.CARTOON -> CartoonFilterRow(
+                            screenModel = cartoonModel,
+                            modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
+                        )
+                        MediaHubChannel.PORTRAIT -> PortraitFilterRow(
+                            screenModel = portraitModel,
+                            modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
+                        )
+                        null -> Unit
+                    }
                 }
             }
         }

@@ -218,6 +218,8 @@ data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
         val bottomBarPadding = LocalCmBottomBarPadding.current
         val copyMangaPrefs = remember { koinGet<CopyMangaPreferences>() }
         val hideMediaHub by copyMangaPrefs.hideMediaHub().collectAsState()
+        val hideNovel by copyMangaPrefs.hideNovel().collectAsState()
+        val hideNovelBanner = hideMediaHub || hideNovel
         val cm = MaterialTheme.cm
 
         LaunchedEffect(pagerState.currentPage) {
@@ -243,7 +245,7 @@ data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
                 when (page) {
                     0 -> FeaturedHomeSubTab(
                         state = state,
-                        hideMediaHub = hideMediaHub,
+                        hideMediaHub = hideNovelBanner,
                         topPadding = topBarHeight,
                         bottomPadding = bottomBarPadding,
                         listState = homeListState,

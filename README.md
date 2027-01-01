@@ -1,5 +1,9 @@
 <p align="center">
-  <img src="docs/icon.jpg" alt="格间 Koma Icon" width="120" style="border-radius: 26px;" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/logo-light.png" />
+    <img src="docs/logo-light.png" alt="格间 · Koma" width="280" />
+  </picture>
 </p>
 
 <h1 align="center">格间 · Koma</h1>

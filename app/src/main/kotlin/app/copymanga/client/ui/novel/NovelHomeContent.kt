@@ -115,7 +115,7 @@ fun NovelHomeContent(
                     onRetry = { screenModel.load(reset = true) },
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(bottom = bottomPadding),
+                        .padding(top = topPadding, bottom = bottomPadding),
                 )
                 state.books.isEmpty() -> CopyMangaEmptyView(
                     message = "暂无轻小说",
@@ -123,7 +123,7 @@ fun NovelHomeContent(
                     onAction = { screenModel.load(reset = true, refreshing = true) },
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(bottom = bottomPadding),
+                        .padding(top = topPadding, bottom = bottomPadding),
                 )
                 else -> {
                     val gridState = externalGridState ?: rememberLazyGridState()

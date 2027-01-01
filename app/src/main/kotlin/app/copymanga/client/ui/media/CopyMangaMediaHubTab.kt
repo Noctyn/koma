@@ -167,10 +167,8 @@ data object CopyMangaMediaHubTab : Tab, CmImmersiveTab {
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(
-                            start = if (isTablet) CmSpace.lg else CmSpace.md,
-                            end = if (isTablet) CmSpace.lg else CmSpace.md,
-                            top = 6.dp,
-                            bottom = 4.dp,
+                            horizontal = windowLayout.horizontalPadding,
+                            vertical = 6.dp,
                         ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -183,25 +181,26 @@ data object CopyMangaMediaHubTab : Tab, CmImmersiveTab {
                     )
                     if (isTablet) {
                         Spacer(Modifier.weight(1f))
-                    }
-                    CmGlassIconButton(
-                        onClick = {
-                            val cat = when (pagerState.currentPage) {
-                                0 -> CopyMangaSearchCategory.NOVEL
-                                1 -> CopyMangaSearchCategory.CARTOON
-                                else -> CopyMangaSearchCategory.PORTRAIT
-                            }
-                            navigator.pushOnce(CopyMangaSearchScreen(initialCategory = cat))
-                        },
-                        hazeState = null,
-                        size = 38.dp,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = "搜索当前分类",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(20.dp),
-                        )
+                    } else {
+                        CmGlassIconButton(
+                            onClick = {
+                                val cat = when (pagerState.currentPage) {
+                                    0 -> CopyMangaSearchCategory.NOVEL
+                                    1 -> CopyMangaSearchCategory.CARTOON
+                                    else -> CopyMangaSearchCategory.PORTRAIT
+                                }
+                                navigator.pushOnce(CopyMangaSearchScreen(initialCategory = cat))
+                            },
+                            hazeState = null,
+                            size = 38.dp,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = "搜索当前分类",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
                 }
                 when (pagerState.currentPage) {

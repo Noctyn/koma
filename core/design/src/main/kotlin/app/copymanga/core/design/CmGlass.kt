@@ -62,7 +62,7 @@ fun Modifier.cmGlass(
             this.noiseFactor = 0.03f
             this.backgroundColor = baseTint
             this.tints = listOf(HazeTint(baseTint.copy(alpha = tintAlpha)))
-            this.fallbackTint = HazeTint(baseTint.copy(alpha = 1f))
+            this.fallbackTint = HazeTint(baseTint.copy(alpha = resolvedFallbackAlpha))
         }
     } else {
         Modifier.background(baseTint.copy(alpha = resolvedFallbackAlpha))

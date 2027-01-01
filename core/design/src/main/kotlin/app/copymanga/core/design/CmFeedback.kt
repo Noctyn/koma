@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -95,13 +96,14 @@ fun CmFeedbackHost(
     controller: CmFeedbackController,
     modifier: Modifier = Modifier,
 ) {
-    val configuration = LocalConfiguration.current
+    val windowLayout = LocalCmWindowLayout.current
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
+            .imePadding()
             .padding(bottom = LocalCmFeedbackBottomInset.current)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = CmSpace.md, vertical = CmSpace.sm),
         contentAlignment = Alignment.BottomCenter,
     ) {
         SnackbarHost(
@@ -112,7 +114,7 @@ fun CmFeedbackHost(
         ) { data ->
             Snackbar(
                 snackbarData = data,
-                actionOnNewLine = configuration.screenWidthDp < 400 && data.visuals.actionLabel != null,
+                actionOnNewLine = windowLayout.widthDp < 400.dp && data.visuals.actionLabel != null,
                 shape = RoundedCornerShape(CmRadius.md),
                 containerColor = MaterialTheme.colorScheme.inverseSurface,
                 contentColor = MaterialTheme.colorScheme.inverseOnSurface,

@@ -188,7 +188,7 @@ fun CmSwitchRow(
                 onValueChange = onCheckedChange,
             )
             .semantics(mergeDescendants = true) {}
-            .heightIn(min = 56.dp)
+            .heightIn(min = 60.dp)
             .padding(horizontal = CmSpace.md, vertical = CmSpace.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -236,5 +236,67 @@ fun CmSwitchRow(
             enabled = enabled,
             modifier = Modifier.clearAndSetSemantics {},
         )
+    }
+}
+
+@Composable
+fun CmActionSheetRow(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    iconContainerColor: Color? = null,
+    enabled: Boolean = true,
+) {
+    val shape = RoundedCornerShape(CmRadius.md)
+    val resolvedIconBg = iconContainerColor ?: tint.copy(alpha = 0.12f)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .cmPressable(enabled = enabled, pressedScale = 0.99f, onClick = onClick)
+            .semantics(mergeDescendants = true) {}
+            .heightIn(min = 56.dp)
+            .padding(horizontal = CmSpace.sm, vertical = CmSpace.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(CmSpace.sm),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(CmRadius.sm))
+                .background(if (enabled) resolvedIconBg else resolvedIconBg.copy(alpha = 0.45f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (enabled) tint else tint.copy(alpha = 0.4f),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall,
+                color = if (enabled) tint else tint.copy(alpha = 0.45f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }

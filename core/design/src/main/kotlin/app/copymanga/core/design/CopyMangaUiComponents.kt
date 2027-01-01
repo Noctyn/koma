@@ -96,11 +96,12 @@ fun CopyMangaSectionHeader(
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val horizontalPadding = LocalCmWindowLayout.current.horizontalPadding
     Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = if (onMoreClick != null || trailingContent != null) 48.dp else 36.dp)
-            .padding(horizontal = CmSpace.md, vertical = 2.dp),
+            .padding(horizontal = horizontalPadding, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -247,48 +248,36 @@ fun CopyMangaCoverCard(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .height(50.dp)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)),
-                            ),
-                        ),
+                        .height(52.dp)
+                        .background(cm.coverScrim),
                 )
-                if (badgeIcon != null) {
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(horizontal = 6.dp, vertical = 6.dp)
+                        .clip(CircleShape)
+                        .background(cm.scrimChip)
+                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    if (badgeIcon != null) {
                         Icon(
                             imageVector = badgeIcon,
                             contentDescription = null,
                             tint = if (badgeIconTint == Color.Unspecified) cm.flame else badgeIconTint,
-                            modifier = Modifier.size(13.dp),
-                        )
-                        Text(
-                            text = badge,
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
+                            modifier = Modifier.size(12.dp),
                         )
                     }
-                } else {
                     Text(
                         text = badge,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum",
+                        ),
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
                     )
                 }
             }
@@ -306,42 +295,42 @@ fun CopyMangaCoverCard(
             text = title,
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.onSurface,
-            minLines = 2,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 2.dp),
         )
-        Spacer(Modifier.height(2.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 20.dp)
-                .padding(horizontal = 2.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            when {
-                metaContent != null -> metaContent()
-                !subtitle.isNullOrBlank() || subtitleIcon != null -> {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        if (subtitleIcon != null) {
-                            Icon(
-                                imageVector = subtitleIcon,
-                                contentDescription = null,
-                                tint = subtitleIconTint ?: MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(12.dp),
+        if (metaContent != null || !subtitle.isNullOrBlank() || subtitleIcon != null) {
+            Spacer(Modifier.height(3.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                when {
+                    metaContent != null -> metaContent()
+                    else -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            if (subtitleIcon != null) {
+                                Icon(
+                                    imageVector = subtitleIcon,
+                                    contentDescription = null,
+                                    tint = subtitleIconTint ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(12.dp),
+                                )
+                            }
+                            Text(
+                                text = subtitle.orEmpty(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Text(
-                            text = subtitle.orEmpty(),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
                     }
                 }
             }
@@ -392,7 +381,7 @@ fun CopyMangaRankBadge(
         }
     }
     val textColor = when (rank) {
-        1, 2 -> Color(0xFF1A1408)
+        1, 2 -> cm.onMedalDark
         else -> Color.White
     }
     Box(
@@ -586,7 +575,7 @@ fun CopyMangaEmptyView(
         if (!title.isNullOrBlank()) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
             )
@@ -885,7 +874,7 @@ fun CmButtonRow(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        FilledTonalButton(
+        Button(
             onClick = onPrimaryClick,
             shape = CircleShape,
             contentPadding = PaddingValues(vertical = 8.dp, horizontal = 14.dp),
@@ -915,10 +904,11 @@ fun CmButtonRow(
         ) {
             if (secondaryLoading) {
                 CmLoading(size = 18.dp)
+                Spacer(Modifier.width(6.dp))
             } else if (secondaryIcon != null) {
                 Icon(secondaryIcon, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
             }
-            Spacer(Modifier.width(6.dp))
             Text(
                 text = secondaryLabel,
                 style = MaterialTheme.typography.labelLarge,

@@ -61,8 +61,8 @@ class CmListGroupScope {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 64.dp)
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .heightIn(min = 60.dp)
+                        .padding(horizontal = CmSpace.md, vertical = CmSpace.xs),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
@@ -163,8 +163,8 @@ class CmListGroupScope {
 }
 
 fun cmSegmentedShape(index: Int, count: Int): Shape {
-    val outer = 24.dp
-    val inner = 8.dp
+    val outer = CmRadius.lg
+    val inner = CmRadius.xs
     return when {
         count <= 1 -> RoundedCornerShape(outer)
         index == 0 -> RoundedCornerShape(

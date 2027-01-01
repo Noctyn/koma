@@ -471,8 +471,8 @@ private fun DownloadTaskRow(
                         val startPage = if (sp != null && !sp.second && sp.first > 0) sp.first else 0
                         onOpenOffline(startPage)
                     }
-                    DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> onConfirmCancel()
-                    DownloadStatus.ERROR -> onOpenWorkDetail()
+                    DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> onOpenWorkDetail()
+                    DownloadStatus.ERROR -> onRetry()
                 }
             })
             .padding(horizontal = CmSpace.md, vertical = 10.dp),
@@ -493,16 +493,29 @@ private fun DownloadTaskRow(
                 style = MaterialTheme.typography.labelMedium,
                 color = statusColor,
             )
-            if (status != DownloadStatus.ERROR) {
-                Spacer(Modifier.height(6.dp))
-                LinearProgressIndicator(
-                    progress = { animatedRatio },
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(CircleShape),
-                )
+            when (status) {
+                DownloadStatus.DOWNLOADING -> {
+                    Spacer(Modifier.height(6.dp))
+                    LinearProgressIndicator(
+                        progress = { animatedRatio },
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(CircleShape),
+                    )
+                }
+                DownloadStatus.QUEUED -> {
+                    Spacer(Modifier.height(6.dp))
+                    LinearProgressIndicator(
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(CircleShape),
+                    )
+                }
+                else -> Unit
             }
         }
 
@@ -537,7 +550,6 @@ private fun DownloadTaskRow(
                     contentDescription = "清理失败任务",
                     onClick = onRemoveFailedRecord,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    visualSize = 36.dp,
                 )
             }
         }

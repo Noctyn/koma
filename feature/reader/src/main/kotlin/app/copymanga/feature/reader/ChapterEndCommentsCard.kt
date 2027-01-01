@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import app.copymanga.core.design.CmSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -246,7 +247,7 @@ fun ChapterEndCommentsCard(
                         )
                         OutlinedButton(
                             onClick = onRetry,
-                            modifier = Modifier.heightIn(min = 44.dp),
+                            modifier = Modifier.heightIn(min = CmSize.TouchTarget),
                         ) {
                             Text("重试加载")
                         }
@@ -279,7 +280,7 @@ fun ChapterEndCommentsCard(
                     onClick = onOpenAll,
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 44.dp),
+                        .heightIn(min = CmSize.TouchTarget),
                 ) {
                     Text(
                         text = EndCommentsPolicy.moreButtonLabel(shownCount = previews.size, total = state.total),
@@ -292,7 +293,7 @@ fun ChapterEndCommentsCard(
                     onClick = onWrite,
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 44.dp),
+                        .heightIn(min = CmSize.TouchTarget),
                 ) {
                     Text(
                         text = "写吐槽",

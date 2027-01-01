@@ -16,7 +16,7 @@ enum class SettingsCategory(
     NETWORK("网络与线路", "API 节点、画质与图片格式"),
     SYNC("账号与同步", "密码 / Token 登录与云端同步"),
     STORAGE("存储与数据", "离线占用、缓存清理与下载"),
-    ABOUT("关于格间", "版本信息与意见反馈"),
+    ABOUT("关于 Koma", "版本信息与意见反馈"),
 }
 
 fun settingsCategoryFromKey(key: String?): SettingsCategory? {

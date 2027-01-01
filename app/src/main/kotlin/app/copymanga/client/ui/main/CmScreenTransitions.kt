@@ -4,8 +4,8 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import app.copymanga.core.design.CmMotion
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -76,16 +76,16 @@ fun AnimatedContentTransitionScope<Screen>.cmScreenContentTransform(
         )
     }
     val enter: EnterTransition = slideInHorizontally(
-        animationSpec = tween(durationMillis = decision.enterDurationMs, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = decision.enterDurationMs, easing = CmMotion.StandardEasing),
     ) { fullWidth ->
         (fullWidth * decision.enterOffsetFraction).roundToInt()
     } + fadeIn(tween(durationMillis = (decision.enterDurationMs - 40).coerceAtLeast(80)))
 
     val exit: ExitTransition = slideOutHorizontally(
-        animationSpec = tween(durationMillis = decision.exitDurationMs, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = decision.exitDurationMs, easing = CmMotion.StandardEasing),
     ) { fullWidth ->
         (fullWidth * decision.exitOffsetFraction).roundToInt()
-    } + fadeOut(tween(durationMillis = decision.exitDurationMs, delayMillis = if (decision.targetContentZIndex < 0f) 110 else 40))
+    } + fadeOut(tween(durationMillis = (decision.exitDurationMs - 20).coerceAtLeast(120)))
 
     return ContentTransform(
         targetContentEnter = enter,

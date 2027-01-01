@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -65,6 +66,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 val LocalCmSheetClose = compositionLocalOf<() -> Unit> { {} }
@@ -108,7 +110,7 @@ fun CmAdaptiveSheet(
             onDismissRequest = onDismissRequest,
             modifier = modifier,
             sheetState = sheetState,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            shape = RoundedCornerShape(topStart = CmRadius.sheet, topEnd = CmRadius.sheet),
             containerColor = containerColor,
             contentColor = contentColor,
             tonalElevation = 0.dp,
@@ -142,18 +144,20 @@ fun CmAdaptiveSheet(
             if (closing) return@close
             closing = true
             scope.launch {
-                launch { scrimAlpha.animateTo(0f, tween(160)) }
-                launch {
-                    panelOffset.animateTo(
-                        targetValue = 1f,
-                        animationSpec = if (reducedMotion) {
-                            tween(140)
-                        } else {
-                            tween(200, easing = CmMotion.StandardEasing)
-                        },
-                    )
+                coroutineScope {
+                    launch { scrimAlpha.animateTo(0f, tween(160)) }
+                    launch {
+                        panelOffset.animateTo(
+                            targetValue = 1f,
+                            animationSpec = if (reducedMotion) {
+                                tween(140)
+                            } else {
+                                tween(200, easing = CmMotion.StandardEasing)
+                            },
+                        )
+                    }
+                    if (reducedMotion) launch { panelAlpha.animateTo(0f, tween(140)) }
                 }
-                if (reducedMotion) launch { panelAlpha.animateTo(0f, tween(140)) }
                 onDismissRequest()
             }
         }
@@ -228,6 +232,65 @@ fun CmAdaptiveSheet(
     }
 }
 
+@Composable
+fun CmSheetHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    onClose: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val closeSheet = LocalCmSheetClose.current
+    val isSideSheet = LocalCmWindowLayout.current.useSideSheet
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(
+                start = CmSpace.lg,
+                end = CmSpace.sm,
+                top = if (isSideSheet) CmSpace.sm else CmSpace.xxs,
+                bottom = CmSpace.xs,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = contentColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (trailing != null) {
+            Spacer(modifier = Modifier.width(CmSpace.xxs))
+            trailing()
+        }
+        Spacer(modifier = Modifier.width(CmSpace.xxs))
+        CmIconButton(
+            icon = Icons.Filled.Close,
+            contentDescription = "关闭",
+            onClick = { (onClose ?: closeSheet).invoke() },
+            tint = contentColor,
+            visualSize = 36.dp,
+            iconSize = 20.dp,
+        )
+    }
+}
+
 data class CmSheetOption<T>(
     val value: T,
     val label: String,
@@ -255,53 +318,34 @@ fun <T> CmOptionPickerSheet(
     ) {
         val closeSheet = LocalCmSheetClose.current
         val windowLayout = LocalCmWindowLayout.current
+        val isSideSheet = windowLayout.useSideSheet
         val optionsMaxHeight = (windowLayout.heightDp * 0.56f).coerceIn(160.dp, 520.dp)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = CmSpace.lg),
+                .then(if (isSideSheet) Modifier.fillMaxHeight() else Modifier),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = contentColor,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (!subtitle.isNullOrBlank()) {
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(CmSpace.xs))
-                CmIconButton(
-                    icon = Icons.Filled.Close,
-                    contentDescription = "关闭",
-                    onClick = { closeSheet() },
-                    tint = contentColor,
-                    visualSize = 36.dp,
-                    iconSize = 20.dp,
-                )
-            }
-            Spacer(modifier = Modifier.heightIn(min = CmSpace.xs))
+            CmSheetHeader(
+                title = title,
+                subtitle = subtitle,
+                contentColor = contentColor,
+                onClose = closeSheet,
+            )
+            Spacer(modifier = Modifier.heightIn(min = CmSpace.xxs))
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = optionsMaxHeight)
+                    .then(
+                        if (isSideSheet) {
+                            Modifier.weight(1f)
+                        } else {
+                            Modifier.heightIn(max = optionsMaxHeight)
+                        },
+                    )
                     .selectableGroup()
                     .verticalScroll(rememberScrollState())
-                    .padding(bottom = CmSpace.sm),
+                    .padding(horizontal = CmSpace.lg)
+                    .padding(bottom = CmSpace.md),
             ) {
                 options.forEach { option ->
                     val isSelected = option.value == selected
@@ -439,6 +483,7 @@ fun CmConfirmDialog(
 fun CmFormSection(
     title: String,
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(CmSpace.sm),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -454,7 +499,14 @@ fun CmFormSection(
         CmSurfaceCard(
             shape = RoundedCornerShape(CmRadius.md),
             showBorder = true,
-            content = content,
-        )
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
+                verticalArrangement = Arrangement.spacedBy(CmSpace.xs),
+                content = content,
+            )
+        }
     }
 }

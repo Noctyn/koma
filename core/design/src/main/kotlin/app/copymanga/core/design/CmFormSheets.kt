@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -36,6 +37,7 @@ fun CmAdaptiveFormSheet(
     dismissText: String? = "取消",
     confirmEnabled: Boolean = true,
     confirmLoading: Boolean = false,
+    autoDismissOnConfirm: Boolean = true,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     content: @Composable ColumnScope.() -> Unit,
@@ -49,49 +51,31 @@ fun CmAdaptiveFormSheet(
     ) {
         val closeSheet = LocalCmSheetClose.current
         val windowLayout = LocalCmWindowLayout.current
+        val isSideSheet = windowLayout.useSideSheet
         val bodyMaxHeight = (windowLayout.heightDp * 0.6f).coerceIn(180.dp, 560.dp)
 
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = CmSpace.lg, end = CmSpace.sm, top = CmSpace.xs, bottom = CmSpace.sm),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = contentColor,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (!subtitle.isNullOrBlank()) {
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(CmSpace.xs))
-                CmIconButton(
-                    icon = Icons.Filled.Close,
-                    contentDescription = "关闭",
-                    onClick = { closeSheet() },
-                    tint = contentColor,
-                    visualSize = 36.dp,
-                    iconSize = 20.dp,
-                )
-            }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (isSideSheet) Modifier.fillMaxHeight() else Modifier),
+        ) {
+            CmSheetHeader(
+                title = title,
+                subtitle = subtitle,
+                contentColor = contentColor,
+                onClose = closeSheet,
+            )
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = bodyMaxHeight)
+                    .then(
+                        if (isSideSheet) {
+                            Modifier.weight(1f)
+                        } else {
+                            Modifier.heightIn(max = bodyMaxHeight)
+                        },
+                    )
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = CmSpace.lg)
                     .padding(bottom = CmSpace.md),
@@ -99,7 +83,7 @@ fun CmAdaptiveFormSheet(
                 content = content,
             )
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            HorizontalDivider(thickness = 0.5.dp, color = cardBorderColor())
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -120,7 +104,7 @@ fun CmAdaptiveFormSheet(
                 Button(
                     onClick = {
                         onConfirm()
-                        closeSheet()
+                        if (autoDismissOnConfirm) closeSheet()
                     },
                     enabled = confirmEnabled && !confirmLoading,
                     modifier = Modifier

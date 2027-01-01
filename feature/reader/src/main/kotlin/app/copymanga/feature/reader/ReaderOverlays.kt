@@ -1265,10 +1265,11 @@ fun ChapterRoastSheet(
                     }
                 },
                 placeholder = if (isLoggedIn) "发一条本话吐槽…" else "登录后可发表吐槽…",
+                enabled = isLoggedIn,
                 maxLength = 500,
                 maxLines = 3,
                 isSubmitting = isSubmitting,
-                hintBanner = if (!isLoggedIn) "登录后可发表吐槽" else null,
+                hintBanner = if (!isLoggedIn) "登录后可发表本话吐槽" else null,
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 focusRequester = composerFocusRequester,
             )

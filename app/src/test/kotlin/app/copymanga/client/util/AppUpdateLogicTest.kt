@@ -83,7 +83,7 @@ class AppUpdateLogicTest {
             {
               "url": "https://api.github.com/repos/Noctyn/koma/releases/1",
               "tag_name": "v1.3.0",
-              "name": "格间 Koma v1.3.0",
+              "name": "Koma v1.3.0",
               "draft": false,
               "prerelease": false,
               "html_url": "https://github.com/Noctyn/koma/releases/tag/v1.3.0",

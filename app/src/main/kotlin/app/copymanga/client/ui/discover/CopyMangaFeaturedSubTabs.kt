@@ -1,5 +1,7 @@
 package app.copymanga.client.ui.discover
 
+import androidx.compose.foundation.layout.widthIn
+
 import app.copymanga.client.util.collectAsState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -632,7 +634,7 @@ internal fun FeaturedRankSubTab(
                     )
                     LazyVerticalGrid(
                             state = gridState,
-                            columns = GridCells.Fixed(if (isTablet) 2 else 1),
+                            columns = GridCells.Fixed(if (windowLayout.isExpanded) 2 else 1),
                             contentPadding = PaddingValues(
                                 start = windowLayout.horizontalPadding,
                                 end = windowLayout.horizontalPadding,
@@ -710,7 +712,8 @@ internal fun FeaturedRankSubTab(
                                             ),
                                             color = if (isPodium) podiumAccent else MaterialTheme.colorScheme.onSurfaceVariant,
                                             textAlign = TextAlign.Center,
-                                            modifier = Modifier.width(34.dp),
+                                            maxLines = 1,
+                                            modifier = Modifier.widthIn(min = 38.dp),
                                         )
 
                                         AsyncImage(
@@ -783,16 +786,6 @@ internal fun FeaturedRankSubTab(
                                                     CopyMangaRankTrendBadge(riseSort = item.riseSort)
                                                 }
                                             }
-                                            Spacer(Modifier.height(5.dp))
-                                            LinearProgressIndicator(
-                                                progress = { ratio },
-                                                color = if (isPodium) podiumAccent else MaterialTheme.colorScheme.primary,
-                                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(4.dp)
-                                                    .clip(CircleShape),
-                                            )
                                         }
                                     }
                                 }

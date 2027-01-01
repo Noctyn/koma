@@ -354,6 +354,16 @@ private fun CmSegmentedTrack(
     } else {
         MaterialTheme.colorScheme.surfaceContainer
     }
+    val activePillColor = if (isDark) {
+        MaterialTheme.colorScheme.surfaceContainerHighest
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLowest
+    }
+    val activePillBorder = if (isDark) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+    } else {
+        cm.cardBorder
+    }
 
     Box(modifier = modifier.fillMaxWidth().height(48.dp)) {
         BoxWithConstraints(
@@ -387,8 +397,21 @@ private fun CmSegmentedTrack(
                     )
                     .width(innerMaxWidth / tabs.size)
                     .height(innerMaxHeight)
+                    .then(
+                        if (!isDark) {
+                            Modifier.shadow(
+                                elevation = 1.5.dp,
+                                shape = CircleShape,
+                                ambientColor = Color.Black.copy(alpha = 0.08f),
+                                spotColor = Color.Black.copy(alpha = 0.10f),
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary),
+                    .background(activePillColor)
+                    .border(0.5.dp, activePillBorder, CircleShape),
             )
         }
 
@@ -401,7 +424,7 @@ private fun CmSegmentedTrack(
                 val selected = index == selectedIndex
                 val textColor by animateColorAsState(
                     targetValue = if (selected) {
-                        MaterialTheme.colorScheme.onPrimary
+                        MaterialTheme.colorScheme.primary
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
@@ -615,7 +638,7 @@ fun CmAdaptiveNavigationRail(
                 }
                 if (effectiveExpanded) {
                     Text(
-                        text = "格间 Koma",
+                        text = "Koma",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -628,7 +651,8 @@ fun CmAdaptiveNavigationRail(
         Surface(
             onClick = onSearchClick,
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (isDark) 0.72f else 0.85f),
+            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = if (isDark) 0.85f else 0.92f),
+            border = androidx.compose.foundation.BorderStroke(0.5.dp, MaterialTheme.cm.cardBorder),
             modifier = if (effectiveExpanded) {
                 Modifier
                     .fillMaxWidth()
@@ -648,7 +672,7 @@ fun CmAdaptiveNavigationRail(
                 Icon(
                     imageVector = Icons.Rounded.Search,
                     contentDescription = if (effectiveExpanded) null else "搜索",
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )
                 if (effectiveExpanded) {
@@ -656,7 +680,7 @@ fun CmAdaptiveNavigationRail(
                     Text(
                         text = "搜索作品",
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -705,7 +729,7 @@ fun CmAdaptiveNavigationRail(
                         .padding(horizontal = 16.dp),
                 ) {
                     CompositionLocalProvider(LocalContentColor provides contentColor) {
-                        item.icon()
+                        if (selected) (item.selectedIcon ?: item.icon)() else item.icon()
                         Text(
                             text = item.title,
                             style = MaterialTheme.typography.labelLarge.copy(
@@ -741,7 +765,7 @@ fun CmAdaptiveNavigationRail(
                             .border(0.6.dp, borderColor, CircleShape),
                     ) {
                         CompositionLocalProvider(LocalContentColor provides contentColor) {
-                            item.icon()
+                            if (selected) (item.selectedIcon ?: item.icon)() else item.icon()
                         }
                     }
                     Text(

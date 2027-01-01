@@ -1083,9 +1083,12 @@ class ReaderActivity : ComponentActivity() {
                 }
             }
 
+            val anySheetOpen = showChaptersSheet || showModePicker || showRoastSheet || showSettingsSheet || showQualityDialog
+            val showOverlayChrome = overlayVisible && !anySheetOpen
+
             // High-contrast top bar: Back + Title/Chapter/Non-click badge + Roast + More menu
             AnimatedVisibility(
-                visible = overlayVisible,
+                visible = showOverlayChrome,
                 enter = slideInVertically { -it } + fadeIn(),
                 exit = slideOutVertically { -it } + fadeOut(),
                 modifier = Modifier.align(Alignment.TopCenter),
@@ -1200,7 +1203,7 @@ class ReaderActivity : ComponentActivity() {
 
             // Unified single rounded tonal Bottom Dock (maxWidth 640dp, single navigationBarsPadding)
             AnimatedVisibility(
-                visible = overlayVisible,
+                visible = showOverlayChrome,
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
                 modifier = Modifier.align(Alignment.BottomCenter),
@@ -1216,18 +1219,39 @@ class ReaderActivity : ComponentActivity() {
                     }
                 }
 
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .padding(horizontal = 14.dp, vertical = 12.dp),
-                    contentAlignment = Alignment.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    val dockShape = RoundedCornerShape(28.dp)
+                    AnimatedVisibility(
+                        visible = isDraggingSlider && state.totalPages > 1,
+                        enter = fadeIn() + scaleIn(initialScale = 0.92f),
+                        exit = fadeOut() + scaleOut(targetScale = 0.92f),
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shadowElevation = 4.dp,
+                        ) {
+                            Text(
+                                text = "跳转到第 ${sliderPos.toInt().coerceIn(0, (state.totalPages - 1).coerceAtLeast(0)) + 1} 页",
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
+                            )
+                        }
+                    }
+
+                    val dockShape = RoundedCornerShape(CmRadius.sheet)
                     Surface(
                         shape = dockShape,
                         color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.97f),
-                        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                        border = BorderStroke(0.5.dp, cardBorderColor()),
                         tonalElevation = 0.dp,
                         modifier = Modifier
                             .widthIn(max = 640.dp)
@@ -1237,26 +1261,6 @@ class ReaderActivity : ComponentActivity() {
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            AnimatedVisibility(
-                                visible = isDraggingSlider && state.totalPages > 1,
-                                enter = fadeIn() + scaleIn(initialScale = 0.92f),
-                                exit = fadeOut() + scaleOut(targetScale = 0.92f),
-                                modifier = Modifier.align(Alignment.CenterHorizontally),
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                ) {
-                                    Text(
-                                        text = "跳转到第 ${sliderPos.toInt().coerceIn(0, (state.totalPages - 1).coerceAtLeast(0)) + 1} 页",
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
-                                    )
-                                }
-                            }
-
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.Center,

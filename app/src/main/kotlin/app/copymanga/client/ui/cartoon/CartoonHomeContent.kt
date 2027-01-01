@@ -138,7 +138,7 @@ fun CartoonHomeContent(
                     onRetry = { screenModel.load(reset = true) },
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(bottom = bottomPadding),
+                        .padding(top = topPadding, bottom = bottomPadding),
                 )
                 state.cartoons.isEmpty() -> CopyMangaEmptyView(
                     message = "暂无动画番剧",
@@ -146,7 +146,7 @@ fun CartoonHomeContent(
                     onAction = { screenModel.load(reset = true, refreshing = true) },
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(bottom = bottomPadding),
+                        .padding(top = topPadding, bottom = bottomPadding),
                 )
                 else -> {
                     val gridState = externalGridState ?: rememberLazyGridState()

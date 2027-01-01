@@ -1,5 +1,8 @@
 package app.copymanga.client.ui.detail
 
+import androidx.compose.material.icons.rounded.SwapVert
+import app.copymanga.core.design.CmSize
+
 import androidx.compose.ui.unit.Dp
 import android.content.Intent
 import android.os.Build
@@ -1027,7 +1030,7 @@ data class ComicDetailScreen(
                                         start = 0.dp,
                                         end = 0.dp,
                                         top = rightListTopPadding,
-                                        bottom = 96.dp,
+                                        bottom = 32.dp,
                                     ),
                                 ) {
                                     chapterSectionItems()
@@ -1072,7 +1075,7 @@ data class ComicDetailScreen(
                             CmGlassIconButton(
                                 onClick = ::shareComic,
                                 hazeState = null,
-                                size = 38.dp,
+                                size = 40.dp,
                             ) {
                                 Icon(
                                     Icons.Outlined.Share,
@@ -1084,7 +1087,7 @@ data class ComicDetailScreen(
                             CmGlassIconButton(
                                 onClick = { showQualityDialog = true },
                                 hazeState = null,
-                                size = 38.dp,
+                                size = 40.dp,
                             ) {
                                 Icon(
                                     Icons.Rounded.HighQuality,
@@ -1097,7 +1100,7 @@ data class ComicDetailScreen(
                                 CmGlassIconButton(
                                     onClick = { moreMenuExpanded = true },
                                     hazeState = null,
-                                    size = 38.dp,
+                                    size = 40.dp,
                                 ) {
                                     Icon(
                                         Icons.Rounded.MoreVert,
@@ -1540,34 +1543,23 @@ private fun ChapterDirectoryHeader(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                DetailSortToggle(
-                    descending = sortDescending,
-                    onToggle = onToggleSort,
-                    showLabel = false,
+                CmIconButton(
+                    icon = Icons.Rounded.SwapVert,
+                    contentDescription = if (sortDescending) "当前倒序，点击切换正序" else "当前正序，点击切换倒序",
+                    onClick = onToggleSort,
+                    visualSize = 40.dp,
+                    iconSize = 20.dp,
+                    tint = if (sortDescending) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    containerColor = if (sortDescending) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f) else Color.Transparent,
                 )
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .cmPressable(pressedScale = 0.95f, onClick = onToggleGrid)
-                        .semantics(mergeDescendants = true) {
-                            contentDescription = if (isGridMode) "切换列表视图" else "切换网格视图"
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    AnimatedContent(
-                        targetState = isGridMode,
-                        transitionSpec = { fadeIn(tween(if (reducedMotion) 60 else 150)) togetherWith fadeOut(tween(120)) },
-                        label = "viewModeIcon",
-                    ) { grid ->
-                        Icon(
-                            imageVector = if (grid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
+                CmIconButton(
+                    icon = if (isGridMode) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
+                    contentDescription = if (isGridMode) "切换列表视图" else "切换网格视图",
+                    onClick = onToggleGrid,
+                    visualSize = 40.dp,
+                    iconSize = 20.dp,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 if (showSearchToggle) {
                     CmIconButton(
                         icon = Icons.Rounded.Search,
@@ -1677,14 +1669,18 @@ private fun ChapterDirectoryHeader(
                 }
                 if (segments.size > 1) {
                     val currentLabel = segments.lastOrNull { it.startChapterIndex <= activeSegmentStart }?.label ?: segments.first().label
-                    Box {
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = CmSize.TouchTarget)
+                            .cmPressable(pressedScale = 0.97f, onClick = { segMenuExpanded = true })
+                            .semantics(mergeDescendants = true) { contentDescription = "分段跳转章节区间，当前 $currentLabel" },
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(CmRadius.sm))
+                                .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                .cmPressable(pressedScale = 0.97f, onClick = { segMenuExpanded = true })
-                                .semantics(mergeDescendants = true) { contentDescription = "分段跳转章节区间，当前 $currentLabel" }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
@@ -1740,12 +1736,13 @@ private fun ChapterTypeTabItem(
     )
     Column(
         modifier = Modifier
+            .heightIn(min = CmSize.TouchTarget)
             .clip(RoundedCornerShape(CmRadius.xs))
             .cmPressable(pressedScale = 0.97f, onClick = onClick)
             .semantics(mergeDescendants = true) { selected = isSelected }
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.Center,
     ) {
         Text(
             text = label,

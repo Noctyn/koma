@@ -120,7 +120,12 @@ data class CmWindowLayout(
 
     /** Width for left category list on two-pane Settings screen. */
     val settingsListPaneWidth: Dp
-        get() = if (isLarge) 340.dp else 300.dp
+        get() {
+            if (isBookPosture && verticalHingeLeftDp != null && verticalHingeLeftDp >= 260.dp) {
+                return verticalHingeLeftDp
+            }
+            return if (isLarge) 340.dp else 300.dp
+        }
 
     /** Width for side sheets on tablets. */
     val sideSheetWidth: Dp

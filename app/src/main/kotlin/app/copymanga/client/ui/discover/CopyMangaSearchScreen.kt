@@ -1,5 +1,7 @@
 package app.copymanga.client.ui.discover
 
+import app.copymanga.core.design.CmSize
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -749,48 +751,53 @@ private fun SearchKeywordTag(
     modifier: Modifier = Modifier,
     onRemove: (() -> Unit)? = null,
 ) {
-    val shape = RoundedCornerShape(CmRadius.sm)
-    Surface(
-        shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-        modifier = modifier.widthIn(max = 270.dp),
+    val shape = CircleShape
+    Box(
+        modifier = modifier.heightIn(min = CmSize.TouchTarget),
+        contentAlignment = Alignment.Center,
     ) {
-        Row(
-            modifier = Modifier.heightIn(min = 36.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Surface(
+            shape = shape,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+            modifier = Modifier.widthIn(max = 270.dp),
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .clip(shape)
-                    .cmPressable(onClick = onClick)
-                    .padding(
-                        start = 12.dp,
-                        top = 8.dp,
-                        bottom = 8.dp,
-                        end = if (onRemove != null) 2.dp else 12.dp,
-                    ),
-            )
-            if (onRemove != null) {
-                Box(
+            Row(
+                modifier = Modifier.heightIn(min = 34.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .cmPressable(onClick = onRemove),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "删除搜索记录 $label",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                        modifier = Modifier.size(13.dp),
-                    )
+                        .weight(1f, fill = false)
+                        .clip(shape)
+                        .cmPressable(onClick = onClick)
+                        .padding(
+                            start = 12.dp,
+                            top = 7.dp,
+                            bottom = 7.dp,
+                            end = if (onRemove != null) 2.dp else 12.dp,
+                        ),
+                )
+                if (onRemove != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .cmPressable(onClick = onRemove),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "删除搜索记录 $label",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
                 }
             }
         }
@@ -815,7 +822,7 @@ private fun SearchResultsContent(
 ) {
     val listState = rememberLazyListState()
     val gridState = rememberLazyGridState()
-    var previousSearchedQuery by rememberSaveable(lastSearchedQuery) {
+    var previousSearchedQuery by rememberSaveable {
         mutableStateOf(lastSearchedQuery)
     }
 

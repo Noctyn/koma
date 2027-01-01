@@ -8,6 +8,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
+import androidx.compose.material.icons.outlined.BrokenImage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -78,6 +82,7 @@ fun CmDetailHero(
     topPadding: Dp = 64.dp,
     coverWidth: Dp = 122.dp,
     coverAspectRatio: Float = 0.72f,
+    fadeTargetColor: Color = MaterialTheme.colorScheme.background,
     onCoverClick: (() -> Unit)? = null,
     coverSharedElementKey: String? = null,
     metaContent: @Composable ColumnScope.() -> Unit = {},
@@ -85,7 +90,7 @@ fun CmDetailHero(
 ) {
     val cm = MaterialTheme.cm
     val isDark = MaterialTheme.cmIsDark
-    val background = MaterialTheme.colorScheme.background
+    val background = fadeTargetColor
     val primaryTint = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.36f else 0.48f)
     val coverShape = RoundedCornerShape(CmRadius.md)
 
@@ -190,12 +195,25 @@ fun CmDetailHero(
                                 .build()
                         }
                     }
+                    var coverLoadFailed by remember(coverUrl) { mutableStateOf(false) }
                     AsyncImage(
                         model = coverRequest ?: coverUrl,
                         contentDescription = if (onCoverClick != null) "$title 封面，点击查看大图" else null,
                         contentScale = ContentScale.Crop,
+                        onError = { coverLoadFailed = true },
+                        onSuccess = { coverLoadFailed = false },
                         modifier = Modifier.fillMaxSize(),
                     )
+                    if (coverLoadFailed || coverUrl.isNullOrBlank()) {
+                        Icon(
+                            imageVector = Icons.Outlined.BrokenImage,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .size(30.dp),
+                        )
+                    }
                 }
 
                 Column(
@@ -299,11 +317,10 @@ fun CmDetailGlassTopBar(
                     content = actions,
                 )
             }
-            if (!MaterialTheme.cmIsDark) {
-                HorizontalDivider(
-                    color = cm.cardBorder.copy(alpha = cm.cardBorder.alpha * barProgress),
-                )
-            }
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = cm.cardBorder.copy(alpha = cm.cardBorder.alpha * barProgress),
+            )
         }
     }
 }
@@ -379,11 +396,30 @@ fun CmCoverLightboxDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        var scale by remember { mutableStateOf(1f) }
+        var offset by remember { mutableStateOf(Offset.Zero) }
+        val transformState = rememberTransformableState { zoomChange, panChange, _ ->
+            val nextScale = (scale * zoomChange).coerceIn(1f, 3.5f)
+            scale = nextScale
+            offset = if (nextScale <= 1.02f) Offset.Zero else offset + panChange
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.92f))
-                .pointerInput(Unit) { detectTapGestures { onDismiss() } }
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onDoubleTap = {
+                            if (scale > 1.05f) {
+                                scale = 1f
+                                offset = Offset.Zero
+                            } else {
+                                scale = 2.2f
+                            }
+                        },
+                        onTap = { onDismiss() },
+                    )
+                }
                 .padding(24.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -392,7 +428,14 @@ fun CmCoverLightboxDialog(
                 contentDescription = title,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxSize()
+                    .transformable(state = transformState)
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = offset.x
+                        translationY = offset.y
+                    }
                     .clip(RoundedCornerShape(CmRadius.lg)),
             )
             CmIconButton(

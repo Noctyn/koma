@@ -2,11 +2,11 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="docs/logo-light.png" />
-    <img src="docs/logo-light.png" alt="格间 · Koma" width="280" />
+    <img src="docs/logo-light.png" alt="Koma" width="280" />
   </picture>
 </p>
 
-<h1 align="center">格间 · Koma</h1>
+<h1 align="center">Koma</h1>
 
 <p align="center">
   一个用 Kotlin + Jetpack Compose 写的第三方拷贝漫画 Android 客户端<br/>

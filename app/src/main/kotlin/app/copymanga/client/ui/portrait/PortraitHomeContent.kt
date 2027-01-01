@@ -112,7 +112,7 @@ fun PortraitHomeContent(
                     onRetry = { screenModel.load(reset = true) },
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(bottom = bottomPadding),
+                        .padding(top = topPadding, bottom = bottomPadding),
                 )
                 state.portraits.isEmpty() -> CopyMangaEmptyView(
                     message = "暂无写真画集",
@@ -120,7 +120,7 @@ fun PortraitHomeContent(
                     onAction = { screenModel.load(reset = true, refreshing = true) },
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(bottom = bottomPadding),
+                        .padding(top = topPadding, bottom = bottomPadding),
                 )
                 else -> {
                     val gridState = externalStaggeredState ?: rememberLazyStaggeredGridState()

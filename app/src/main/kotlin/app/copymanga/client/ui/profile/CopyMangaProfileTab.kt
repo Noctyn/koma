@@ -1,5 +1,8 @@
 package app.copymanga.client.ui.profile
 
+import app.copymanga.core.design.cardBorderColor
+import app.copymanga.core.design.cardContainerColor
+
 import app.copymanga.client.util.collectAsState
 import android.os.Build
 import androidx.compose.foundation.background
@@ -288,7 +291,7 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Text(
-                                    text = if (loggedIn) nickname.ifBlank { username } else "欢迎来到格间 Koma",
+                                    text = if (loggedIn) nickname.ifBlank { username } else "欢迎来到 Koma",
                                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
@@ -308,13 +311,13 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
                                             Icon(
                                                 imageVector = Icons.Rounded.AutoAwesome,
                                                 contentDescription = null,
-                                                tint = Color(0xFF1A1408),
+                                                tint = cm.onMedalDark,
                                                 modifier = Modifier.size(12.dp),
                                             )
                                             Text(
                                                 text = "VIP",
                                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                                color = Color(0xFF1A1408),
+                                                color = cm.onMedalDark,
                                             )
                                         }
                                     }
@@ -391,8 +394,8 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
         val quickGridContent: @Composable () -> Unit = {
             Surface(
                 shape = RoundedCornerShape(CmRadius.lg),
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                border = androidx.compose.foundation.BorderStroke(0.5.dp, cm.cardBorder),
+                color = cardContainerColor(),
+                border = androidx.compose.foundation.BorderStroke(0.5.dp, cardBorderColor()),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -462,7 +465,7 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
                         .widthIn(max = 1040.dp)
                         .fillMaxSize()
                         .verticalScroll(tabletScrollState)
-                        .padding(horizontal = CmSpace.xl, vertical = CmSpace.lg),
+                        .padding(horizontal = windowLayout.horizontalPadding, vertical = CmSpace.lg),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
                     headerContent()
@@ -476,12 +479,12 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
                             verticalArrangement = Arrangement.spacedBy(18.dp),
                         ) {
                             accountHeroContent()
-                            quickGridContent()
                         }
                         Column(
                             modifier = Modifier.weight(1.05f),
                             verticalArrangement = Arrangement.spacedBy(18.dp),
                         ) {
+                            quickGridContent()
                             readingGroupContent()
                         }
                     }
@@ -492,8 +495,8 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
             LazyColumn(
                 state = profileListState,
                 contentPadding = PaddingValues(
-                    start = CmSpace.md,
-                    end = CmSpace.md,
+                    start = windowLayout.horizontalPadding,
+                    end = windowLayout.horizontalPadding,
                     top = 8.dp,
                     bottom = bottomBarPadding + 20.dp,
                 ),

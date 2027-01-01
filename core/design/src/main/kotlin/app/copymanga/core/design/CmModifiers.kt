@@ -26,6 +26,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 
 fun Modifier.cmPressable(
@@ -37,6 +39,7 @@ fun Modifier.cmPressable(
     onClick: () -> Unit,
 ): Modifier = composed {
     val reducedMotion = LocalCmReducedMotion.current
+    val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -51,7 +54,10 @@ fun Modifier.cmPressable(
             enabled = enabled,
             onClickLabel = onClickLabel,
             role = role,
-            onLongClick = onLongClick,
+            onLongClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onLongClick()
+            },
             onClick = onClick,
         )
     } else {

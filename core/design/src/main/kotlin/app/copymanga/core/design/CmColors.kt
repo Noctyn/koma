@@ -19,6 +19,7 @@ data class CmColors(
     val gold: Color,
     val silver: Color,
     val bronze: Color,
+    val onMedalDark: Color,
     val rise: Color,
     val fall: Color,
     val latencyGood: Color,
@@ -27,6 +28,7 @@ data class CmColors(
     val glassTint: Color,
     val glassStroke: Brush,
     val coverScrim: Brush,
+    val scrimChip: Color,
     val cardBorder: Color,
 )
 
@@ -55,6 +57,7 @@ fun rememberCmColors(
         gold = Color(0xFFF5B324),
         silver = Color(0xFFA8B3C2),
         bronze = Color(0xFFD4894A),
+        onMedalDark = Color(0xFF1A1408),
         rise = if (isDark) Color(0xFF4ADE80) else Color(0xFF16A34A),
         fall = if (isDark) Color(0xFFF87171) else Color(0xFFDC2626),
         latencyGood = if (isDark) Color(0xFF4ADE80) else Color(0xFF16A34A),
@@ -63,12 +66,11 @@ fun rememberCmColors(
         glassTint = glassTint,
         glassStroke = Brush.verticalGradient(listOf(strokeTop, strokeBottom)),
         coverScrim = Brush.verticalGradient(
-            colors = listOf(
-                Color.Transparent,
-                Color.Black.copy(alpha = 0.25f),
-                Color.Black.copy(alpha = 0.72f),
-            ),
+            0f to Color.Transparent,
+            0.45f to Color.Black.copy(alpha = 0.32f),
+            1f to Color.Black.copy(alpha = 0.78f),
         ),
+        scrimChip = Color.Black.copy(alpha = 0.54f),
         cardBorder = if (isDark) {
             Color.White.copy(alpha = 0.08f)
         } else {

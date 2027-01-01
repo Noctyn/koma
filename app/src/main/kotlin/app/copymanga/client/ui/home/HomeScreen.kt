@@ -157,7 +157,7 @@ object HomeScreen : CmScreen() {
             }
 
             LaunchedEffect(useRail, navBarVisible, autoHideBottomBar) {
-                feedback.bottomInset = if (!useRail && navBarVisible) 84.dp else 8.dp
+                feedback.bottomInset = if (!useRail && navBarVisible) 92.dp else 12.dp
             }
             DisposableEffect(feedback) {
                 onDispose {
@@ -219,16 +219,11 @@ object HomeScreen : CmScreen() {
             }
 
             val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            val targetBottomPadding = when {
-                useRail -> navBarBottom + 24.dp
-                navBarVisible -> navBarBottom + 94.dp
-                else -> navBarBottom + 24.dp
+            val reservedBottomPadding = if (useRail) {
+                navBarBottom + 24.dp
+            } else {
+                navBarBottom + 94.dp
             }
-            val reservedBottomPadding by animateDpAsState(
-                targetValue = targetBottomPadding,
-                animationSpec = tween(durationMillis = 220),
-                label = "cmReservedBottomPadding",
-            )
 
             // Single-slot movable content preserves active tab scroll & UI state across
             // split-screen / foldable / rotation transitions across the 600dp breakpoint.

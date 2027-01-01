@@ -80,7 +80,7 @@ private fun CmDesignComponentsPreviewContent(darkTheme: Boolean) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(
-                text = "格间设计系统组件预览",
+                text = "Koma 设计系统组件预览",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground,

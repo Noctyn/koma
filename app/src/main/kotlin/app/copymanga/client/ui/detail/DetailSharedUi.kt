@@ -318,7 +318,7 @@ fun DetailTagFlow(
     val reducedMotion = LocalCmReducedMotion.current
     var expanded by remember(tags) { mutableStateOf(false) }
     val previewCount = 8
-    val visiblePreview = if (expanded || tags.size <= previewCount) tags else tags.take(previewCount)
+    val visiblePreview = tags.take(previewCount)
 
     Column(
         modifier = modifier

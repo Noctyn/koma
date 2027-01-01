@@ -4,40 +4,17 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group>
-        <!-- Crisp square frame matching Koma Obsidian & Acid Lime (2 / 3 / 2 slanted koma-wari) -->
-        <clip-path
-            android:pathData="M31,27 H77 A4,4 0 0,1 81,31 V77 A4,4 0 0,1 77,81 H31 A4,4 0 0,1 27,77 V31 A4,4 0 0,1 31,27 Z" />
-
-        <!-- Top row: left panel (slanted divider) -->
-        <path
-            android:fillColor="#FFF5F4EF"
-            android:pathData="M27,27 H51.5 L47.2,42.7 L27,45.5 Z" />
-        <!-- Top row: right panel (slanted divider) -->
-        <path
-            android:fillColor="#FFF5F4EF"
-            android:pathData="M54.8,27 H81 V37.9 L50.5,42.2 Z" />
-
-        <!-- Middle row: left panel -->
-        <path
-            android:fillColor="#FFF5F4EF"
-            android:pathData="M27,48.7 L43.5,46.4 V64.2 L27,66.5 Z" />
-        <!-- Middle row: hero acid-lime focal panel -->
-        <path
-            android:fillColor="#FFC9F23D"
-            android:pathData="M46.5,46.0 L62.0,43.8 V61.6 L46.5,63.8 Z" />
-        <!-- Middle row: right panel -->
-        <path
-            android:fillColor="#FFF5F4EF"
-            android:pathData="M65.0,43.4 L81,41.1 V58.9 L65.0,61.2 Z" />
-
-        <!-- Bottom row: left panel (slanted divider) -->
-        <path
-            android:fillColor="#FFF5F4EF"
-            android:pathData="M27,69.7 L57.5,65.4 L53.2,81 H27 Z" />
-        <!-- Bottom row: right panel (slanted divider) -->
-        <path
-            android:fillColor="#FFF5F4EF"
-            android:pathData="M60.8,64.9 L81,62.1 V81 H56.5 Z" />
-    </group>
+    <!-- Koma K-Monogram (Obsidian & Acid Lime) -->
+    <!-- Vertical stem -->
+    <path
+        android:fillColor="#FFF6F5F0"
+        android:pathData="M32,27 H46.5 V81 H32 Z" />
+    <!-- Upper-right diagonal arm (acid-lime accent) -->
+    <path
+        android:fillColor="#FFC9F23D"
+        android:pathData="M50.5,45.5 L67.5,27 H80.5 L50.5,61 Z" />
+    <!-- Lower-right diagonal leg (parallel comic-gutter cut) -->
+    <path
+        android:fillColor="#FFF6F5F0"
+        android:pathData="M56.5,60.5 L64.5,51.4 L80.5,81 H67.5 Z" />
 </vector>

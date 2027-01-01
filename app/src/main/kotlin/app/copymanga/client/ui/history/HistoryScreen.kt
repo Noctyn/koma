@@ -330,10 +330,12 @@ class HistoryScreen : CmScreen() {
                                         }
                                         val dismissState = rememberSwipeToDismissBoxState(
                                             confirmValueChange = { value ->
-                                                if (value != SwipeToDismissBoxValue.Settled) {
+                                                if (value == SwipeToDismissBoxValue.EndToStart) {
                                                     deleteWithUndo(entry)
+                                                    true
+                                                } else {
+                                                    false
                                                 }
-                                                false
                                             },
                                         )
 

@@ -1,5 +1,8 @@
 package app.copymanga.client.ui.bookshelf
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Surface
+
 import app.copymanga.core.design.cmPressable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -447,29 +450,62 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                 onHeightChanged = { if (it > 0.dp) topBarHeight = it },
                 modifier = Modifier.align(Alignment.TopCenter),
             ) {
+                var moreMenuOpen by remember { mutableStateOf(false) }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = CmSpace.md, vertical = 6.dp),
+                        .padding(horizontal = windowLayout.horizontalPadding, vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             Text(
-                                text = if (allItems.isNotEmpty()) "书架 (${visibleItems.size}/${allItems.size})" else "书架",
+                                text = "书架",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
+                            if (allItems.isNotEmpty()) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                                ) {
+                                    Text(
+                                        text = if (visibleItems.size == allItems.size) {
+                                            "${allItems.size}"
+                                        } else {
+                                            "${visibleItems.size}/${allItems.size}"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFeatureSettings = "tnum",
+                                        ),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
                         }
                         CmIconButton(
-                            icon = Icons.Rounded.FolderOpen,
-                            contentDescription = "分组管理",
-                            onClick = { showCategoryManager = true },
+                            icon = Icons.Rounded.Search,
+                            contentDescription = if (searchExpanded) "收起书架搜索" else "搜索书架",
+                            onClick = {
+                                searchExpanded = !searchExpanded
+                                if (!searchExpanded) {
+                                    query = ""
+                                    keyboardController?.hide()
+                                }
+                            },
+                            tint = if (searchExpanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                         )
                         Box {
                             CmIconButton(
@@ -497,28 +533,56 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                                 }
                             }
                         }
-                        CmIconButton(
-                            icon = Icons.Rounded.Search,
-                            contentDescription = if (searchExpanded) "收起书架搜索" else "搜索书架",
-                            onClick = {
-                                searchExpanded = !searchExpanded
-                                if (!searchExpanded) {
-                                    query = ""
-                                    keyboardController?.hide()
+                        if (isTablet) {
+                            CmIconButton(
+                                icon = Icons.Rounded.FolderOpen,
+                                contentDescription = "分组管理",
+                                onClick = { showCategoryManager = true },
+                            )
+                            CopyMangaViewModeToggleButton(
+                                isListMode = !isGrid,
+                                onToggle = { isGrid = !isGrid },
+                            )
+                            CmIconButton(
+                                icon = Icons.Rounded.CloudDone,
+                                contentDescription = "云端书架",
+                                onClick = { navigator.pushOnce(CloudBookshelfScreen(isHistoryMode = false)) },
+                            )
+                        } else {
+                            Box {
+                                CmIconButton(
+                                    icon = Icons.Rounded.MoreVert,
+                                    contentDescription = "更多书架操作",
+                                    onClick = { moreMenuOpen = true },
+                                )
+                                DropdownMenu(
+                                    expanded = moreMenuOpen,
+                                    onDismissRequest = { moreMenuOpen = false },
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text(if (isGrid) "切换列表视图" else "切换网格视图") },
+                                        onClick = {
+                                            moreMenuOpen = false
+                                            isGrid = !isGrid
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("分组管理") },
+                                        onClick = {
+                                            moreMenuOpen = false
+                                            showCategoryManager = true
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("云端书架") },
+                                        onClick = {
+                                            moreMenuOpen = false
+                                            navigator.pushOnce(CloudBookshelfScreen(isHistoryMode = false))
+                                        },
+                                    )
                                 }
-                            },
-                            tint = if (searchExpanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        )
-                        CopyMangaViewModeToggleButton(
-                            isListMode = !isGrid,
-                            onToggle = { isGrid = !isGrid },
-                        )
-                        CmIconButton(
-                            icon = Icons.Rounded.CloudDone,
-                            contentDescription = "云端书架",
-                            onClick = { navigator.pushOnce(CloudBookshelfScreen(isHistoryMode = false)) },
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
+                            }
+                        }
                     }
 
                     AnimatedVisibility(

@@ -449,7 +449,7 @@ class PortraitDetailScreen(
                 } else {
                     lazyRowItemsIndexed(
                         items = imageRows,
-                        key = { _, row -> "img_row_${row.first()}" },
+                        key = { rowIdx, row -> "img_row_${rowIdx}_${row.first()}" },
                         contentType = { _, _ -> "portrait_img_row" },
                     ) { rowIdx, row ->
                         Row(
@@ -530,7 +530,7 @@ class PortraitDetailScreen(
                         ) {
                             LazyColumn(
                                 state = listState,
-                                contentPadding = PaddingValues(top = rightListTopPadding, bottom = 96.dp),
+                                contentPadding = PaddingValues(top = rightListTopPadding, bottom = 32.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.fillMaxSize(),
                             ) {
@@ -548,7 +548,7 @@ class PortraitDetailScreen(
                     ) {
                         LazyColumn(
                             state = listState,
-                            contentPadding = PaddingValues(bottom = 96.dp),
+                            contentPadding = PaddingValues(bottom = 32.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.fillMaxSize(),
                         ) {

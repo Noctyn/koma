@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -187,7 +188,6 @@ class LineSettingsScreen : Screen() {
                         exit = shrinkVertically() + fadeOut(),
                     ) {
                         LinearProgressIndicator(
-                            progress = { 1f },
                             color = MaterialTheme.colorScheme.primary,
                             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                             modifier = Modifier
@@ -199,7 +199,9 @@ class LineSettingsScreen : Screen() {
                     LazyColumn(
                         contentPadding = PaddingValues(CmSpace.md),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .imePadding(),
                     ) {
                         item(key = "region_quality") {
                             CmSurfaceCard(modifier = Modifier.fillMaxWidth()) {

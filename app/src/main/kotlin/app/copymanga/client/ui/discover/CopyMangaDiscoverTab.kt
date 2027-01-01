@@ -1,5 +1,7 @@
 package app.copymanga.client.ui.discover
 
+import androidx.compose.foundation.layout.widthIn
+
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import app.copymanga.client.util.collectAsState
@@ -371,18 +373,6 @@ data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
                             modifier = Modifier.width(if (isExpanded) 380.dp else 320.dp),
                         )
                         Spacer(Modifier.weight(1f))
-                        CmGlassIconButton(
-                            onClick = { navigator.pushOnce(CopyMangaSearchScreen()) },
-                            hazeState = null,
-                            size = 38.dp,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = "搜索",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
                         CmGlassIconButton(
                             onClick = { navigator.pushOnce(LineSettingsScreen()) },
                             hazeState = null,
@@ -1052,7 +1042,7 @@ private fun PodiumColumnItem(
             text = comic.name,
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
         )
@@ -1113,15 +1103,17 @@ private fun ContinueReadingDock(
     onResumeClick: (Media_history) -> Unit,
 ) {
     val cm = MaterialTheme.cm
+    val windowLayout = LocalCmWindowLayout.current
     val cardShape = RoundedCornerShape(CmRadius.lg)
+    val isSingle = entries.size == 1
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(CmSpace.sm)) {
         CopyMangaSectionHeader(
             title = "继续阅读",
             onMoreClick = onAllHistoryClick,
         )
         LazyRow(
-            contentPadding = PaddingValues(horizontal = CmSpace.md),
+            contentPadding = PaddingValues(horizontal = windowLayout.horizontalPadding),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(entries, key = { "${it.media_type}:${it.path_word}" }) { entry ->
@@ -1139,8 +1131,16 @@ private fun ContinueReadingDock(
 
                 Box(
                     modifier = Modifier
-                        .width(256.dp)
-                        .height(118.dp)
+                        .then(
+                            if (isSingle) {
+                                Modifier
+                                    .fillParentMaxWidth()
+                                    .widthIn(max = 420.dp)
+                            } else {
+                                Modifier.width(276.dp)
+                            },
+                        )
+                        .heightIn(min = 104.dp)
                         .clip(cardShape)
                         .background(cardContainerColor())
                         .border(0.5.dp, cardBorderColor(), cardShape)
@@ -1150,7 +1150,7 @@ private fun ContinueReadingDock(
 
                     Row(
                         modifier = Modifier
-                            .fillMaxSize()
+                            .fillMaxWidth()
                             .padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1160,7 +1160,7 @@ private fun ContinueReadingDock(
                             contentDescription = entry.title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .fillMaxHeight()
+                                .width(70.dp)
                                 .aspectRatio(0.72f)
                                 .clip(RoundedCornerShape(CmRadius.sm))
                                 .border(0.5.dp, cm.cardBorder, RoundedCornerShape(CmRadius.sm)),
@@ -1168,7 +1168,7 @@ private fun ContinueReadingDock(
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .fillMaxHeight(),
+                                .heightIn(min = 96.dp),
                             verticalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {

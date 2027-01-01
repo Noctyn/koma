@@ -91,7 +91,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.rename_apks.outputs.tag }}
-          name: "格间 (Koma) ${{ steps.rename_apks.outputs.tag }}"
+          name: "Koma ${{ steps.rename_apks.outputs.tag }}"
           prerelease: ${{ contains(steps.rename_apks.outputs.tag, '-') || inputs.prerelease == true }}
           generate_release_notes: true
           files: release-apks/*.apk

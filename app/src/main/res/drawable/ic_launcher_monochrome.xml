@@ -4,36 +4,15 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group>
-        <clip-path
-            android:pathData="M31,27 H77 A4,4 0 0,1 81,31 V77 A4,4 0 0,1 77,81 H31 A4,4 0 0,1 27,77 V31 A4,4 0 0,1 31,27 Z" />
-
-        <!-- Top row -->
-        <path
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M27,27 H51.5 L47.2,42.7 L27,45.5 Z" />
-        <path
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M54.8,27 H81 V37.9 L50.5,42.2 Z" />
-
-        <!-- Middle row (center focal panel softened for themed icon contrast) -->
-        <path
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M27,48.7 L43.5,46.4 V64.2 L27,66.5 Z" />
-        <path
-            android:fillAlpha="0.45"
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M46.5,46.0 L62.0,43.8 V61.6 L46.5,63.8 Z" />
-        <path
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M65.0,43.4 L81,41.1 V58.9 L65.0,61.2 Z" />
-
-        <!-- Bottom row -->
-        <path
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M27,69.7 L57.5,65.4 L53.2,81 H27 Z" />
-        <path
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M60.8,64.9 L81,62.1 V81 H56.5 Z" />
-    </group>
+    <!-- Koma K-Monogram (Monochrome themed icon) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M32,27 H46.5 V81 H32 Z" />
+    <path
+        android:fillAlpha="0.5"
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M50.5,45.5 L67.5,27 H80.5 L50.5,61 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M56.5,60.5 L64.5,51.4 L80.5,81 H67.5 Z" />
 </vector>

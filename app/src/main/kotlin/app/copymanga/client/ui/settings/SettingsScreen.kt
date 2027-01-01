@@ -1,5 +1,10 @@
 package app.copymanga.client.ui.settings
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import app.copymanga.core.design.CmIconButton
+import app.copymanga.core.design.cmIsDark
+
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -417,9 +422,9 @@ class SettingsScreen(
                 item(
                     icon = Icons.Rounded.Info,
                     title = "当前版本",
-                    subtitle = "格间 Koma · CopyManga V2",
+                    subtitle = "Koma · CopyManga V2",
                     trailingValue = "v${BuildConfig.VERSION_NAME}",
-                    onClick = { feedback.show("格间 Koma v${BuildConfig.VERSION_NAME}") },
+                    onClick = { feedback.show("Koma v${BuildConfig.VERSION_NAME}") },
                 )
                 item(
                     icon = Icons.Rounded.SystemUpdate,
@@ -512,12 +517,30 @@ class SettingsScreen(
 
         if (useTwoPane) {
             Scaffold(
-                modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
                 topBar = {
-                    CmLargeTopBar(
-                        title = "应用设置",
-                        onBack = { navigator.pop() },
-                        scrollBehavior = scrollBehavior,
+                    androidx.compose.material3.TopAppBar(
+                        title = {
+                            Text(
+                                text = "应用设置",
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        navigationIcon = {
+                            CmIconButton(
+                                icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "返回",
+                                onClick = { navigator.pop() },
+                            )
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = if (MaterialTheme.cmIsDark) {
+                                MaterialTheme.colorScheme.surfaceContainer
+                            } else {
+                                MaterialTheme.colorScheme.background
+                            },
+                        ),
                     )
                 },
             ) { padding ->
@@ -601,11 +624,12 @@ class SettingsScreen(
                         VerticalDivider(thickness = 0.5.dp, color = cm.cardBorder)
                     }
 
-                    Column(
+                    Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
                             .padding(horizontal = windowLayout.horizontalPadding, vertical = CmSpace.md),
+                        contentAlignment = Alignment.TopCenter,
                     ) {
                         AnimatedContent(
                             targetState = activeCategory,
@@ -615,14 +639,22 @@ class SettingsScreen(
                             },
                             label = "settingsTwoPaneContent",
                             modifier = Modifier
-                                .widthIn(max = 760.dp)
+                                .widthIn(max = 720.dp)
                                 .fillMaxSize(),
                         ) { cat ->
                             LazyColumn(
-                                contentPadding = PaddingValues(bottom = CmSpace.md),
-                                verticalArrangement = Arrangement.spacedBy(18.dp),
+                                contentPadding = PaddingValues(bottom = CmSpace.lg),
+                                verticalArrangement = Arrangement.spacedBy(16.dp),
                                 modifier = Modifier.fillMaxSize(),
                             ) {
+                                item(key = "header_${cat.name}") {
+                                    Text(
+                                        text = cat.title,
+                                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = CmSpace.xs),
+                                    )
+                                }
                                 item(key = cat.name) { renderSection(cat, null) }
                             }
                         }

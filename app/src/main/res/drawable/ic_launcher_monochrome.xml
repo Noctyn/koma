@@ -4,20 +4,36 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Left tall panel -->
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M38,26 H46.5 C48.2,26 49.5,27.2 49.8,28.8 L53.4,57.4 C53.7,59.2 52.5,60.8 50.7,61.1 L28.4,65.2 C26.6,65.5 25,64.1 25,62.3 V39 C25,31.8 30.8,26 38,26 Z" />
-    <!-- Bottom wide panel -->
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M27.8,69.5 L79.8,60.1 C81.6,59.8 83,61.2 83,63.0 V69 C83,76.2 77.2,82 70,82 H38 C30.8,82 25,76.2 25,69 V72.7 C25,71.1 26.2,69.8 27.8,69.5 Z" />
-    <!-- Top-right hero panel with folded corner -->
-    <path
-        android:fillAlpha="0.65"
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M56.2,26 H70.2 L83,38.8 V53.4 C83,55.1 81.8,56.5 80.1,56.8 L60.3,60.4 C58.5,60.7 56.8,59.5 56.5,57.7 L53.0,29.5 C52.8,27.6 54.3,26 56.2,26 Z" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M70.2,26 V35.2 C70.2,37.2 71.8,38.8 73.8,38.8 H83 Z" />
+    <group>
+        <clip-path
+            android:pathData="M31,27 H77 A4,4 0 0,1 81,31 V77 A4,4 0 0,1 77,81 H31 A4,4 0 0,1 27,77 V31 A4,4 0 0,1 31,27 Z" />
+
+        <!-- Top row -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M27,27 H51.5 L47.2,42.7 L27,45.5 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M54.8,27 H81 V37.9 L50.5,42.2 Z" />
+
+        <!-- Middle row (center focal panel softened for themed icon contrast) -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M27,48.7 L43.5,46.4 V64.2 L27,66.5 Z" />
+        <path
+            android:fillAlpha="0.45"
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M46.5,46.0 L62.0,43.8 V61.6 L46.5,63.8 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M65.0,43.4 L81,41.1 V58.9 L65.0,61.2 Z" />
+
+        <!-- Bottom row -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M27,69.7 L57.5,65.4 L53.2,81 H27 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M60.8,64.9 L81,62.1 V81 H56.5 Z" />
+    </group>
 </vector>

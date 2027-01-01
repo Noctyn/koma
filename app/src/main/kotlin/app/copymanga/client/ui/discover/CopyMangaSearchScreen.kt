@@ -133,6 +133,7 @@ private data class CmSearchResultItem(
     val coverUrl: String,
     val subtitle: String?,
     val badge: String?,
+    val badgeIsHeat: Boolean = false,
     val isComic: Boolean,
     val sharedKey: String?,
     val onClick: () -> Unit,
@@ -218,7 +219,7 @@ class CopyMangaSearchScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 6.dp, bottom = 10.dp),
+                            .padding(top = 6.dp, bottom = 6.dp),
                     ) {
                         Row(
                             modifier = Modifier
@@ -356,7 +357,7 @@ class CopyMangaSearchScreen(
                         FlowRow(
                             modifier = Modifier
                                 .padding(horizontal = windowLayout.horizontalPadding)
-                                .padding(top = 10.dp, bottom = 4.dp),
+                                .padding(top = 0.dp, bottom = 0.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                             itemVerticalAlignment = Alignment.CenterVertically,
@@ -369,8 +370,6 @@ class CopyMangaSearchScreen(
                                 )
                             }
                         }
-                    } else {
-                        Spacer(Modifier.height(8.dp))
                     }
 
                     if (state.hasSearched) {
@@ -378,7 +377,7 @@ class CopyMangaSearchScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = windowLayout.horizontalPadding)
-                                .padding(top = 4.dp, bottom = 4.dp)
+                                .padding(top = 8.dp, bottom = 8.dp)
                                 .heightIn(min = 40.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -411,7 +410,7 @@ class CopyMangaSearchScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = windowLayout.horizontalPadding)
-                                    .padding(bottom = 6.dp)
+                                    .padding(bottom = 8.dp)
                                     .clip(RoundedCornerShape(CmRadius.md))
                                     .cmPressable(onClick = {
                                         keyboardController?.hide()
@@ -454,8 +453,10 @@ class CopyMangaSearchScreen(
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(
-                                horizontal = windowLayout.horizontalPadding,
-                                vertical = 12.dp,
+                                start = windowLayout.horizontalPadding,
+                                end = windowLayout.horizontalPadding,
+                                top = 8.dp,
+                                bottom = 16.dp,
                             ),
                             verticalArrangement = Arrangement.spacedBy(20.dp),
                         ) {
@@ -600,11 +601,12 @@ class CopyMangaSearchScreen(
                             if (isListMode) {
                                 CmListSkeleton(
                                     horizontalPadding = windowLayout.horizontalPadding,
-                                    modifier = Modifier.fillMaxSize().padding(top = 4.dp),
+                                    modifier = Modifier.fillMaxSize().padding(top = 12.dp),
                                 )
                             } else {
                                 CmCoverGridSkeleton(
                                     horizontalPadding = windowLayout.horizontalPadding,
+                                    topPadding = 12.dp,
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             }
@@ -641,6 +643,7 @@ class CopyMangaSearchScreen(
                                             coverUrl = comic.cover,
                                             subtitle = comic.displayAuthor().ifBlank { null },
                                             badge = comic.popular.takeIf { it > 0 }?.let { formatPopularCount(it) },
+                                            badgeIsHeat = true,
                                             isComic = true,
                                             sharedKey = shared,
                                             onClick = {
@@ -661,6 +664,7 @@ class CopyMangaSearchScreen(
                                             coverUrl = book.cover,
                                             subtitle = book.author.firstOrNull()?.name,
                                             badge = book.popular.takeIf { it > 0 }?.let { formatPopularCount(it) },
+                                            badgeIsHeat = true,
                                             isComic = false,
                                             sharedKey = null,
                                             onClick = { navigator.pushOnce(NovelDetailScreen(book.pathWord, book.name, book.cover)) },
@@ -841,7 +845,12 @@ private fun SearchResultsContent(
             )
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(horizontalPadding),
+                contentPadding = PaddingValues(
+                    start = horizontalPadding,
+                    end = horizontalPadding,
+                    top = 4.dp,
+                    bottom = 16.dp,
+                ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
@@ -884,7 +893,12 @@ private fun SearchResultsContent(
             LazyVerticalGrid(
                 state = gridState,
                 columns = CmCoverGridCells(),
-                contentPadding = PaddingValues(horizontalPadding),
+                contentPadding = PaddingValues(
+                    start = horizontalPadding,
+                    end = horizontalPadding,
+                    top = 4.dp,
+                    bottom = 16.dp,
+                ),
                 horizontalArrangement = Arrangement.spacedBy(gridSpacing),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.fillMaxSize(),
@@ -899,6 +913,11 @@ private fun SearchResultsContent(
                         coverUrl = item.coverUrl,
                         subtitle = item.subtitle,
                         badge = item.badge,
+                        badgeIcon = if (item.badgeIsHeat && !item.badge.isNullOrBlank()) {
+                            Icons.Rounded.LocalFireDepartment
+                        } else {
+                            null
+                        },
                         coverSharedElementKey = if (item.isComic) item.sharedKey else null,
                         onClick = item.onClick,
                         modifier = Modifier.animateItem(

@@ -115,18 +115,26 @@ fun resolveCmMotionPolicy(
 
 val LocalCmReducedMotion = compositionLocalOf { false }
 
-private fun readSystemAnimatorDurationScale(): Float = runCatching {
-    ValueAnimator.getDurationScale()
+private fun readSystemAnimatorDurationScale(context: android.content.Context): Float = runCatching {
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+        ValueAnimator.getDurationScale()
+    } else {
+        Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        )
+    }
 }.getOrDefault(1f)
 
 @Composable
 fun rememberSystemAnimationsEnabled(): State<Boolean> {
     val context = LocalContext.current
-    val state = remember { mutableStateOf(readSystemAnimatorDurationScale() > 0f) }
+    val state = remember { mutableStateOf(readSystemAnimatorDurationScale(context) > 0f) }
     DisposableEffect(context) {
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) {
-                state.value = readSystemAnimatorDurationScale() > 0f
+                state.value = readSystemAnimatorDurationScale(context) > 0f
             }
         }
         runCatching {

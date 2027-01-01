@@ -187,7 +187,7 @@ fun CmAdaptiveSheet(
                 if (reducedMotion) launch { panelAlpha.animateTo(1f, tween(120)) }
             }
 
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.fillMaxSize()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()

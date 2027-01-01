@@ -82,6 +82,7 @@ import app.copymanga.core.data.prefs.ReaderBackground
 import app.copymanga.core.data.prefs.ReaderOrientation
 import app.copymanga.core.data.prefs.ReadingMode
 import app.copymanga.core.data.prefs.TapZoneLayout
+import app.copymanga.core.data.prefs.TappingInvertMode
 import app.copymanga.core.data.prefs.ZoomStartPosition
 import app.copymanga.core.design.CmAdaptiveFormSheet
 import app.copymanga.core.design.CmAdaptiveSheet
@@ -146,10 +147,14 @@ data class ReaderSettingsSnapshot(
     val webtoonDisableZoomOut: Boolean,
     val autoScrollSpeed: Int,
     val tapZone: TapZoneLayout,
-    val invertTapping: Boolean,
+    val tappingInvertMode: TappingInvertMode,
+    val navigateToPan: Boolean,
     val volumeKeys: Boolean,
     val volumeKeysInverted: Boolean,
     val cropBorders: Boolean,
+    val cropBordersWebtoon: Boolean,
+    val dualPageSplitWebtoon: Boolean,
+    val dualPageRotateWebtoon: Boolean,
     val keepScreenOn: Boolean,
     val cutoutShortEdges: Boolean,
     val showPageNumber: Boolean,
@@ -210,6 +215,7 @@ fun TapZoneGuideOverlay(
     visible: Boolean,
     layout: TapZoneLayout,
     invertHorizontal: Boolean,
+    invertVertical: Boolean = false,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -227,7 +233,7 @@ fun TapZoneGuideOverlay(
                     for (c in 0 until cols) {
                         val nx = (c + 0.5f) / cols
                         val ny = (r + 0.5f) / rows
-                        val action = TapNavigation.resolve(layout, nx, ny, invertHorizontal)
+                        val action = TapNavigation.resolve(layout, nx, ny, invertHorizontal, invertVertical)
                         val fill = when (action) {
                             TapAction.PREV -> Color(0x663B82F6)
                             TapAction.NEXT -> Color(0x6622C55E)
@@ -402,8 +408,10 @@ fun ReaderSettingsSheet(
     onToggleLandscapeZoom: (Boolean) -> Unit,
     onToggleDoubleTapZoom: (Boolean) -> Unit,
     onToggleDualPageSplit: (Boolean) -> Unit,
+    onToggleDualPageSplitWebtoon: (Boolean) -> Unit,
     onToggleDualPageSplitInvert: (Boolean) -> Unit,
     onToggleDualPageRotate: (Boolean) -> Unit,
+    onToggleDualPageRotateWebtoon: (Boolean) -> Unit,
     onToggleDualPageRotateInvert: (Boolean) -> Unit,
     onSelectDoublePageMode: (DoublePageMode) -> Unit,
     onToggleShiftDoublePage: (Boolean) -> Unit,
@@ -413,10 +421,12 @@ fun ReaderSettingsSheet(
     onAutoScrollSpeedChange: (Int) -> Unit,
     onSelectTapZone: (TapZoneLayout) -> Unit,
     onPreviewTapZones: () -> Unit,
-    onToggleInvertTapping: (Boolean) -> Unit,
+    onSelectTappingInvertMode: (TappingInvertMode) -> Unit,
+    onToggleNavigateToPan: (Boolean) -> Unit,
     onToggleVolumeKeys: (Boolean) -> Unit,
     onToggleVolumeKeysInverted: (Boolean) -> Unit,
     onToggleCropBorders: (Boolean) -> Unit,
+    onToggleCropBordersWebtoon: (Boolean) -> Unit,
     onToggleKeepScreenOn: (Boolean) -> Unit,
     onToggleCutoutShortEdges: (Boolean) -> Unit,
     onToggleShowPageNumber: (Boolean) -> Unit,
@@ -553,10 +563,15 @@ fun ReaderSettingsSheet(
                                     SettingSwitchRow("页面间保留白隙（条漫间隙）", snapshot.webtoonGaps, onToggleWebtoonGaps)
                                     SettingSwitchRow("禁止双指缩小至小于屏幕宽", snapshot.webtoonDisableZoomOut, onToggleWebtoonDisableZoomOut)
                                 }
-                                SettingsSectionCard(title = "宽图双页处理") {
-                                    SettingSwitchRow("宽图自动拆分两半（日漫跨页）", snapshot.dualPageSplit, onToggleDualPageSplit)
-                                    AnimatedVisibility(visible = snapshot.dualPageSplit) {
+                                SettingsSectionCard(title = "条漫裁边与宽图处理") {
+                                    SettingSwitchRow("自动裁切页面白边（仅条漫）", snapshot.cropBordersWebtoon, onToggleCropBordersWebtoon)
+                                    SettingSwitchRow("宽图自动拆分两半（仅条漫）", snapshot.dualPageSplitWebtoon, onToggleDualPageSplitWebtoon)
+                                    AnimatedVisibility(visible = snapshot.dualPageSplitWebtoon) {
                                         SettingSwitchRow("反转宽图拆分左右顺序", snapshot.dualPageSplitInvert, onToggleDualPageSplitInvert)
+                                    }
+                                    SettingSwitchRow("宽图自动旋转 90°（仅条漫）", snapshot.dualPageRotateWebtoon, onToggleDualPageRotateWebtoon)
+                                    AnimatedVisibility(visible = snapshot.dualPageRotateWebtoon) {
+                                        SettingSwitchRow("反向旋转 (-90°)", snapshot.dualPageRotateInvert, onToggleDualPageRotateInvert)
                                     }
                                 }
                             } else {
@@ -660,7 +675,20 @@ fun ReaderSettingsSheet(
                                         )
                                     }
                                 }
-                                SettingSwitchRow("反转左右点击翻页方向", snapshot.invertTapping, onToggleInvertTapping)
+                                Text("反转点击热区", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    TappingInvertMode.entries.forEach { inv ->
+                                        CmChip(
+                                            label = inv.label,
+                                            selected = inv == snapshot.tappingInvertMode,
+                                            onClick = { onSelectTappingInvertMode(inv) },
+                                        )
+                                    }
+                                }
+                                SettingSwitchRow("放大时点击优先平移画面", snapshot.navigateToPan, onToggleNavigateToPan)
                             }
 
                             SettingsSectionCard(title = "阅读背景色") {
@@ -680,7 +708,7 @@ fun ReaderSettingsSheet(
                             }
 
                             SettingsSectionCard(title = "显示与硬件按键") {
-                                SettingSwitchRow("自动裁切页面白边", snapshot.cropBorders, onToggleCropBorders)
+                                SettingSwitchRow("自动裁切页面白边（翻页模式）", snapshot.cropBorders, onToggleCropBorders)
                                 SettingSwitchRow("音量键翻页", snapshot.volumeKeys, onToggleVolumeKeys)
                                 AnimatedVisibility(visible = snapshot.volumeKeys) {
                                     SettingSwitchRow("反转音量键上下方向", snapshot.volumeKeysInverted, onToggleVolumeKeysInverted)

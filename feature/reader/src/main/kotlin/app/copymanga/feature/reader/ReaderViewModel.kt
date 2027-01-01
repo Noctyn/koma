@@ -305,6 +305,8 @@ class ReaderViewModel(
                 preferences = copyMangaPreferences,
                 baseClient = baseClient,
                 preloadCount = readerPreferences.preloadPages().get().coerceIn(1, 6),
+                preloadCountProvider = { readerPreferences.preloadPages().get().coerceIn(1, 6) },
+                maxConcurrency = readerPreferences.readerThreads().get().coerceIn(1, 6),
             )
         }
         if (loader.pages.isEmpty()) {

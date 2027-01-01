@@ -15,6 +15,8 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.Icons
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
@@ -158,7 +160,10 @@ fun NovelHomeContent(
                                 coverUrl = book.cover,
                                 subtitle = book.author.firstOrNull()?.name,
                                 badge = book.popular.takeIf { it > 0 }?.let {
-                                    "人气 ${app.copymanga.core.design.formatPopularCount(it)}"
+                                    app.copymanga.core.design.formatPopularCount(it)
+                                },
+                                badgeIcon = book.popular.takeIf { it > 0 }?.let {
+                                    Icons.Rounded.LocalFireDepartment
                                 },
                                 onClick = {
                                     navigator.pushOnce(NovelDetailScreen(book.pathWord, book.name, book.cover))

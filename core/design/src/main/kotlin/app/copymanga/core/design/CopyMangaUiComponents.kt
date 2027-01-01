@@ -170,6 +170,8 @@ fun CopyMangaCoverCard(
     coverUrl: String,
     subtitle: String? = null,
     badge: String? = null,
+    badgeIcon: ImageVector? = null,
+    badgeIconTint: Color = Color.Unspecified,
     rankIndex: Int? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -252,17 +254,43 @@ fun CopyMangaCoverCard(
                             ),
                         ),
                 )
-                Text(
-                    text = badge,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                )
+                if (badgeIcon != null) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Icon(
+                            imageVector = badgeIcon,
+                            contentDescription = null,
+                            tint = if (badgeIconTint == Color.Unspecified) cm.flame else badgeIconTint,
+                            modifier = Modifier.size(13.dp),
+                        )
+                        Text(
+                            text = badge,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                } else {
+                    Text(
+                        text = badge,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                    )
+                }
             }
             if (rankIndex != null) {
                 CopyMangaRankBadge(

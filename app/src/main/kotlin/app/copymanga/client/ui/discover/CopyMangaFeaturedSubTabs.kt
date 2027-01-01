@@ -115,12 +115,13 @@ internal fun FeaturedComicGridCard(
         title = comic.name,
         coverUrl = comic.cover,
         badge = if (showPopularity) {
-            heat?.let { "人气 ${formatPopularCount(it)}" }
+            heat?.let { formatPopularCount(it) }
         } else if (showChapterBadge) {
             comic.lastChapterName?.takeIf(String::isNotBlank)
         } else {
             null
         },
+        badgeIcon = if (showPopularity && heat != null) Icons.Rounded.LocalFireDepartment else null,
         onClick = onClick,
         modifier = modifier,
         coverSharedElementKey = sharedElementKey,

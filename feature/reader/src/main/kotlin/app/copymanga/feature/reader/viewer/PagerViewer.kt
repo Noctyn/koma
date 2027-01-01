@@ -20,6 +20,7 @@ import androidx.viewpager.widget.PagerAdapter
 import androidx.viewpager.widget.ViewPager
 import app.copymanga.core.data.prefs.ReadingMode
 import app.copymanga.core.data.prefs.TapZoneLayout
+import app.copymanga.core.data.prefs.TappingInvertMode
 import app.copymanga.feature.reader.ChapterEndCommentsNativeView
 import app.copymanga.feature.reader.model.EndCommentsPolicy
 import app.copymanga.feature.reader.model.EndCommentsUiState
@@ -63,7 +64,8 @@ class PagerViewer(
     private var items: List<ReaderDisplayItem> = emptyList()
     private var pageConfig: ReaderPageConfig = ReaderPageConfig(isRtl = isRtl)
     private var tapZoneLayout: TapZoneLayout = TapZoneLayout.EDGE
-    private var invertTapping: Boolean = false
+    private var tappingInvertMode: TappingInvertMode = TappingInvertMode.NONE
+    private var navigateToPan: Boolean = true
     private val activeJobs = HashMap<View, List<Job>>()
     private val activeViews = HashMap<Int, View>()
     private var lastDisplayIndex: Int = -1
@@ -205,13 +207,15 @@ class PagerViewer(
     fun updateConfig(
         pageConfig: ReaderPageConfig,
         tapZoneLayout: TapZoneLayout,
-        invertTapping: Boolean,
+        tappingInvertMode: TappingInvertMode,
+        navigateToPan: Boolean = true,
     ) {
         val resolved = pageConfig.copy(isRtl = isRtl)
         val changed = this.pageConfig != resolved
         this.pageConfig = resolved
         this.tapZoneLayout = tapZoneLayout
-        this.invertTapping = invertTapping
+        this.tappingInvertMode = tappingInvertMode
+        this.navigateToPan = navigateToPan
         container.setBackgroundColor(resolved.fallbackBgColor)
         pager.setBackgroundColor(resolved.fallbackBgColor)
         if (changed && items.isNotEmpty()) {
@@ -234,11 +238,11 @@ class PagerViewer(
      * Komikku-style pan-before-flip: if the current page is zoomed in and can still pan in the
      * reading direction, pan first; otherwise advance/retreat to the adjacent page.
      */
-    fun stepPage(forward: Boolean) {
+    fun stepPage(forward: Boolean, allowPan: Boolean = navigateToPan) {
         if (items.isEmpty()) return
         val currentAdapterIdx = pager.currentItem
         val currentView = activeViews[currentAdapterIdx] as? ReaderPageView
-        if (currentView != null) {
+        if (allowPan && currentView != null) {
             val panned = when {
                 isVertical && forward && currentView.canPanDown() -> {
                     currentView.panDown()
@@ -287,17 +291,18 @@ class PagerViewer(
     private fun handleTap(viewWidth: Int, viewHeight: Int, x: Float, y: Float) {
         val w = viewWidth.coerceAtLeast(1).toFloat()
         val h = viewHeight.coerceAtLeast(1).toFloat()
-        val effectiveInvert = if (isRtl) !invertTapping else invertTapping
+        val effectiveInvertH = if (isRtl) !tappingInvertMode.shouldInvertHorizontal else tappingInvertMode.shouldInvertHorizontal
         val action = TapNavigation.resolve(
             layout = tapZoneLayout,
             nx = x / w,
             ny = y / h,
-            invertHorizontal = effectiveInvert,
+            invertHorizontal = effectiveInvertH,
+            invertVertical = tappingInvertMode.shouldInvertVertical,
         )
         when (action) {
             TapAction.MENU -> onToggleMenu()
-            TapAction.NEXT -> stepPage(forward = true)
-            TapAction.PREV -> stepPage(forward = false)
+            TapAction.NEXT -> stepPage(forward = true, allowPan = navigateToPan)
+            TapAction.PREV -> stepPage(forward = false, allowPan = navigateToPan)
         }
     }
 

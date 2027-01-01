@@ -38,9 +38,11 @@ class CopyMangaPageLoader(
     private val preferences: CopyMangaPreferences,
     baseClient: OkHttpClient,
     private val preloadCount: Int = 3,
+    private val preloadCountProvider: () -> Int = { preloadCount },
+    maxConcurrency: Int = 3,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val semaphore = Semaphore(3)
+    private val semaphore = Semaphore(maxConcurrency.coerceIn(1, 6))
     private val inFlight = ConcurrentHashMap<Int, Job>()
 
     private val quality: String = preferences.imageQuality().get()
@@ -75,11 +77,27 @@ class CopyMangaPageLoader(
 
     fun loadPage(index: Int, preloadFollowing: Boolean = true) {
         if (index !in pages.indices) return
+        val effectivePreload = preloadCountProvider().coerceIn(0, 10)
+        if (preloadFollowing) {
+            // Cancel stale far-away preload jobs so jumping via seekbar immediately frees slots
+            // for the target page and its immediate neighborhood.
+            val keepStart = (index - 2).coerceAtLeast(0)
+            val keepEnd = (index + effectivePreload + 1).coerceAtMost(pages.lastIndex)
+            inFlight.entries.forEach { (pageIdx, job) ->
+                if (pageIdx < keepStart || pageIdx > keepEnd) {
+                    job.cancel()
+                }
+            }
+        }
+        // Always enqueue current page first for priority acquisition of download permits
         ensurePageLoaded(index, forceRetry = false)
-        if (preloadFollowing && preloadCount > 0) {
-            val end = (index + preloadCount).coerceAtMost(pages.lastIndex)
+        if (preloadFollowing && effectivePreload > 0) {
+            val end = (index + effectivePreload).coerceAtMost(pages.lastIndex)
             for (next in (index + 1)..end) {
                 ensurePageLoaded(next, forceRetry = false)
+            }
+            if (index > 0) {
+                ensurePageLoaded(index - 1, forceRetry = false)
             }
         }
     }
@@ -130,6 +148,9 @@ class CopyMangaPageLoader(
                     page.updateStatus(PageStatus.Ready(cacheFile, isAnimatedFile(cacheFile)))
                 }
             } catch (e: CancellationException) {
+                if (page.status.value !is PageStatus.Ready) {
+                    page.updateStatus(PageStatus.Queued)
+                }
                 throw e
             } catch (e: Throwable) {
                 page.updateStatus(PageStatus.Error(e.message ?: "图片加载失败"))

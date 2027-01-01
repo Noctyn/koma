@@ -139,6 +139,7 @@ import app.copymanga.core.data.prefs.ReaderOrientation
 import app.copymanga.core.data.prefs.ReaderPreferences
 import app.copymanga.core.data.prefs.ReadingMode
 import app.copymanga.core.data.prefs.TapZoneLayout
+import app.copymanga.core.data.prefs.TappingInvertMode
 import app.copymanga.core.data.prefs.ZoomStartPosition
 import app.copymanga.core.data.repository.BookshelfRepository
 import app.copymanga.core.data.repository.HistoryRepository
@@ -457,10 +458,14 @@ class ReaderActivity : ComponentActivity() {
             .collectAsState(initial = readerPrefs.doubleTapZoom().get())
         val dualPageSplit by remember { readerPrefs.dualPageSplit().changes() }
             .collectAsState(initial = readerPrefs.dualPageSplit().get())
+        val dualPageSplitWebtoon by remember { readerPrefs.dualPageSplitWebtoon().changes() }
+            .collectAsState(initial = readerPrefs.dualPageSplitWebtoon().get())
         val dualPageSplitInvert by remember { readerPrefs.dualPageSplitInvert().changes() }
             .collectAsState(initial = readerPrefs.dualPageSplitInvert().get())
         val dualPageRotate by remember { readerPrefs.dualPageRotateToFit().changes() }
             .collectAsState(initial = readerPrefs.dualPageRotateToFit().get())
+        val dualPageRotateWebtoon by remember { readerPrefs.dualPageRotateToFitWebtoon().changes() }
+            .collectAsState(initial = readerPrefs.dualPageRotateToFitWebtoon().get())
         val dualPageRotateInvert by remember { readerPrefs.dualPageRotateInvert().changes() }
             .collectAsState(initial = readerPrefs.dualPageRotateInvert().get())
         val doublePagesLegacy by remember { readerPrefs.doublePages().changes() }
@@ -484,14 +489,23 @@ class ReaderActivity : ComponentActivity() {
 
         val tapZoneVal by remember { readerPrefs.tapZoneLayout().changes() }
             .collectAsState(initial = readerPrefs.tapZoneLayout().get())
-        val invertTapping by remember { readerPrefs.invertTapping().changes() }
+        val invertTappingLegacy by remember { readerPrefs.invertTapping().changes() }
             .collectAsState(initial = readerPrefs.invertTapping().get())
+        val tappingInvertModeRaw by remember { readerPrefs.tappingInvertMode().changes() }
+            .collectAsState(initial = readerPrefs.tappingInvertMode().get())
+        val tappingInvertMode = remember(tappingInvertModeRaw, invertTappingLegacy) {
+            readerPrefs.resolveTappingInvertMode(tappingInvertModeRaw, invertTappingLegacy)
+        }
+        val navigateToPan by remember { readerPrefs.navigateToPan().changes() }
+            .collectAsState(initial = readerPrefs.navigateToPan().get())
         val volumeKeys by remember { readerPrefs.volumeKeysEnabled().changes() }
             .collectAsState(initial = readerPrefs.volumeKeysEnabled().get())
         val volumeKeysInverted by remember { readerPrefs.volumeKeysInverted().changes() }
             .collectAsState(initial = readerPrefs.volumeKeysInverted().get())
         val cropBorders by remember { readerPrefs.cropBorders().changes() }
             .collectAsState(initial = readerPrefs.cropBorders().get())
+        val cropBordersWebtoon by remember { readerPrefs.cropBordersWebtoon().changes() }
+            .collectAsState(initial = readerPrefs.cropBordersWebtoon().get())
         val keepScreenOn by remember { readerPrefs.keepScreenOn().changes() }
             .collectAsState(initial = readerPrefs.keepScreenOn().get())
         val cutoutShortEdges by remember { readerPrefs.cutoutShortEdges().changes() }
@@ -537,20 +551,25 @@ class ReaderActivity : ComponentActivity() {
             ReaderBackground.WHITE -> AndroidColor.WHITE
         }
 
+        val isWebtoonMode = readingMode == ReadingMode.WEBTOON
+        val effectiveCropBorders = if (isWebtoonMode) cropBordersWebtoon else cropBorders
+        val effectiveDualPageSplit = if (isWebtoonMode) dualPageSplitWebtoon else dualPageSplit
+        val effectiveDualPageRotate = if (isWebtoonMode) dualPageRotateWebtoon else dualPageRotate
+
         val pageConfig = remember(
-            cropBorders, scaleType, zoomStart, landscapeZoom, doubleTapZoom,
-            dualPageSplit, dualPageSplitInvert, dualPageRotate, dualPageRotateInvert,
+            effectiveCropBorders, scaleType, zoomStart, landscapeZoom, doubleTapZoom,
+            effectiveDualPageSplit, dualPageSplitInvert, effectiveDualPageRotate, dualPageRotateInvert,
             readingMode, readerBg, fallbackBgInt,
         ) {
             ReaderPageConfig(
-                cropBorders = cropBorders,
+                cropBorders = effectiveCropBorders,
                 scaleType = scaleType,
                 zoomStartPosition = zoomStart,
                 landscapeZoom = landscapeZoom,
                 doubleTapZoom = doubleTapZoom,
-                dualPageSplit = dualPageSplit,
+                dualPageSplit = effectiveDualPageSplit,
                 dualPageSplitInvert = dualPageSplitInvert,
-                dualPageRotateToFit = dualPageRotate,
+                dualPageRotateToFit = effectiveDualPageRotate,
                 dualPageRotateInvert = dualPageRotateInvert,
                 isRtl = readingMode == ReadingMode.RIGHT_TO_LEFT,
                 autoBackground = readerBg == ReaderBackground.AUTO,
@@ -734,7 +753,7 @@ class ReaderActivity : ComponentActivity() {
                                 viewer.updateConfig(
                                     pageConfig = pageConfig,
                                     tapZoneLayout = tapZone,
-                                    invertTapping = invertTapping,
+                                    tappingInvertMode = tappingInvertMode,
                                     sidePaddingPercent = sidePadding,
                                     webtoonGaps = webtoonGaps,
                                     disableZoomOut = webtoonDisableZoomOut,
@@ -754,7 +773,7 @@ class ReaderActivity : ComponentActivity() {
                             viewer.updateConfig(
                                 pageConfig = pageConfig,
                                 tapZoneLayout = tapZone,
-                                invertTapping = invertTapping,
+                                tappingInvertMode = tappingInvertMode,
                                 sidePaddingPercent = sidePadding,
                                 webtoonGaps = webtoonGaps,
                                 disableZoomOut = webtoonDisableZoomOut,
@@ -827,7 +846,7 @@ class ReaderActivity : ComponentActivity() {
                                     viewerHolder[0] = viewer
                                     activePagerViewer = viewer
                                     activeWebtoonViewer = null
-                                    viewer.updateConfig(pageConfig, tapZone, invertTapping)
+                                    viewer.updateConfig(pageConfig, tapZone, tappingInvertMode, navigateToPan)
                                     applyHardwareColorMatrix(viewer.container, grayscale, invertedColors)
                                     val startIdx = viewModel.findDisplayIndexForPage(state.chapterUuid, state.currentPage)
                                     viewer.setItems(state.displayItems, resetToPosition = startIdx)
@@ -837,7 +856,7 @@ class ReaderActivity : ComponentActivity() {
                             },
                             update = { frame ->
                                 val viewer = viewerHolder[0] ?: return@AndroidView
-                                viewer.updateConfig(pageConfig, tapZone, invertTapping)
+                                viewer.updateConfig(pageConfig, tapZone, tappingInvertMode, navigateToPan)
                                 applyHardwareColorMatrix(frame, grayscale, invertedColors)
                                 if (boundResetRev != state.resetRevision) {
                                     val startIdx = viewModel.findDisplayIndexForPage(state.chapterUuid, state.initialTargetPage)
@@ -865,7 +884,12 @@ class ReaderActivity : ComponentActivity() {
             TapZoneGuideOverlay(
                 visible = tapGuideVisible,
                 layout = tapZone,
-                invertHorizontal = if (readingMode == ReadingMode.RIGHT_TO_LEFT) !invertTapping else invertTapping,
+                invertHorizontal = if (readingMode == ReadingMode.RIGHT_TO_LEFT) {
+                    !tappingInvertMode.shouldInvertHorizontal
+                } else {
+                    tappingInvertMode.shouldInvertHorizontal
+                },
+                invertVertical = tappingInvertMode.shouldInvertVertical,
             )
 
             // Loading / Error states with high-contrast dark surface
@@ -1419,10 +1443,14 @@ class ReaderActivity : ComponentActivity() {
                     webtoonDisableZoomOut = webtoonDisableZoomOut,
                     autoScrollSpeed = autoScrollSpeed,
                     tapZone = tapZone,
-                    invertTapping = invertTapping,
+                    tappingInvertMode = tappingInvertMode,
+                    navigateToPan = navigateToPan,
                     volumeKeys = volumeKeys,
                     volumeKeysInverted = volumeKeysInverted,
                     cropBorders = cropBorders,
+                    cropBordersWebtoon = cropBordersWebtoon,
+                    dualPageSplitWebtoon = dualPageSplitWebtoon,
+                    dualPageRotateWebtoon = dualPageRotateWebtoon,
                     keepScreenOn = keepScreenOn,
                     cutoutShortEdges = cutoutShortEdges,
                     showPageNumber = showPageNumber,
@@ -1444,8 +1472,10 @@ class ReaderActivity : ComponentActivity() {
                 onToggleLandscapeZoom = { readerPrefs.landscapeZoom().set(it) },
                 onToggleDoubleTapZoom = { readerPrefs.doubleTapZoom().set(it) },
                 onToggleDualPageSplit = { readerPrefs.dualPageSplit().set(it) },
+                onToggleDualPageSplitWebtoon = { readerPrefs.dualPageSplitWebtoon().set(it) },
                 onToggleDualPageSplitInvert = { readerPrefs.dualPageSplitInvert().set(it) },
                 onToggleDualPageRotate = { readerPrefs.dualPageRotateToFit().set(it) },
+                onToggleDualPageRotateWebtoon = { readerPrefs.dualPageRotateToFitWebtoon().set(it) },
                 onToggleDualPageRotateInvert = { readerPrefs.dualPageRotateInvert().set(it) },
                 onSelectDoublePageMode = { mode ->
                     readerPrefs.doublePageMode().set(mode.value)
@@ -1461,13 +1491,16 @@ class ReaderActivity : ComponentActivity() {
                     tapGuideTrigger++
                 },
                 onPreviewTapZones = { tapGuideTrigger++ },
-                onToggleInvertTapping = {
-                    readerPrefs.invertTapping().set(it)
+                onSelectTappingInvertMode = { mode ->
+                    readerPrefs.tappingInvertMode().set(mode.value)
+                    readerPrefs.invertTapping().set(mode.shouldInvertHorizontal)
                     tapGuideTrigger++
                 },
+                onToggleNavigateToPan = { readerPrefs.navigateToPan().set(it) },
                 onToggleVolumeKeys = { readerPrefs.volumeKeysEnabled().set(it) },
                 onToggleVolumeKeysInverted = { readerPrefs.volumeKeysInverted().set(it) },
                 onToggleCropBorders = { readerPrefs.cropBorders().set(it) },
+                onToggleCropBordersWebtoon = { readerPrefs.cropBordersWebtoon().set(it) },
                 onToggleKeepScreenOn = { readerPrefs.keepScreenOn().set(it) },
                 onToggleCutoutShortEdges = { readerPrefs.cutoutShortEdges().set(it) },
                 onToggleShowPageNumber = { readerPrefs.showPageNumber().set(it) },

@@ -92,6 +92,7 @@ import app.copymanga.core.data.prefs.ReaderOrientation
 import app.copymanga.core.data.prefs.ReaderPreferences
 import app.copymanga.core.data.prefs.ReadingMode
 import app.copymanga.core.data.prefs.TapZoneLayout
+import app.copymanga.core.data.prefs.TappingInvertMode
 import app.copymanga.core.data.prefs.ZoomStartPosition
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -121,7 +122,9 @@ class ReaderSettingsScreen : CmScreen() {
         val orientationVal by readerPrefs.defaultOrientation().collectAsState()
         val bgVal by readerPrefs.backgroundColor().collectAsState()
         val preloadPages by readerPrefs.preloadPages().collectAsState()
+        val readerThreads by readerPrefs.readerThreads().collectAsState()
         val cropBorders by readerPrefs.cropBorders().collectAsState()
+        val cropBordersWebtoon by readerPrefs.cropBordersWebtoon().collectAsState()
         val cutoutShortEdges by readerPrefs.cutoutShortEdges().collectAsState()
         val showPageNumber by readerPrefs.showPageNumber().collectAsState()
         val showChapterEndComments by readerPrefs.showChapterEndComments().collectAsState()
@@ -139,8 +142,10 @@ class ReaderSettingsScreen : CmScreen() {
         }
         val shiftDoublePage by readerPrefs.shiftDoublePage().collectAsState()
         val dualPageSplit by readerPrefs.dualPageSplit().collectAsState()
+        val dualPageSplitWebtoon by readerPrefs.dualPageSplitWebtoon().collectAsState()
         val dualPageSplitInvert by readerPrefs.dualPageSplitInvert().collectAsState()
         val dualPageRotate by readerPrefs.dualPageRotateToFit().collectAsState()
+        val dualPageRotateWebtoon by readerPrefs.dualPageRotateToFitWebtoon().collectAsState()
         val dualPageRotateInvert by readerPrefs.dualPageRotateInvert().collectAsState()
 
         // Webtoon
@@ -150,7 +155,12 @@ class ReaderSettingsScreen : CmScreen() {
 
         // Navigation & Hardware
         val tapZoneVal by readerPrefs.tapZoneLayout().collectAsState()
-        val invertTapping by readerPrefs.invertTapping().collectAsState()
+        val invertTappingLegacy by readerPrefs.invertTapping().collectAsState()
+        val tappingInvertModeRaw by readerPrefs.tappingInvertMode().collectAsState()
+        val tappingInvertMode = remember(tappingInvertModeRaw, invertTappingLegacy) {
+            readerPrefs.resolveTappingInvertMode(tappingInvertModeRaw, invertTappingLegacy)
+        }
+        val navigateToPan by readerPrefs.navigateToPan().collectAsState()
         val volumeKeys by readerPrefs.volumeKeysEnabled().collectAsState()
         val volumeKeysInverted by readerPrefs.volumeKeysInverted().collectAsState()
 
@@ -169,10 +179,12 @@ class ReaderSettingsScreen : CmScreen() {
         var showOrientationDialog by remember { mutableStateOf(false) }
         var showBgDialog by remember { mutableStateOf(false) }
         var showPreloadDialog by remember { mutableStateOf(false) }
+        var showThreadsDialog by remember { mutableStateOf(false) }
         var showScaleDialog by remember { mutableStateOf(false) }
         var showZoomStartDialog by remember { mutableStateOf(false) }
         var showWebtoonPaddingDialog by remember { mutableStateOf(false) }
         var showTapZoneDialog by remember { mutableStateOf(false) }
+        var showTapInvertDialog by remember { mutableStateOf(false) }
         var showBrightnessDialog by remember { mutableStateOf(false) }
         var showFilterColorDialog by remember { mutableStateOf(false) }
         var showBlendModeDialog by remember { mutableStateOf(false) }
@@ -237,10 +249,16 @@ class ReaderSettingsScreen : CmScreen() {
                             subtitle = "提前缓存后续 ${preloadPages.coerceIn(1, 6)} 页（网络较慢时建议调高）",
                             onClick = { showPreloadDialog = true },
                         )
+                        item(
+                            icon = Icons.Rounded.Layers,
+                            title = "并发下载线程数",
+                            subtitle = "同时拉取 ${readerThreads.coerceIn(1, 6)} 张图片（下次加载章节生效）",
+                            onClick = { showThreadsDialog = true },
+                        )
                         switchItem(
                             icon = Icons.Rounded.Crop,
-                            title = "自动裁切白边",
-                            subtitle = "智能裁除漫画页面四周空白边缘",
+                            title = "自动裁切白边（翻页模式）",
+                            subtitle = "智能裁除翻页漫画页面四周空白边缘",
                             checked = cropBorders,
                             onCheckedChange = { readerPrefs.cropBorders().set(it) },
                         )
@@ -376,6 +394,27 @@ class ReaderSettingsScreen : CmScreen() {
                             checked = webtoonDisableZoomOut,
                             onCheckedChange = { readerPrefs.webtoonDisableZoomOut().set(it) },
                         )
+                        switchItem(
+                            icon = Icons.Rounded.Crop,
+                            title = "自动裁切白边（条漫模式）",
+                            subtitle = "独立控制条漫模式是否裁除空白边缘",
+                            checked = cropBordersWebtoon,
+                            onCheckedChange = { readerPrefs.cropBordersWebtoon().set(it) },
+                        )
+                        switchItem(
+                            icon = Icons.Rounded.Layers,
+                            title = "宽图自动拆分（条漫模式）",
+                            subtitle = "独立控制条漫模式是否拆分横向跨页图",
+                            checked = dualPageSplitWebtoon,
+                            onCheckedChange = { readerPrefs.dualPageSplitWebtoon().set(it) },
+                        )
+                        switchItem(
+                            icon = Icons.Rounded.ScreenRotation,
+                            title = "宽图自动旋转（条漫模式）",
+                            subtitle = "独立控制条漫模式是否旋转跨页宽图",
+                            checked = dualPageRotateWebtoon,
+                            onCheckedChange = { readerPrefs.dualPageRotateToFitWebtoon().set(it) },
+                        )
                     }
                 }
 
@@ -388,12 +427,18 @@ class ReaderSettingsScreen : CmScreen() {
                             subtitle = TapZoneLayout.fromValue(tapZoneVal).label,
                             onClick = { showTapZoneDialog = true },
                         )
-                        switchItem(
+                        item(
                             icon = Icons.Rounded.SwapHoriz,
-                            title = "反转点击翻页方向",
-                            subtitle = "互换点击上一页与下一页热区",
-                            checked = invertTapping,
-                            onCheckedChange = { readerPrefs.invertTapping().set(it) },
+                            title = "反转点击热区方向",
+                            subtitle = tappingInvertMode.label,
+                            onClick = { showTapInvertDialog = true },
+                        )
+                        switchItem(
+                            icon = Icons.Rounded.CenterFocusStrong,
+                            title = "放大时点击优先平移",
+                            subtitle = "图片放大后点击翻页热区先平移视图，到达边缘再翻页",
+                            checked = navigateToPan,
+                            onCheckedChange = { readerPrefs.navigateToPan().set(it) },
                         )
                         switchItem(
                             icon = Icons.AutoMirrored.Rounded.VolumeUp,
@@ -534,6 +579,19 @@ class ReaderSettingsScreen : CmScreen() {
                 onDismiss = { showPreloadDialog = false },
             )
         }
+        if (showThreadsDialog) {
+            ReaderSliderPickerDialog(
+                title = "并发下载线程数",
+                initialValue = readerThreads.coerceIn(1, 6),
+                valueRange = 1f..6f,
+                steps = 4,
+                formatLabel = { "并发 $it 线程" },
+                onConfirm = {
+                    readerPrefs.readerThreads().set(it)
+                },
+                onDismiss = { showThreadsDialog = false },
+            )
+        }
         if (showScaleDialog) {
             ReaderOptionPickerDialog(
                 title = "图片缩放适应模式",
@@ -578,6 +636,19 @@ class ReaderSettingsScreen : CmScreen() {
                     readerPrefs.tapZoneLayout().set(it)
                 },
                 onDismiss = { showTapZoneDialog = false },
+            )
+        }
+        if (showTapInvertDialog) {
+            ReaderOptionPickerDialog(
+                title = "反转点击热区方向",
+                options = TappingInvertMode.entries.map { it.value to it.label },
+                selected = tappingInvertMode.value,
+                onSelect = { value ->
+                    val mode = TappingInvertMode.fromValue(value)
+                    readerPrefs.tappingInvertMode().set(mode.value)
+                    readerPrefs.invertTapping().set(mode.shouldInvertHorizontal)
+                },
+                onDismiss = { showTapInvertDialog = false },
             )
         }
         if (showBrightnessDialog) {
@@ -692,7 +763,9 @@ class ReaderSettingsScreen : CmScreen() {
         prefs.defaultOrientation().set(ReaderOrientation.FREE.value)
         prefs.backgroundColor().set(ReaderBackground.BLACK.value)
         prefs.preloadPages().set(3)
+        prefs.readerThreads().set(3)
         prefs.cropBorders().set(false)
+        prefs.cropBordersWebtoon().set(false)
         prefs.cutoutShortEdges().set(true)
         prefs.showPageNumber().set(true)
         prefs.showChapterEndComments().set(true)
@@ -705,8 +778,10 @@ class ReaderSettingsScreen : CmScreen() {
     prefs.doublePageMode().set(DoublePageMode.AUTO_LANDSCAPE.value)
         prefs.shiftDoublePage().set(false)
         prefs.dualPageSplit().set(false)
+        prefs.dualPageSplitWebtoon().set(false)
         prefs.dualPageSplitInvert().set(false)
         prefs.dualPageRotateToFit().set(false)
+        prefs.dualPageRotateToFitWebtoon().set(false)
         prefs.dualPageRotateInvert().set(false)
         prefs.webtoonSidePadding().set(0)
         prefs.webtoonGaps().set(false)
@@ -714,6 +789,8 @@ class ReaderSettingsScreen : CmScreen() {
         prefs.autoScrollSpeed().set(0)
         prefs.tapZoneLayout().set(TapZoneLayout.EDGE.value)
         prefs.invertTapping().set(false)
+        prefs.tappingInvertMode().set(TappingInvertMode.NONE.value)
+        prefs.navigateToPan().set(true)
         prefs.volumeKeysEnabled().set(false)
         prefs.volumeKeysInverted().set(false)
         prefs.customBrightness().set(false)

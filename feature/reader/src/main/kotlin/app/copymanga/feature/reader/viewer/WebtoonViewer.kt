@@ -18,6 +18,7 @@ import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.WebtoonLayoutManager
 import app.copymanga.core.data.prefs.TapZoneLayout
+import app.copymanga.core.data.prefs.TappingInvertMode
 import app.copymanga.feature.reader.ChapterEndCommentsNativeView
 import app.copymanga.feature.reader.model.EndCommentsPolicy
 import app.copymanga.feature.reader.model.EndCommentsUiState
@@ -57,7 +58,7 @@ class WebtoonViewer(
     private var items: List<ReaderDisplayItem> = emptyList()
     private var pageConfig: ReaderPageConfig = ReaderPageConfig()
     private var tapZoneLayout: TapZoneLayout = TapZoneLayout.EDGE
-    private var invertTapping: Boolean = false
+    private var tappingInvertMode: TappingInvertMode = TappingInvertMode.NONE
     private var sidePaddingPercent: Int = 0
     private var lastAppliedContainerWidth: Int = -1
     private var webtoonGaps: Boolean = false
@@ -87,7 +88,8 @@ class WebtoonViewer(
                 layout = tapZoneLayout,
                 nx = ev.x / w,
                 ny = ev.y / h,
-                invertHorizontal = invertTapping,
+                invertHorizontal = tappingInvertMode.shouldInvertHorizontal,
+                invertVertical = tappingInvertMode.shouldInvertVertical,
             )
             when (action) {
                 TapAction.MENU -> onToggleMenu()
@@ -149,7 +151,7 @@ class WebtoonViewer(
         layoutParams = ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
         onUserZoom = { onHideMenu() }
         onHorizontalSwipe = { forward ->
-            scrollByPage(forward = if (invertTapping) !forward else forward)
+            scrollByPage(forward = if (tappingInvertMode.shouldInvertHorizontal) !forward else forward)
         }
         addView(recyclerView)
     }
@@ -208,7 +210,7 @@ class WebtoonViewer(
     fun updateConfig(
         pageConfig: ReaderPageConfig,
         tapZoneLayout: TapZoneLayout,
-        invertTapping: Boolean,
+        tappingInvertMode: TappingInvertMode,
         sidePaddingPercent: Int,
         webtoonGaps: Boolean,
         disableZoomOut: Boolean,
@@ -222,7 +224,7 @@ class WebtoonViewer(
 
         this.pageConfig = pageConfig
         this.tapZoneLayout = tapZoneLayout
-        this.invertTapping = invertTapping
+        this.tappingInvertMode = tappingInvertMode
         this.sidePaddingPercent = sidePaddingPercent
         this.webtoonGaps = webtoonGaps
         this.isOverlayPaused = overlayVisible

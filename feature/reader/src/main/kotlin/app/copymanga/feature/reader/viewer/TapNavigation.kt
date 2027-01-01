@@ -18,39 +18,36 @@ object TapNavigation {
         nx: Float,
         ny: Float,
         invertHorizontal: Boolean = false,
+        invertVertical: Boolean = false,
     ): TapAction {
-        val raw = when (layout) {
+        val px = if (invertHorizontal) 1f - nx else nx
+        val py = if (invertVertical) 1f - ny else ny
+        return when (layout) {
             TapZoneLayout.DISABLED -> TapAction.MENU
             TapZoneLayout.RIGHT_AND_LEFT -> when {
-                nx < 0.33f -> TapAction.PREV
-                nx > 0.67f -> TapAction.NEXT
+                px < 0.33f -> TapAction.PREV
+                px > 0.67f -> TapAction.NEXT
                 else -> TapAction.MENU
             }
             TapZoneLayout.EDGE -> when {
-                nx < 0.33f && ny > 0.25f -> TapAction.PREV
-                nx > 0.67f && ny > 0.25f -> TapAction.NEXT
-                ny < 0.25f -> TapAction.PREV
-                ny > 0.75f -> TapAction.NEXT
+                px < 0.33f && py > 0.25f -> TapAction.PREV
+                px > 0.67f && py > 0.25f -> TapAction.NEXT
+                py < 0.25f -> TapAction.PREV
+                py > 0.75f -> TapAction.NEXT
                 else -> TapAction.MENU
             }
             TapZoneLayout.L_SHAPED -> when {
-                ny < 0.33f -> TapAction.PREV
-                ny > 0.67f -> TapAction.NEXT
-                nx < 0.33f -> TapAction.PREV
-                nx > 0.67f -> TapAction.NEXT
+                py < 0.33f -> TapAction.PREV
+                py > 0.67f -> TapAction.NEXT
+                px < 0.33f -> TapAction.PREV
+                px > 0.67f -> TapAction.NEXT
                 else -> TapAction.MENU
             }
             TapZoneLayout.KINDLISH -> when {
-                ny < 0.25f -> TapAction.MENU
-                nx < 0.33f -> TapAction.PREV
+                py < 0.25f -> TapAction.MENU
+                px < 0.33f -> TapAction.PREV
                 else -> TapAction.NEXT
             }
-        }
-        if (!invertHorizontal) return raw
-        return when (raw) {
-            TapAction.PREV -> TapAction.NEXT
-            TapAction.NEXT -> TapAction.PREV
-            TapAction.MENU -> TapAction.MENU
         }
     }
 }

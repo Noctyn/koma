@@ -51,6 +51,23 @@ enum class TapZoneLayout(val value: Int, val label: String) {
     }
 }
 
+enum class TappingInvertMode(
+    val value: Int,
+    val label: String,
+    val shouldInvertHorizontal: Boolean = false,
+    val shouldInvertVertical: Boolean = false,
+) {
+    NONE(0, "不反转"),
+    HORIZONTAL(1, "水平反转", shouldInvertHorizontal = true),
+    VERTICAL(2, "垂直反转", shouldInvertVertical = true),
+    BOTH(3, "双向反转", shouldInvertHorizontal = true, shouldInvertVertical = true),
+    ;
+
+    companion object {
+        fun fromValue(value: Int): TappingInvertMode = entries.firstOrNull { it.value == value } ?: NONE
+    }
+}
+
 enum class ImageScaleType(val value: Int, val label: String) {
     FIT_SCREEN(0, "适应屏幕"),
     FIT_WIDTH(1, "适应宽度"),
@@ -122,8 +139,10 @@ class ReaderPreferences(private val store: PrefStore) {
     private val landscapeZoomPref = store.getBoolean("reader_landscape_zoom", true)
     private val doubleTapZoomPref = store.getBoolean("reader_double_tap_zoom", true)
     private val dualPageSplitPref = store.getBoolean("reader_dual_page_split", false)
+    private val dualPageSplitWebtoonPref = store.getBoolean("reader_dual_page_split_webtoon", false)
     private val dualPageSplitInvertPref = store.getBoolean("reader_dual_page_split_invert", false)
     private val dualPageRotateToFitPref = store.getBoolean("reader_dual_page_rotate", false)
+    private val dualPageRotateToFitWebtoonPref = store.getBoolean("reader_dual_page_rotate_webtoon", false)
     private val dualPageRotateInvertPref = store.getBoolean("reader_dual_page_rotate_invert", false)
     private val doublePagesPref = store.getBoolean("reader_double_pages", false)
     // -1 sentinel means unset (migrates seamlessly: legacy true -> ON, legacy false -> AUTO_LANDSCAPE)
@@ -135,6 +154,9 @@ class ReaderPreferences(private val store: PrefStore) {
     private val autoScrollSpeedPref = store.getInt("reader_auto_scroll_speed", 0)
     private val tapZoneLayoutPref = store.getInt("reader_tap_zone", TapZoneLayout.EDGE.value)
     private val invertTappingPref = store.getBoolean("reader_invert_tapping", false)
+    // -1 sentinel migrates seamlessly from legacy boolean `invertTapping`
+    private val tappingInvertModePref = store.getInt("reader_tapping_invert_mode", -1)
+    private val navigateToPanPref = store.getBoolean("reader_navigate_to_pan", true)
     private val showTapZoneOverlayOnChangePref = store.getBoolean("reader_show_tap_zone_overlay", true)
     private val volumeKeysEnabledPref = store.getBoolean("reader_volume_keys", false)
     private val volumeKeysInvertedPref = store.getBoolean("reader_volume_keys_inverted", false)
@@ -143,7 +165,9 @@ class ReaderPreferences(private val store: PrefStore) {
     private val showPageNumberPref = store.getBoolean("reader_show_page_number", true)
     private val showChapterEndCommentsPref = store.getBoolean("reader_show_chapter_end_comments", true)
     private val preloadPagesPref = store.getInt("reader_preload_pages", 3)
+    private val readerThreadsPref = store.getInt("reader_threads", 3)
     private val cropBordersPref = store.getBoolean("reader_crop_borders", false)
+    private val cropBordersWebtoonPref = store.getBoolean("reader_crop_borders_webtoon", false)
     private val backgroundColorPref = store.getInt("reader_bg_color", ReaderBackground.BLACK.value)
     private val customBrightnessPref = store.getBoolean("reader_custom_brightness", false)
     private val customBrightnessValuePref = store.getInt("reader_custom_brightness_value", 0)
@@ -177,8 +201,10 @@ class ReaderPreferences(private val store: PrefStore) {
 
     // ---- Dual Page & Wide Image Handling ----
     fun dualPageSplit() = dualPageSplitPref
+    fun dualPageSplitWebtoon() = dualPageSplitWebtoonPref
     fun dualPageSplitInvert() = dualPageSplitInvertPref
     fun dualPageRotateToFit() = dualPageRotateToFitPref
+    fun dualPageRotateToFitWebtoon() = dualPageRotateToFitWebtoonPref
     fun dualPageRotateInvert() = dualPageRotateInvertPref
     fun doublePages() = doublePagesPref
     fun doublePageMode() = doublePageModePref
@@ -202,6 +228,20 @@ class ReaderPreferences(private val store: PrefStore) {
     // ---- Navigation & Hardware ----
     fun tapZoneLayout() = tapZoneLayoutPref
     fun invertTapping() = invertTappingPref
+    fun tappingInvertMode() = tappingInvertModePref
+    fun resolveTappingInvertMode(
+        rawMode: Int = tappingInvertModePref.get(),
+        legacyInvert: Boolean = invertTappingPref.get(),
+    ): TappingInvertMode {
+        return if (rawMode >= 0) {
+            TappingInvertMode.fromValue(rawMode)
+        } else if (legacyInvert) {
+            TappingInvertMode.HORIZONTAL
+        } else {
+            TappingInvertMode.NONE
+        }
+    }
+    fun navigateToPan() = navigateToPanPref
     fun showTapZoneOverlayOnChange() = showTapZoneOverlayOnChangePref
     fun volumeKeysEnabled() = volumeKeysEnabledPref
     fun volumeKeysInverted() = volumeKeysInvertedPref
@@ -210,9 +250,11 @@ class ReaderPreferences(private val store: PrefStore) {
     fun showPageNumber() = showPageNumberPref
     fun showChapterEndComments() = showChapterEndCommentsPref
     fun preloadPages() = preloadPagesPref
+    fun readerThreads() = readerThreadsPref
 
     // ---- Appearance, Brightness & Eye-Care Filters ----
     fun cropBorders() = cropBordersPref
+    fun cropBordersWebtoon() = cropBordersWebtoonPref
     fun backgroundColor() = backgroundColorPref
     fun customBrightness() = customBrightnessPref
     /** -75..100: negative values apply a dark dim scrim below system minimum brightness. */

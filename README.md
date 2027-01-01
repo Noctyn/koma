@@ -77,8 +77,8 @@
       <sub><b>两栏设置</b></sub>
     </td>
     <td align="center">
-      <img src="docs/screenshots/tablet_comments.jpg" alt="章节吐槽与评论头像" width="420" /><br/>
-      <sub><b>章节吐槽</b></sub>
+      <img src="docs/screenshots/tablet_spread.jpg" alt="横屏双页阅读" width="420" /><br/>
+      <sub><b>横屏双页阅读</b></sub>
     </td>
   </tr>
 </table>

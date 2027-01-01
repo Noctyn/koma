@@ -13,6 +13,13 @@
   漫画 · 轻小说 · 动画番剧 · 写真画集 · 纯净无广告
 </p>
 
+<p align="center">
+  <a href="https://github.com/Noctyn/koma/actions/workflows/ci.yml"><img src="https://github.com/Noctyn/koma/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/Noctyn/koma/releases/latest"><img src="https://img.shields.io/github/v/release/Noctyn/koma?label=Release" alt="Latest Release" /></a>
+  <a href="https://github.com/Noctyn/koma/releases"><img src="https://img.shields.io/github/downloads/Noctyn/koma/total?label=Downloads" alt="Downloads" /></a>
+  <a href="https://noctyn.github.io/koma/"><img src="https://img.shields.io/badge/Website-noctyn.github.io%2Fkoma-6E9D26" alt="Website" /></a>
+</p>
+
 ---
 
 ## 截图预览
@@ -180,4 +187,7 @@ copymanga-v2/
 
 ## 免责声明
 
-本项目仅用于技术学习与交流，不提供也不托管任何漫画、小说、动画或图片资源。所有数据均来自第三方公开接口，版权归原作者及对应平台所有。
+- 本应用为非官方第三方客户端，仅用于技术学习与交流，不生产、上传、托管或修改任何漫画、轻小说、动画、写真或图片资源。
+- 应用内展示的所有内容均来源于第三方公开接口，版权归原作者及对应平台所有。
+- 离线缓存与下载的图片、文本资源仅供个人学习测试使用，请在合理期限内自行清理，不得用于任何商业用途或未经授权的二次传播。
+- 请在遵守当地法律法规的前提下使用本应用；继续使用即表示您已阅读并同意上述说明。

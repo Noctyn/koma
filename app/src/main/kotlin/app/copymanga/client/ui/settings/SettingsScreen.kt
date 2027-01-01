@@ -99,6 +99,14 @@ import app.copymanga.client.util.CmScreen
 import app.copymanga.client.util.collectAsState
 import app.copymanga.client.util.koinGet
 import app.copymanga.client.util.pushOnce
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Restore
+import app.copymanga.core.data.backup.LocalBackupService
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import app.copymanga.core.data.download.ChapterStorage
 import app.copymanga.core.data.prefs.ReaderPreferences
 import app.copymanga.core.design.CmAdaptiveSheet
@@ -149,6 +157,55 @@ class SettingsScreen(
         val prefs: CopyMangaPreferences = remember { koinGet() }
         val readerPrefs: ReaderPreferences = remember { koinGet() }
         val chapterStorage: ChapterStorage = remember { koinGet() }
+        val backupService = remember { LocalBackupService(koinGet(), koinGet()) }
+        var isBackupBusy by remember { mutableStateOf(false) }
+
+        val exportBackupLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.CreateDocument("application/json"),
+        ) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            isBackupBusy = true
+            scope.launch {
+                runCatching {
+                    val jsonText = backupService.exportJson()
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(jsonText.toByteArray(Charsets.UTF_8))
+                        } ?: error("无法写入目标文件")
+                    }
+                }.onSuccess {
+                    feedback.show("本地备份已导出")
+                }.onFailure { err ->
+                    feedback.show("导出备份失败：${err.message ?: "未知错误"}")
+                }
+                isBackupBusy = false
+            }
+        }
+
+        val restoreBackupLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenDocument(),
+        ) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            isBackupBusy = true
+            scope.launch {
+                runCatching {
+                    val rawJson = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
+                            it.readText()
+                        } ?: error("无法读取备份文件")
+                    }
+                    backupService.restoreFromJson(rawJson)
+                }.onSuccess { summary ->
+                    feedback.show(
+                        "已恢复 ${summary.favoritesRestored} 本书架、${summary.historyRestored} 条历史" +
+                            if (summary.categoriesRestored > 0) "、${summary.categoriesRestored} 个分组" else "",
+                    )
+                }.onFailure { err ->
+                    feedback.show("恢复备份失败：${err.message ?: "文件格式无效"}")
+                }
+                isBackupBusy = false
+            }
+        }
         val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
         val windowLayout = LocalCmWindowLayout.current
         val useTwoPane = windowLayout.useTwoPaneDetail
@@ -405,6 +462,30 @@ class SettingsScreen(
                     title = "本地阅读历史",
                     subtitle = "浏览与管理本地阅读记录",
                     onClick = { navigator.pushOnce(HistoryScreen()) },
+                )
+                item(
+                    icon = Icons.Rounded.Backup,
+                    title = "导出本地备份",
+                    subtitle = "导出书架、分组与阅读历史为 JSON 文件",
+                    enabled = !isBackupBusy,
+                    onClick = {
+                        val stamp = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+                        exportBackupLauncher.launch("koma-backup-$stamp.json")
+                    },
+                )
+                item(
+                    icon = Icons.Rounded.Restore,
+                    title = "从备份恢复",
+                    subtitle = "导入 Koma 备份文件并合并到本地书架与历史",
+                    enabled = !isBackupBusy,
+                    trailing = if (isBackupBusy) {
+                        { CmLoading(size = 20.dp) }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        restoreBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    },
                 )
                 item(
                     icon = Icons.Rounded.CleaningServices,

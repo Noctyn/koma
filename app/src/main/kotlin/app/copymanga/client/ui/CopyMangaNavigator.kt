@@ -20,6 +20,7 @@ object CopyMangaNavigator {
     suspend fun openComic(
         navigator: Navigator,
         comic: ComicSummaryDto,
+        coverTransitionKey: String? = null,
     ) {
         openComic(
             navigator = navigator,
@@ -27,6 +28,7 @@ object CopyMangaNavigator {
             title = comic.name,
             cover = comic.cover,
             author = comic.author.joinToString(", ") { it.name },
+            coverTransitionKey = coverTransitionKey,
         )
     }
 
@@ -36,6 +38,7 @@ object CopyMangaNavigator {
         title: String,
         cover: String = "",
         author: String? = null,
+        coverTransitionKey: String? = null,
     ) {
         if (pathWord.isBlank()) return
         if (!opening.compareAndSet(false, true)) return
@@ -54,6 +57,7 @@ object CopyMangaNavigator {
                             initialTitle = title.ifBlank { pathWord },
                             initialCover = cover,
                             initialAuthor = author.orEmpty(),
+                            coverTransitionKey = coverTransitionKey,
                         ),
                     )
                 }

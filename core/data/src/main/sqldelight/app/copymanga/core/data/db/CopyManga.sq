@@ -170,7 +170,7 @@ WHERE comic_path_word = ? AND chapter_uuid = ?;
 
 updateChapterProgress:
 UPDATE comic_chapter
-SET last_page_read = ?, total_pages = ?, read = ?
+SET last_page_read = ?, total_pages = ?, read = CASE WHEN :read = 1 THEN 1 ELSE read END
 WHERE comic_path_word = ? AND chapter_uuid = ?;
 
 markChapterRead:

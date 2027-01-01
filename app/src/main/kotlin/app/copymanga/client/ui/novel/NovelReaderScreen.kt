@@ -1,10 +1,12 @@
 package app.copymanga.client.ui.novel
 
 import android.app.Activity
-import android.graphics.Color as AndroidColor
-import android.os.Build
 import android.view.WindowManager
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -15,9 +17,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,6 +40,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -50,26 +52,28 @@ import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.compositeOver
+import app.copymanga.core.design.LocalCmColors
+import app.copymanga.core.design.LocalCmIsDark
+import app.copymanga.core.design.rememberCmColors
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -97,23 +101,29 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import app.copymanga.client.ui.components.CmLoading
-import app.copymanga.client.ui.components.CopyMangaErrorView
-import app.copymanga.client.ui.design.LocalCmWindowLayout
+import app.copymanga.core.design.CmAdaptiveSheet
+import app.copymanga.core.design.CmChip
+import app.copymanga.core.design.CmLoading
+import app.copymanga.core.design.CmSwitchRow
+import app.copymanga.core.design.LocalCmReducedMotion
+import app.copymanga.core.design.LocalCmSheetClose
+import app.copymanga.core.design.CopyMangaErrorView
+import app.copymanga.core.design.LocalCmWindowLayout
 import app.copymanga.client.util.CmScreen as Screen
 import app.copymanga.client.util.koinGet
 import app.copymanga.core.data.repository.CopyMangaProgressStore
@@ -233,8 +243,27 @@ class NovelReaderScreen(
         var themeIndex by remember { mutableIntStateOf(preferences.novelTheme().get().coerceIn(NOVEL_THEMES.indices)) }
         var lastLightThemeIndex by remember { mutableIntStateOf(if (themeIndex < 3) themeIndex else 1) }
         var keepScreenOn by remember { mutableStateOf(preferences.novelKeepScreenOn().get()) }
+        var fontFamilyKey by remember { mutableStateOf(preferences.novelFontFamily().get()) }
 
         val paperTheme = NOVEL_THEMES[themeIndex]
+        val bodyFontFamily = if (fontFamilyKey == "serif") FontFamily.Serif else FontFamily.SansSerif
+        val reducedMotion = LocalCmReducedMotion.current
+        val paperColorMs = if (reducedMotion) 0 else 250
+        val animatedPaperBg by animateColorAsState(
+            targetValue = paperTheme.background,
+            animationSpec = tween(paperColorMs),
+            label = "novelPaperBg",
+        )
+        val animatedPaperBar by animateColorAsState(
+            targetValue = paperTheme.bar,
+            animationSpec = tween(paperColorMs),
+            label = "novelPaperBar",
+        )
+        val animatedPaperAccent by animateColorAsState(
+            targetValue = paperTheme.accent,
+            animationSpec = tween(paperColorMs),
+            label = "novelPaperAccent",
+        )
         val isLightPaper = paperTheme.background.luminance() > 0.5f
         val listState = rememberLazyListState()
         var hasRestored by remember(state.currentVolumeId) { mutableStateOf(false) }
@@ -380,10 +409,19 @@ class NovelReaderScreen(
             runCatching { readerFocusRequester.requestFocus() }
         }
 
+        BackHandler {
+            when {
+                showToc -> showToc = false
+                showSettings -> showSettings = false
+                showChrome -> showChrome = false
+                else -> navigator.pop()
+            }
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(paperTheme.background)
+                .background(animatedPaperBg)
                 .focusRequester(readerFocusRequester)
                 .focusable()
                 .onPreviewKeyEvent { keyEvent ->
@@ -441,40 +479,23 @@ class NovelReaderScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .pointerInput(viewportSize) {
-                                var totalDragX = 0f
-                                val thresholdPx = 56.dp.toPx()
-                                detectHorizontalDragGestures(
-                                    onDragStart = { totalDragX = 0f },
-                                    onHorizontalDrag = { _, dragAmount -> totalDragX += dragAmount },
-                                    onDragEnd = {
-                                        val h = viewportSize.height.toFloat().coerceAtLeast(1f)
-                                        if (totalDragX <= -thresholdPx) {
-                                            showChrome = false
-                                            scope.launch { listState.animateScrollBy(h * 0.85f) }
-                                        } else if (totalDragX >= thresholdPx) {
-                                            showChrome = false
-                                            scope.launch { listState.animateScrollBy(-h * 0.85f) }
-                                        }
-                                        totalDragX = 0f
-                                    },
-                                    onDragCancel = { totalDragX = 0f },
-                                )
-                            }
-                            .pointerInput(viewportSize) {
                                 detectTapGestures(
                                     onTap = { tapOffset ->
                                         val w = viewportSize.width.toFloat().coerceAtLeast(1f)
                                         val h = viewportSize.height.toFloat().coerceAtLeast(1f)
                                         val nx = tapOffset.x / w
-                                        val ny = tapOffset.y / h
-                                        if (showChrome) {
-                                            showChrome = false
-                                        } else if (ny < 0.22f || (nx < 0.24f && ny in 0.22f..0.78f)) {
-                                            scope.launch { listState.animateScrollBy(-h * 0.82f) }
-                                        } else if (ny > 0.78f || (nx > 0.76f && ny in 0.22f..0.78f)) {
-                                            scope.launch { listState.animateScrollBy(h * 0.82f) }
-                                        } else {
-                                            showChrome = true
+                                        when {
+                                            nx < 0.18f -> {
+                                                showChrome = false
+                                                scope.launch { listState.animateScrollBy(-h * 0.82f) }
+                                            }
+                                            nx <= 0.82f -> {
+                                                showChrome = !showChrome
+                                            }
+                                            else -> {
+                                                showChrome = false
+                                                scope.launch { listState.animateScrollBy(h * 0.82f) }
+                                            }
                                         }
                                     },
                                 )
@@ -509,6 +530,7 @@ class NovelReaderScreen(
                                     fontSize = (fontSize + 5).sp,
                                     lineHeight = ((fontSize + 5) * 1.35f).sp,
                                     fontWeight = FontWeight.Bold,
+                                    fontFamily = bodyFontFamily,
                                     color = paperTheme.text,
                                 )
                                 HorizontalDivider(
@@ -520,6 +542,7 @@ class NovelReaderScreen(
                         itemsIndexed(
                             items = state.paragraphs,
                             key = { idx, _ -> "${state.currentVolumeId}_$idx" },
+                            contentType = { _, _ -> "novel_paragraph" },
                         ) { _, paragraph ->
                             val displayPara = if (firstLineIndent && !paragraph.startsWith("　")) {
                                 "\u3000\u3000$paragraph"
@@ -530,6 +553,7 @@ class NovelReaderScreen(
                                 text = displayPara,
                                 fontSize = fontSize.sp,
                                 lineHeight = (fontSize * lineHeight).sp,
+                                fontFamily = bodyFontFamily,
                                 color = paperTheme.text,
                             )
                         }
@@ -550,6 +574,7 @@ class NovelReaderScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     TextButton(
+                                        modifier = Modifier.heightIn(min = 48.dp),
                                         enabled = state.hasPrevVolume,
                                         onClick = {
                                             flushCurrentProgress()
@@ -569,6 +594,7 @@ class NovelReaderScreen(
                                         color = paperTheme.text.copy(alpha = 0.5f),
                                     )
                                     TextButton(
+                                        modifier = Modifier.heightIn(min = 48.dp),
                                         enabled = state.hasNextVolume,
                                         onClick = {
                                             flushCurrentProgress()
@@ -596,7 +622,7 @@ class NovelReaderScreen(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .background(paperTheme.background.copy(alpha = 0.96f))
+                        .background(animatedPaperBg.copy(alpha = 0.96f))
                         .navigationBarsPadding(),
                 ) {
                     HorizontalDivider(color = paperTheme.text.copy(alpha = 0.06f))
@@ -618,8 +644,8 @@ class NovelReaderScreen(
                         Spacer(Modifier.width(12.dp))
                         Text(
                             text = "$progressPercent%",
-                            color = paperTheme.text.copy(alpha = 0.52f),
-                            style = MaterialTheme.typography.labelSmall,
+                            color = paperTheme.text.copy(alpha = 0.65f),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.Medium,
                         )
                     }
@@ -633,7 +659,7 @@ class NovelReaderScreen(
                             modifier = Modifier
                                 .fillMaxHeight()
                                 .fillMaxWidth((progressPercent / 100f).coerceIn(0f, 1f))
-                                .background(paperTheme.accent.copy(alpha = 0.65f)),
+                                .background(animatedPaperAccent),
                         )
                     }
                 }
@@ -647,8 +673,8 @@ class NovelReaderScreen(
                 modifier = Modifier.align(Alignment.TopCenter),
             ) {
                 Surface(
-                    color = paperTheme.bar,
-                    tonalElevation = 4.dp,
+                    color = animatedPaperBar.copy(alpha = 1f),
+                    tonalElevation = 0.dp,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -662,18 +688,25 @@ class NovelReaderScreen(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(38.dp)
+                                    .size(48.dp)
                                     .clip(CircleShape)
-                                    .background(paperTheme.text.copy(alpha = 0.08f))
-                                    .clickable { navigator.pop() },
+                                    .clickable(onClick = { navigator.pop() }, role = Role.Button),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                    contentDescription = "返回",
-                                    tint = paperTheme.text,
-                                    modifier = Modifier.size(19.dp),
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(paperTheme.text.copy(alpha = 0.08f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                        contentDescription = "返回",
+                                        tint = paperTheme.text,
+                                        modifier = Modifier.size(19.dp),
+                                    )
+                                }
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -693,27 +726,37 @@ class NovelReaderScreen(
                             }
                             Box(
                                 modifier = Modifier
-                                    .size(38.dp)
+                                    .size(48.dp)
                                     .clip(CircleShape)
-                                    .background(paperTheme.text.copy(alpha = 0.08f))
-                                    .clickable {
-                                        val nextTheme = if (isLightPaper) {
-                                            lastLightThemeIndex = themeIndex
-                                            3 // 暗夜灰
-                                        } else {
-                                            lastLightThemeIndex.coerceIn(0, 2)
-                                        }
-                                        themeIndex = nextTheme
-                                        preferences.novelTheme().set(nextTheme)
-                                    },
+                                    .clickable(
+                                        role = Role.Button,
+                                        onClick = {
+                                            val nextTheme = if (isLightPaper) {
+                                                lastLightThemeIndex = themeIndex
+                                                3 // 暗夜灰
+                                            } else {
+                                                lastLightThemeIndex.coerceIn(0, 2)
+                                            }
+                                            themeIndex = nextTheme
+                                            preferences.novelTheme().set(nextTheme)
+                                        },
+                                    ),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(
-                                    imageVector = if (isLightPaper) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
-                                    contentDescription = "切换日夜间",
-                                    tint = paperTheme.text,
-                                    modifier = Modifier.size(19.dp),
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(paperTheme.text.copy(alpha = 0.08f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = if (isLightPaper) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
+                                        contentDescription = if (isLightPaper) "切换夜间模式" else "切换日间模式",
+                                        tint = paperTheme.text,
+                                        modifier = Modifier.size(19.dp),
+                                    )
+                                }
                             }
                         }
                         HorizontalDivider(color = paperTheme.text.copy(alpha = 0.08f))
@@ -728,10 +771,16 @@ class NovelReaderScreen(
                 exit = fadeOut() + slideOutVertically { it },
                 modifier = Modifier.align(Alignment.BottomCenter),
             ) {
-                var sliderPos by remember(state.currentVolumeId, currentParagraphIdx) {
+                NovelPaperScope(paperTheme = paperTheme) {
+                var sliderPos by remember(state.currentVolumeId) {
                     mutableFloatStateOf(currentParagraphIdx.toFloat())
                 }
                 var isDraggingSlider by remember(state.currentVolumeId) { mutableStateOf(false) }
+                LaunchedEffect(currentParagraphIdx, state.currentVolumeId) {
+                    if (!isDraggingSlider) {
+                        sliderPos = currentParagraphIdx.toFloat()
+                    }
+                }
 
                 Column(
                     modifier = Modifier
@@ -772,7 +821,7 @@ class NovelReaderScreen(
                                 .widthIn(max = 620.dp)
                                 .fillMaxWidth()
                                 .clip(capsuleShape)
-                                .background(paperTheme.bar)
+                                .background(animatedPaperBar.copy(alpha = 1f))
                                 .border(0.6.dp, paperTheme.text.copy(alpha = 0.14f), capsuleShape)
                                 .padding(horizontal = 6.dp, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -784,12 +833,12 @@ class NovelReaderScreen(
                                     flushCurrentProgress()
                                     screenModel.goToPrevVolume()
                                 },
-                                modifier = Modifier.size(36.dp),
+                                modifier = Modifier.size(48.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.SkipPrevious,
                                     contentDescription = "上一卷",
-                                    tint = paperTheme.text.copy(alpha = if (state.hasPrevVolume) 0.9f else 0.28f),
+                                    tint = if (state.hasPrevVolume) paperTheme.text else paperTheme.text.copy(alpha = 0.38f),
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
@@ -814,8 +863,8 @@ class NovelReaderScreen(
                             )
                             Text(
                                 text = "${((sliderPos / state.paragraphs.lastIndex.coerceAtLeast(1)) * 100f).roundToInt()}%",
-                                color = paperTheme.text.copy(alpha = 0.8f),
-                                style = MaterialTheme.typography.labelMedium,
+                                color = paperTheme.text,
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.SemiBold,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.padding(horizontal = 4.dp),
@@ -826,12 +875,12 @@ class NovelReaderScreen(
                                     flushCurrentProgress()
                                     screenModel.goToNextVolume()
                                 },
-                                modifier = Modifier.size(36.dp),
+                                modifier = Modifier.size(48.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.SkipNext,
                                     contentDescription = "下一卷",
-                                    tint = paperTheme.text.copy(alpha = if (state.hasNextVolume) 0.9f else 0.28f),
+                                    tint = if (state.hasNextVolume) paperTheme.text else paperTheme.text.copy(alpha = 0.38f),
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
@@ -845,7 +894,7 @@ class NovelReaderScreen(
                             .widthIn(max = 620.dp)
                             .fillMaxWidth()
                             .clip(dockShape)
-                            .background(paperTheme.bar)
+                            .background(animatedPaperBar.copy(alpha = 1f))
                             .border(0.6.dp, paperTheme.text.copy(alpha = 0.14f), dockShape)
                             .padding(horizontal = 6.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -883,21 +932,21 @@ class NovelReaderScreen(
                         )
                     }
                 }
+                }
             }
         }
 
         // ---- Theme-Matched Typography Settings Sheet ----
         if (showSettings) {
+            val novelSheetMaxHeight = (LocalCmWindowLayout.current.heightDp * 0.78f).coerceIn(280.dp, 680.dp)
             NovelThemedBottomSheet(
                 paperTheme = paperTheme,
-                isLightPaper = isLightPaper,
                 onDismissRequest = { showSettings = false },
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .height(500.dp)
+                        .heightIn(max = novelSheetMaxHeight)
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 18.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -921,6 +970,9 @@ class NovelReaderScreen(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(5.dp),
                                     modifier = Modifier
+                                        .heightIn(min = 74.dp)
+                                        .widthIn(min = 48.dp)
+                                        .semantics(mergeDescendants = true) { this.selected = selected }
                                         .clip(RoundedCornerShape(10.dp))
                                         .clickable {
                                             themeIndex = idx
@@ -958,6 +1010,30 @@ class NovelReaderScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+
+                    NovelSettingsCard(paperTheme = paperTheme, title = "正文字体") {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            CmChip(
+                                label = "黑体（无衬线）",
+                                selected = fontFamilyKey != "serif",
+                                onClick = {
+                                    fontFamilyKey = "sans"
+                                    preferences.novelFontFamily().set("sans")
+                                },
+                            )
+                            CmChip(
+                                label = "衬线（书宋感）",
+                                selected = fontFamilyKey == "serif",
+                                onClick = {
+                                    fontFamilyKey = "serif"
+                                    preferences.novelFontFamily().set("serif")
+                                },
+                            )
                         }
                     }
 
@@ -1003,34 +1079,26 @@ class NovelReaderScreen(
 
                     // Reading Behavior Card
                     NovelSettingsCard(paperTheme = paperTheme, title = "阅读辅助") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("段落首行缩进（两字）", style = MaterialTheme.typography.bodyMedium, color = paperTheme.text)
-                            Switch(
-                                checked = firstLineIndent,
-                                onCheckedChange = {
-                                    firstLineIndent = it
-                                    preferences.novelFirstLineIndent().set(it)
-                                },
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("阅读时保持屏幕常亮", style = MaterialTheme.typography.bodyMedium, color = paperTheme.text)
-                            Switch(
-                                checked = keepScreenOn,
-                                onCheckedChange = {
-                                    keepScreenOn = it
-                                    preferences.novelKeepScreenOn().set(it)
-                                },
-                            )
-                        }
+                        CmSwitchRow(
+                            title = "段落首行缩进（两字）",
+                            checked = firstLineIndent,
+                            onCheckedChange = {
+                                firstLineIndent = it
+                                preferences.novelFirstLineIndent().set(it)
+                            },
+                            contentColor = paperTheme.text,
+                            secondaryTextColor = paperTheme.text.copy(alpha = 0.68f),
+                        )
+                        CmSwitchRow(
+                            title = "阅读时保持屏幕常亮",
+                            checked = keepScreenOn,
+                            onCheckedChange = {
+                                keepScreenOn = it
+                                preferences.novelKeepScreenOn().set(it)
+                            },
+                            contentColor = paperTheme.text,
+                            secondaryTextColor = paperTheme.text.copy(alpha = 0.68f),
+                        )
                     }
                     Spacer(Modifier.height(8.dp))
                 }
@@ -1043,18 +1111,23 @@ class NovelReaderScreen(
                 mutableIntStateOf(if (state.chapters.isNotEmpty()) 0 else 1)
             }
             val onAccentColor = if (paperTheme.accent.luminance() > 0.5f) Color(0xFF002F57) else Color.White
+            val tocSheetMaxHeight = (LocalCmWindowLayout.current.heightDp * 0.78f).coerceIn(280.dp, 680.dp)
+            val subChapterListState = rememberLazyListState()
+            val volListState = rememberLazyListState()
+            val curVolIdx = remember(allVolumeIds, state.currentVolumeId) {
+                allVolumeIds.indexOf(state.currentVolumeId)
+            }
+
             NovelThemedBottomSheet(
                 paperTheme = paperTheme,
-                isLightPaper = isLightPaper,
                 onDismissRequest = { showToc = false },
             ) {
+                val closeTocSheet = LocalCmSheetClose.current
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(470.dp)
-                        .navigationBarsPadding(),
+                        .heightIn(max = tocSheetMaxHeight),
                 ) {
-                    // Segmented Tab Bar
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1062,36 +1135,42 @@ class NovelReaderScreen(
                             .clip(CircleShape)
                             .background(paperTheme.card)
                             .border(0.5.dp, paperTheme.text.copy(alpha = 0.10f), CircleShape)
-                            .padding(4.dp),
+                            .padding(3.dp),
                     ) {
                         val tabs = listOf(
                             "卷内章节 (${state.chapters.size})",
                             "全书分卷 (${allVolumeIds.size})",
                         )
                         tabs.forEachIndexed { idx, label ->
-                            val selected = tocTab == idx
+                            val selectedTabItem = tocTab == idx
                             val bg by animateColorAsState(
-                                targetValue = if (selected) paperTheme.accent else Color.Transparent,
+                                targetValue = if (selectedTabItem) paperTheme.accent else Color.Transparent,
+                                animationSpec = tween(if (reducedMotion) 1 else 180),
                                 label = "novelTocTabBg",
                             )
                             val fg by animateColorAsState(
-                                targetValue = if (selected) onAccentColor else paperTheme.text.copy(alpha = 0.72f),
+                                targetValue = if (selectedTabItem) onAccentColor else paperTheme.text,
+                                animationSpec = tween(if (reducedMotion) 1 else 180),
                                 label = "novelTocTabFg",
                             )
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .weight(1f)
+                                    .heightIn(min = 48.dp)
                                     .clip(CircleShape)
                                     .background(bg)
-                                    .clickable { tocTab = idx }
-                                    .padding(vertical = 8.dp),
+                                    .selectable(
+                                        selected = selectedTabItem,
+                                        role = Role.Tab,
+                                        onClick = { tocTab = idx },
+                                    ),
                             ) {
                                 Text(
                                     text = label,
                                     color = fg,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = if (selectedTabItem) FontWeight.Bold else FontWeight.Medium,
                                 )
                             }
                         }
@@ -1099,130 +1178,199 @@ class NovelReaderScreen(
 
                     HorizontalDivider(
                         color = paperTheme.text.copy(alpha = 0.08f),
-                        modifier = Modifier.padding(top = 8.dp),
+                        modifier = Modifier.padding(top = 6.dp),
                     )
 
-                    if (tocTab == 0) {
-                        if (state.chapters.isEmpty()) {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = "本卷暂无细分章节标记，请切换至「全书分卷」",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = paperTheme.text.copy(alpha = 0.6f),
-                                )
-                            }
-                        } else {
-                            LazyColumn(
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.fillMaxSize(),
-                            ) {
-                                itemsIndexed(state.chapters) { _, marker ->
-                                    val isActive = marker.name == currentSubChapterName
-                                    val shape = RoundedCornerShape(12.dp)
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(shape)
-                                            .background(if (isActive) paperTheme.accent.copy(alpha = 0.16f) else paperTheme.card)
-                                            .border(
-                                                width = if (isActive) 1.dp else 0.5.dp,
-                                                color = if (isActive) paperTheme.accent.copy(alpha = 0.6f) else paperTheme.text.copy(alpha = 0.08f),
-                                                shape = shape,
-                                            )
-                                            .clickable {
-                                                showToc = false
-                                                val paraIdx = chapterParaIndex(marker)
-                                                val targetLazyIndex = if (state.paragraphs.isNotEmpty()) paraIdx + 1 else 0
-                                                scope.launch { listState.scrollToItem(targetLazyIndex) }
-                                            }
-                                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                    ) {
+                        AnimatedContent(
+                            targetState = tocTab,
+                            transitionSpec = {
+                                fadeIn(tween(if (reducedMotion) 1 else 160)) togetherWith
+                                    fadeOut(tween(if (reducedMotion) 1 else 140))
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                            label = "novelTocTabContent",
+                        ) { tab ->
+                            if (tab == 0) {
+                                if (state.chapters.isEmpty()) {
+                                    Box(
+                                        modifier = Modifier.fillMaxSize().padding(24.dp),
+                                        contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
-                                            text = marker.name,
-                                            color = if (isActive) paperTheme.accent else paperTheme.text,
-                                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                                            text = "本卷暂无细分章节标记，请切换至「全书分卷」",
                                             style = MaterialTheme.typography.bodyMedium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
+                                            color = paperTheme.text.copy(alpha = 0.72f),
+                                            textAlign = TextAlign.Center,
                                         )
-                                        if (isActive) {
-                                            Text(
-                                                text = "当前",
-                                                color = paperTheme.accent,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                            )
+                                    }
+                                } else {
+                                    val currentMarkerIdx = remember(state.chapters, currentSubChapterName) {
+                                        state.chapters.indexOfFirst { it.name == currentSubChapterName }
+                                    }
+                                    LaunchedEffect(Unit) {
+                                        if (currentMarkerIdx >= 0) {
+                                            subChapterListState.scrollToItem((currentMarkerIdx - 2).coerceAtLeast(0))
+                                        }
+                                    }
+                                    Column(modifier = Modifier.fillMaxSize()) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(end = 12.dp),
+                                            horizontalArrangement = Arrangement.End,
+                                        ) {
+                                            TextButton(
+                                                onClick = {
+                                                    if (currentMarkerIdx >= 0) {
+                                                        scope.launch {
+                                                            if (reducedMotion) {
+                                                                subChapterListState.scrollToItem((currentMarkerIdx - 2).coerceAtLeast(0))
+                                                            } else {
+                                                                subChapterListState.animateScrollToItem((currentMarkerIdx - 2).coerceAtLeast(0))
+                                                            }
+                                                        }
+                                                    }
+                                                },
+                                                enabled = currentMarkerIdx >= 0,
+                                                modifier = Modifier.heightIn(min = 48.dp),
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.MyLocation,
+                                                    contentDescription = null,
+                                                    tint = paperTheme.accent,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                                Spacer(Modifier.width(6.dp))
+                                                Text("定位当前位置", color = paperTheme.accent)
+                                            }
+                                        }
+                                        LazyColumn(
+                                            state = subChapterListState,
+                                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .weight(1f),
+                                        ) {
+                                            itemsIndexed(
+                                                items = state.chapters,
+                                                key = { _, marker -> "${chapterParaIndex(marker)}_${marker.name}" },
+                                                contentType = { _, _ -> "novel_toc_chapter" },
+                                            ) { _, marker ->
+                                                val isActive = marker.name == currentSubChapterName
+                                                val shape = RoundedCornerShape(12.dp)
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .heightIn(min = 52.dp)
+                                                        .semantics(mergeDescendants = true) { selected = isActive }
+                                                        .clip(shape)
+                                                        .background(if (isActive) paperTheme.accent.copy(alpha = 0.16f) else paperTheme.card)
+                                                        .border(
+                                                            width = if (isActive) 1.dp else 0.5.dp,
+                                                            color = if (isActive) paperTheme.accent.copy(alpha = 0.6f) else paperTheme.text.copy(alpha = 0.08f),
+                                                            shape = shape,
+                                                        )
+                                                        .clickable {
+                                                            closeTocSheet()
+                                                            val paraIdx = chapterParaIndex(marker)
+                                                            val targetLazyIndex = if (state.paragraphs.isNotEmpty()) paraIdx + 1 else 0
+                                                            scope.launch { listState.scrollToItem(targetLazyIndex) }
+                                                        }
+                                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                ) {
+                                                    Text(
+                                                        text = marker.name,
+                                                        color = if (isActive) paperTheme.accent else paperTheme.text,
+                                                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f),
+                                                    )
+                                                    if (isActive) {
+                                                        Text(
+                                                            text = "当前",
+                                                            color = paperTheme.accent,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = FontWeight.Bold,
+                                                        )
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
-                            }
-                        }
-                    } else {
-                        val volListState = rememberLazyListState()
-                        val curVolIdx = remember(allVolumeIds, state.currentVolumeId) {
-                            allVolumeIds.indexOf(state.currentVolumeId)
-                        }
-                        LaunchedEffect(tocTab, curVolIdx) {
-                            if (tocTab == 1 && curVolIdx >= 0) {
-                                volListState.scrollToItem((curVolIdx - 2).coerceAtLeast(0))
-                            }
-                        }
-                        LazyColumn(
-                            state = volListState,
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
-                            itemsIndexed(allVolumeIds) { idx, vid ->
-                                val vname = allVolumeNames.getOrElse(idx) { "第 ${idx + 1} 卷" }
-                                val isCurrent = vid == state.currentVolumeId
-                                val shape = RoundedCornerShape(12.dp)
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(shape)
-                                        .background(if (isCurrent) paperTheme.accent.copy(alpha = 0.16f) else paperTheme.card)
-                                        .border(
-                                            width = if (isCurrent) 1.dp else 0.5.dp,
-                                            color = if (isCurrent) paperTheme.accent.copy(alpha = 0.6f) else paperTheme.text.copy(alpha = 0.08f),
-                                            shape = shape,
-                                        )
-                                        .clickable {
-                                            showToc = false
-                                            if (!isCurrent) {
-                                                flushCurrentProgress()
-                                                screenModel.loadVolume(vid, vname)
-                                            }
-                                        }
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                            } else {
+                                LaunchedEffect(curVolIdx) {
+                                    if (curVolIdx >= 0) {
+                                        volListState.scrollToItem((curVolIdx - 2).coerceAtLeast(0))
+                                    }
+                                }
+                                LazyColumn(
+                                    state = volListState,
+                                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxSize(),
                                 ) {
-                                    Text(
-                                        text = vname,
-                                        color = if (isCurrent) paperTheme.accent else paperTheme.text,
-                                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    if (isCurrent) {
-                                        Surface(shape = CircleShape, color = paperTheme.accent) {
+                                    itemsIndexed(
+                                        items = allVolumeIds,
+                                        key = { _, vid -> vid },
+                                        contentType = { _, _ -> "novel_toc_volume" },
+                                    ) { idx, vid ->
+                                        val vname = allVolumeNames.getOrElse(idx) { "第 ${idx + 1} 卷" }
+                                        val isCurrent = vid == state.currentVolumeId
+                                        val shape = RoundedCornerShape(12.dp)
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 52.dp)
+                                                .semantics(mergeDescendants = true) { selected = isCurrent }
+                                                .clip(shape)
+                                                .background(if (isCurrent) paperTheme.accent.copy(alpha = 0.16f) else paperTheme.card)
+                                                .border(
+                                                    width = if (isCurrent) 1.dp else 0.5.dp,
+                                                    color = if (isCurrent) paperTheme.accent.copy(alpha = 0.6f) else paperTheme.text.copy(alpha = 0.08f),
+                                                    shape = shape,
+                                                )
+                                                .clickable {
+                                                    closeTocSheet()
+                                                    if (!isCurrent) {
+                                                        flushCurrentProgress()
+                                                        screenModel.loadVolume(vid, vname)
+                                                    }
+                                                }
+                                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
                                             Text(
-                                                text = "当前",
-                                                color = onAccentColor,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                                text = vname,
+                                                color = if (isCurrent) paperTheme.accent else paperTheme.text,
+                                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f),
                                             )
+                                            if (isCurrent) {
+                                                Surface(shape = CircleShape, color = paperTheme.accent) {
+                                                    Text(
+                                                        text = "当前",
+                                                        color = onAccentColor,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -1238,98 +1386,70 @@ class NovelReaderScreen(
 @Composable
 private fun NovelThemedBottomSheet(
     paperTheme: NovelPaperTheme,
-    isLightPaper: Boolean,
     onDismissRequest: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val windowLayout = LocalCmWindowLayout.current
-    if (windowLayout.useSideSheet) {
-        val panelShape = RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)
-        Dialog(
-            onDismissRequest = onDismissRequest,
-            properties = DialogProperties(
-                usePlatformDefaultWidth = false,
-                decorFitsSystemWindows = false,
-            ),
-        ) {
-            val view = LocalView.current
-            SideEffect {
-                val dialogWindow = (view.parent as? DialogWindowProvider)?.window
-                if (dialogWindow != null) {
-                    @Suppress("DEPRECATION")
-                    dialogWindow.navigationBarColor = AndroidColor.TRANSPARENT
-                    @Suppress("DEPRECATION")
-                    dialogWindow.statusBarColor = AndroidColor.TRANSPARENT
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        dialogWindow.isNavigationBarContrastEnforced = false
-                    }
-                    val controller = WindowCompat.getInsetsController(dialogWindow, view)
-                    controller.isAppearanceLightNavigationBars = isLightPaper
-                    controller.isAppearanceLightStatusBars = isLightPaper
-                }
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.36f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismissRequest,
-                    ),
-            ) {
-                Surface(
-                    shape = panelShape,
-                    color = paperTheme.bar.copy(alpha = 1f),
-                    contentColor = paperTheme.text,
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .width(windowLayout.sideSheetWidth)
-                        .fillMaxHeight()
-                        .border(0.75.dp, paperTheme.text.copy(alpha = 0.10f), panelShape)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {},
-                        ),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .statusBarsPadding()
-                            .navigationBarsPadding()
-                            .padding(top = 12.dp),
-                        content = content,
-                    )
-                }
-            }
-        }
-        return
-    }
-
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
+    CmAdaptiveSheet(
         onDismissRequest = onDismissRequest,
-        sheetState = sheetState,
         containerColor = paperTheme.bar.copy(alpha = 1f),
         contentColor = paperTheme.text,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        imePadding = true,
     ) {
-        val view = LocalView.current
-        SideEffect {
-            val dialogWindow = (view.parent as? DialogWindowProvider)?.window
-            if (dialogWindow != null) {
-                @Suppress("DEPRECATION")
-                dialogWindow.navigationBarColor = AndroidColor.TRANSPARENT
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    dialogWindow.isNavigationBarContrastEnforced = false
-                }
-                val controller = WindowCompat.getInsetsController(dialogWindow, view)
-                controller.isAppearanceLightNavigationBars = isLightPaper
-                controller.isAppearanceLightStatusBars = isLightPaper
+        NovelPaperScope(paperTheme = paperTheme) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                content()
             }
         }
-        content()
+    }
+}
+
+@Composable
+private fun NovelPaperScope(
+    paperTheme: NovelPaperTheme,
+    content: @Composable () -> Unit,
+) {
+    val base = MaterialTheme.colorScheme
+    val isLight = paperTheme.background.luminance() > 0.5f
+    val unselectedChipBg = if (isLight) {
+        Color.Black.copy(alpha = 0.055f).compositeOver(paperTheme.card)
+    } else {
+        Color.White.copy(alpha = 0.09f).compositeOver(paperTheme.card)
+    }
+    val selectedChipBg = paperTheme.accent
+        .copy(alpha = if (isLight) 0.15f else 0.30f)
+        .compositeOver(paperTheme.card)
+    val selectedChipFg = if (isLight) paperTheme.accent else paperTheme.text
+    val paperScheme: ColorScheme = base.copy(
+        primary = paperTheme.accent,
+        onPrimary = if (paperTheme.accent.luminance() > 0.45f) Color(0xFF002F57) else Color.White,
+        primaryContainer = selectedChipBg,
+        onPrimaryContainer = selectedChipFg,
+        secondaryContainer = selectedChipBg,
+        onSecondaryContainer = selectedChipFg,
+        surface = paperTheme.card,
+        surfaceContainerLowest = paperTheme.card,
+        surfaceContainerLow = paperTheme.card,
+        surfaceContainer = paperTheme.card,
+        surfaceContainerHigh = unselectedChipBg,
+        surfaceContainerHighest = unselectedChipBg,
+        surfaceVariant = if (isLight) {
+            Color.Black.copy(alpha = 0.12f).compositeOver(paperTheme.card)
+        } else {
+            Color.White.copy(alpha = 0.16f).compositeOver(paperTheme.card)
+        },
+        onSurface = paperTheme.text,
+        onSurfaceVariant = paperTheme.text.copy(alpha = 0.78f),
+        background = paperTheme.background,
+        onBackground = paperTheme.text,
+        outline = paperTheme.text.copy(alpha = 0.3f),
+        outlineVariant = paperTheme.text.copy(alpha = 0.14f),
+    )
+    val paperCmColors = rememberCmColors(paperScheme, !isLight)
+    CompositionLocalProvider(
+        LocalCmIsDark provides !isLight,
+        LocalCmColors provides paperCmColors,
+    ) {
+        MaterialTheme(colorScheme = paperScheme, content = content)
     }
 }
 
@@ -1405,6 +1525,8 @@ private fun NovelDockButton(
 ) {
     Column(
         modifier = modifier
+            .heightIn(min = 52.dp)
+            .semantics(mergeDescendants = true) {}
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 7.dp, horizontal = 4.dp),
@@ -1413,7 +1535,7 @@ private fun NovelDockButton(
     ) {
         Icon(
             imageVector = icon,
-            contentDescription = label,
+            contentDescription = null,
             tint = textColor.copy(alpha = 0.9f),
             modifier = Modifier.size(20.dp),
         )

@@ -1,15 +1,21 @@
 package app.copymanga.client.ui.discover
 
-import app.copymanga.client.util.adaptiveCardMinWidth
+import app.copymanga.core.design.CmCoverGridCells
+import app.copymanga.core.design.CmCoverGridSkeleton
+import app.copymanga.core.design.CmListSkeleton
+import app.copymanga.core.design.LocalCmFeedback
+import app.copymanga.core.design.LocalCmReducedMotion
+import app.copymanga.core.design.LocalCmWindowLayout
+import app.copymanga.core.design.cmItemFadeSpec
+import app.copymanga.core.design.cmItemPlacementSpec
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.runtime.LaunchedEffect
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -27,7 +33,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
@@ -40,18 +45,17 @@ import app.copymanga.client.util.CmScreen as Screen
 import app.copymanga.core.network.api.CopyMangaApiService
 import app.copymanga.core.network.dto.ComicSummaryDto
 import app.copymanga.client.ui.CopyMangaNavigator
-import app.copymanga.client.ui.components.CmLargeTopBar
-import app.copymanga.client.ui.components.CmLazyGridPaginationEffect
-import app.copymanga.client.ui.components.CmLazyListPaginationEffect
-import app.copymanga.client.ui.components.CmLoading
-import app.copymanga.client.ui.components.CmPaginationFooter
+import app.copymanga.core.design.CmLargeTopBar
+import app.copymanga.core.design.CmLazyGridPaginationEffect
+import app.copymanga.core.design.CmLazyListPaginationEffect
+import app.copymanga.core.design.CmPaginationFooter
 import kotlinx.coroutines.Job
-import app.copymanga.client.ui.components.CopyMangaCoverCard
-import app.copymanga.client.ui.components.CopyMangaEmptyView
-import app.copymanga.client.ui.components.CopyMangaErrorView
-import app.copymanga.client.ui.components.CopyMangaListItemCard
-import app.copymanga.client.ui.components.CopyMangaViewModeToggleButton
-import app.copymanga.client.ui.components.formatPopularCount
+import app.copymanga.core.design.CopyMangaCoverCard
+import app.copymanga.core.design.CopyMangaEmptyView
+import app.copymanga.core.design.CopyMangaErrorView
+import app.copymanga.core.design.CopyMangaListItemCard
+import app.copymanga.core.design.CopyMangaViewModeToggleButton
+import app.copymanga.core.design.formatPopularCount
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import app.copymanga.client.util.koinGet
@@ -72,7 +76,7 @@ class CopyMangaCollectionScreen(
     private val collectionType: CopyMangaCollectionType,
 ) : Screen() {
 
-    @OptIn(ExperimentalMaterial3Api::class)
+    @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
@@ -81,6 +85,13 @@ class CopyMangaCollectionScreen(
             CopyMangaCollectionScreenModel(collectionType)
         }
         val state by screenModel.state.collectAsState()
+        val feedback = LocalCmFeedback.current
+        val reducedMotion = LocalCmReducedMotion.current
+        val windowLayout = LocalCmWindowLayout.current
+        LaunchedEffect(state.error) {
+            val err = state.error
+            if (err != null && state.comics.isNotEmpty()) feedback.show("刷新失败：$err")
+        }
         var isListMode by rememberSaveable(collectionType.name) { mutableStateOf(false) }
         val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
@@ -109,9 +120,8 @@ class CopyMangaCollectionScreen(
             ) {
                 when {
                     state.isLoading && state.comics.isEmpty() -> {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CmLoading()
-                        }
+                        if (isListMode) CmListSkeleton(modifier = Modifier.fillMaxSize())
+                        else CmCoverGridSkeleton(modifier = Modifier.fillMaxSize())
                     }
                     state.error != null && state.comics.isEmpty() -> {
                         CopyMangaErrorView(
@@ -134,11 +144,15 @@ class CopyMangaCollectionScreen(
                         )
                         LazyColumn(
                             state = listState,
-                            contentPadding = PaddingValues(16.dp),
+                            contentPadding = PaddingValues(windowLayout.horizontalPadding),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.fillMaxSize(),
                         ) {
-                            itemsIndexed(state.comics, key = { idx, comic -> comic.pathWord.ifBlank { "c_$idx" } }) { _, comic ->
+                            itemsIndexed(
+                                state.comics,
+                                key = { idx, comic -> comic.pathWord.ifBlank { "c_$idx" } },
+                                contentType = { _, _ -> "collection_item" },
+                            ) { _, comic ->
                                 CopyMangaListItemCard(
                                     title = comic.name,
                                     coverUrl = comic.cover,
@@ -149,6 +163,11 @@ class CopyMangaCollectionScreen(
                                     onClick = {
                                         scope.launch { CopyMangaNavigator.openComic(navigator, comic) }
                                     },
+                                    modifier = Modifier.animateItem(
+                                        cmItemFadeSpec(reducedMotion),
+                                        cmItemPlacementSpec(reducedMotion),
+                                        cmItemFadeSpec(reducedMotion),
+                                    ),
                                 )
                             }
                             if (state.isLoading || state.paginationError != null) {
@@ -173,13 +192,17 @@ class CopyMangaCollectionScreen(
                         )
                         LazyVerticalGrid(
                             state = gridState,
-                            columns = GridCells.Adaptive(minSize = adaptiveCardMinWidth()),
-                            contentPadding = PaddingValues(16.dp),
+                            columns = CmCoverGridCells(),
+                            contentPadding = PaddingValues(windowLayout.horizontalPadding),
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.fillMaxSize(),
                         ) {
-                            itemsIndexed(state.comics, key = { idx, comic -> comic.pathWord.ifBlank { "c_$idx" } }) { _, comic ->
+                            itemsIndexed(
+                                state.comics,
+                                key = { idx, comic -> comic.pathWord.ifBlank { "c_$idx" } },
+                                contentType = { _, _ -> "collection_item" },
+                            ) { _, comic ->
                                 CopyMangaCoverCard(
                                     title = comic.name,
                                     coverUrl = comic.cover,
@@ -189,6 +212,11 @@ class CopyMangaCollectionScreen(
                                     onClick = {
                                         scope.launch { CopyMangaNavigator.openComic(navigator, comic) }
                                     },
+                                    modifier = Modifier.animateItem(
+                                        cmItemFadeSpec(reducedMotion),
+                                        cmItemPlacementSpec(reducedMotion),
+                                        cmItemFadeSpec(reducedMotion),
+                                    ),
                                 )
                             }
                             if (state.isLoading || state.paginationError != null) {

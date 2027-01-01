@@ -1,6 +1,8 @@
 package app.copymanga.client.ui.media
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -31,28 +33,30 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
-import app.copymanga.client.util.CmTab as Tab
-import app.copymanga.client.util.isTabletUi
 import app.copymanga.client.ui.cartoon.CartoonHomeContent
 import app.copymanga.client.ui.cartoon.CartoonHomeScreenModel
-import app.copymanga.client.ui.components.CmGlassIconButton
-import app.copymanga.client.ui.components.CmGlassTopBar
-import app.copymanga.client.ui.components.CmImmersiveTab
-import app.copymanga.client.ui.components.CmSegmentedTabs
-import app.copymanga.client.ui.components.LocalCmBottomBarPadding
-import app.copymanga.client.ui.design.CmSpace
 import app.copymanga.client.ui.discover.CopyMangaSearchCategory
 import app.copymanga.client.ui.discover.CopyMangaSearchScreen
 import app.copymanga.client.ui.novel.NovelHomeContent
 import app.copymanga.client.ui.novel.NovelHomeScreenModel
 import app.copymanga.client.ui.portrait.PortraitHomeContent
 import app.copymanga.client.ui.portrait.PortraitHomeScreenModel
+import app.copymanga.client.util.CmTab as Tab
+import app.copymanga.client.util.CmTabScrollBus
+import app.copymanga.client.util.pushOnce
+import app.copymanga.core.design.CmGlassIconButton
+import app.copymanga.core.design.CmGlassTopBar
+import app.copymanga.core.design.CmImmersiveTab
+import app.copymanga.core.design.CmSegmentedTabs
+import app.copymanga.core.design.CmSpace
+import app.copymanga.core.design.LocalCmBottomBarPadding
+import app.copymanga.core.design.LocalCmReducedMotion
+import app.copymanga.core.design.LocalCmWindowLayout
 import kotlinx.coroutines.launch
 
 data object CopyMangaMediaHubTab : Tab, CmImmersiveTab {
@@ -75,28 +79,25 @@ data object CopyMangaMediaHubTab : Tab, CmImmersiveTab {
     @Volatile
     private var activeSegmentIndex: Int = 0
 
-    override suspend fun onReselect(navigator: Navigator) {
-        val cat = when (activeSegmentIndex) {
-            1 -> CopyMangaSearchCategory.CARTOON
-            2 -> CopyMangaSearchCategory.PORTRAIT
-            else -> CopyMangaSearchCategory.NOVEL
-        }
-        navigator.push(CopyMangaSearchScreen(initialCategory = cat))
-    }
-
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val scope = rememberCoroutineScope()
+        val reducedMotion = LocalCmReducedMotion.current
+        val windowLayout = LocalCmWindowLayout.current
         val segments = remember { listOf("轻小说", "动画番剧", "写真画集") }
         val pagerState = rememberPagerState(initialPage = 0, pageCount = { segments.size })
         val tabHazeState = remember { HazeState() }
-        var topBarHeight by remember { mutableStateOf(88.dp) }
+        var topBarHeight by remember { mutableStateOf(78.dp) }
         val bottomBarPadding = LocalCmBottomBarPadding.current
 
         val novelModel = rememberScreenModel { NovelHomeScreenModel() }
         val cartoonModel = rememberScreenModel { CartoonHomeScreenModel() }
         val portraitModel = rememberScreenModel { PortraitHomeScreenModel() }
+
+        val novelGridState = rememberLazyGridState()
+        val cartoonGridState = rememberLazyGridState()
+        val portraitStaggeredState = rememberLazyStaggeredGridState()
 
         LaunchedEffect(pagerState.currentPage) {
             activeSegmentIndex = pagerState.currentPage
@@ -104,6 +105,18 @@ data object CopyMangaMediaHubTab : Tab, CmImmersiveTab {
                 0 -> novelModel.ensureLoaded()
                 1 -> cartoonModel.ensureLoaded()
                 else -> portraitModel.ensureLoaded()
+            }
+        }
+
+        LaunchedEffect(key, pagerState, reducedMotion) {
+            CmTabScrollBus.events.collect { eventKey ->
+                if (eventKey == key) {
+                    when (pagerState.currentPage) {
+                        0 -> if (reducedMotion) novelGridState.scrollToItem(0) else novelGridState.animateScrollToItem(0)
+                        1 -> if (reducedMotion) cartoonGridState.scrollToItem(0) else cartoonGridState.animateScrollToItem(0)
+                        else -> if (reducedMotion) portraitStaggeredState.scrollToItem(0) else portraitStaggeredState.animateScrollToItem(0)
+                    }
+                }
             }
         }
 
@@ -124,16 +137,19 @@ data object CopyMangaMediaHubTab : Tab, CmImmersiveTab {
                         screenModel = novelModel,
                         topPadding = topBarHeight,
                         bottomPadding = bottomBarPadding,
+                        externalGridState = novelGridState,
                     )
                     1 -> CartoonHomeContent(
                         screenModel = cartoonModel,
                         topPadding = topBarHeight,
                         bottomPadding = bottomBarPadding,
+                        externalGridState = cartoonGridState,
                     )
                     else -> PortraitHomeContent(
                         screenModel = portraitModel,
                         topPadding = topBarHeight,
                         bottomPadding = bottomBarPadding,
+                        externalStaggeredState = portraitStaggeredState,
                     )
                 }
             }
@@ -143,13 +159,13 @@ data object CopyMangaMediaHubTab : Tab, CmImmersiveTab {
                 onHeightChanged = { if (it > 0.dp) topBarHeight = it },
                 modifier = Modifier.align(Alignment.TopCenter),
             ) {
-                val isTablet = isTabletUi()
+                val isTablet = windowLayout.isTablet
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = if (isTablet) CmSpace.lg else CmSpace.md, vertical = 10.dp),
+                        .padding(horizontal = if (isTablet) CmSpace.lg else CmSpace.md, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     CmSegmentedTabs(
                         tabs = segments,
@@ -167,14 +183,14 @@ data object CopyMangaMediaHubTab : Tab, CmImmersiveTab {
                                 1 -> CopyMangaSearchCategory.CARTOON
                                 else -> CopyMangaSearchCategory.PORTRAIT
                             }
-                            navigator.push(CopyMangaSearchScreen(initialCategory = cat))
+                            navigator.pushOnce(CopyMangaSearchScreen(initialCategory = cat))
                         },
-                        hazeState = tabHazeState,
-                        size = 40.dp,
+                        hazeState = null,
+                        size = 38.dp,
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Search,
-                            contentDescription = "搜索",
+                            contentDescription = "搜索当前分类",
                             tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(20.dp),
                         )

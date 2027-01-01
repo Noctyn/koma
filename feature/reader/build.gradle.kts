@@ -6,6 +6,12 @@ plugins {
 android {
     namespace = "app.copymanga.feature.reader"
 
+    testOptions {
+        unitTests.all {
+            it.useJUnitPlatform()
+        }
+    }
+
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }
@@ -34,6 +40,7 @@ kotlin {
 dependencies {
     coreLibraryDesugaring(libs.android.desugar)
 
+    implementation(projects.core.design)
     implementation(projects.core.network)
     implementation(projects.core.data)
 
@@ -56,4 +63,7 @@ dependencies {
     implementation(libs.directionalViewPager)
     implementation(libs.bundles.koin)
     implementation(libs.timber)
+
+    testImplementation(libs.bundles.test)
+    testRuntimeOnly(libs.junit.platform.launcher)
 }

@@ -11,7 +11,7 @@ import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import app.copymanga.client.util.CmScreen as Screen
-import app.copymanga.client.ui.components.CmLargeTopBar
+import app.copymanga.core.design.CmLargeTopBar
 
 class CopyMangaRankScreen : Screen() {
 

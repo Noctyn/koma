@@ -52,6 +52,30 @@ class ChapterStorage(context: Context) {
             .orEmpty()
     }
 
+    /**
+         * Returns Pair(completeOfflineChapterCount, totalOfflineBytes) on the calling thread.
+         * Call from an IO dispatcher. Never mutates files.
+         */
+    fun getOfflineStorageSummary(): Pair<Int, Long> {
+        val root = offlineRoot
+        if (!root.exists()) return 0 to 0L
+        var chapterCount = 0
+        var totalBytes = 0L
+        root.listFiles()?.forEach { comicDir ->
+            if (comicDir.isDirectory) {
+                comicDir.listFiles()?.forEach { chapterDir ->
+                    if (chapterDir.isDirectory) {
+                        if (File(chapterDir, COMPLETE_MARKER).exists()) chapterCount++
+                        chapterDir.walkTopDown().forEach { f ->
+                            if (f.isFile) totalBytes += f.length()
+                        }
+                    }
+                }
+            }
+        }
+        return chapterCount to totalBytes
+    }
+
     fun markChapterComplete(comicPathWord: String, chapterUuid: String) {
         val dir = getOfflineChapterDir(comicPathWord, chapterUuid).apply { mkdirs() }
         File(dir, COMPLETE_MARKER).writeText(System.currentTimeMillis().toString())

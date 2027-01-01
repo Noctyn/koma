@@ -1,0 +1,82 @@
+package app.copymanga.client.ui.bookshelf
+
+import app.copymanga.core.data.db.Bookshelf_item
+import app.copymanga.core.data.repository.MediaType
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Test
+
+class BookshelfLogicTest {
+
+    private fun item(
+        path: String,
+        title: String = path,
+        media: MediaType = MediaType.COMIC,
+        categoryId: Long = 0L,
+        addedAt: Long = 0L,
+        updatedAt: Long = 0L,
+    ) = Bookshelf_item(
+        media_type = media.value,
+        path_word = path,
+        uuid = "",
+        title = title,
+        cover = "",
+        author = "",
+        status = 0L,
+        favorite = 1L,
+        category_id = categoryId,
+        last_chapter_name = "",
+        added_at = addedAt,
+        updated_at = updatedAt,
+    )
+
+    @Test
+    fun categoryValidationRejectsBlankTooLongReservedAndDuplicates() {
+        assertNotNull(validateCategoryName("   ", emptyList()))
+        assertNotNull(validateCategoryName("这是一个超过十二个字长度的分组名字", emptyList()))
+        assertNotNull(validateCategoryName("全部", emptyList()))
+        assertNotNull(validateCategoryName("未分组", emptyList()))
+        assertNotNull(validateCategoryName("追漫", listOf("追漫")))
+        assertNull(validateCategoryName("追漫", listOf("追漫组"), selfCurrentName = "追漫组"))
+        assertNull(validateCategoryName("热血", listOf("日常", "恋爱")))
+        assertNull(validateCategoryName("新名字", listOf("旧名字", "追漫"), selfCurrentName = "旧名字"))
+        assertNotNull(validateCategoryName("追漫", listOf("旧名字", "追漫"), selfCurrentName = "旧名字"))
+    }
+
+    @Test
+    fun filterAppliesCategoryOrthogonallyWithTypeAndQuery() {
+        val items = listOf(
+            item("a", "海贼王", MediaType.COMIC, categoryId = 1L, addedAt = 10),
+            item("b", "孤独摇滚", MediaType.COMIC, categoryId = 2L, addedAt = 20),
+            item("c", "物语", MediaType.NOVEL, categoryId = 1L, addedAt = 30),
+        )
+        val cat1Comics = filterBookshelfItems(items, MediaType.COMIC, false, 1L, "")
+        assertEquals(listOf("a"), cat1Comics.map { it.path_word })
+        val ungrouped = filterBookshelfItems(items, null, false, 0L, "")
+        assertEquals(emptyList<String>(), ungrouped.map { it.path_word })
+        val hideHub = filterBookshelfItems(items, MediaType.NOVEL, true, null, "")
+        assertEquals(listOf("a", "b"), hideHub.map { it.path_word })
+        val search = filterBookshelfItems(items, null, false, null, "海贼")
+        assertEquals(listOf("a"), search.map { it.path_word })
+    }
+
+    @Test
+    fun sortModesOrderByUpdatedAddedAndTitle() {
+        val items = listOf(
+            item("a", "乙", addedAt = 1L, updatedAt = 30L),
+            item("b", "甲", addedAt = 3L, updatedAt = 10L),
+            item("c", "丙", addedAt = 2L, updatedAt = 20L),
+        )
+        assertEquals(listOf("a", "c", "b"), sortBookshelfItems(items, BookshelfSortMode.UPDATED).map { it.path_word })
+        assertEquals(listOf("b", "c", "a"), sortBookshelfItems(items, BookshelfSortMode.ADDED).map { it.path_word })
+        val byTitle = sortBookshelfItems(items, BookshelfSortMode.TITLE).map { it.title }
+        assertEquals(listOf("丙", "甲", "乙").sortedWith(CollatorHolder.chinese), byTitle)
+    }
+
+    private object CollatorHolder {
+        val chinese: Comparator<String> = Comparator { x, y ->
+            java.text.Collator.getInstance(java.util.Locale.SIMPLIFIED_CHINESE).compare(x, y)
+        }
+    }
+}

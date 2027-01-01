@@ -1,0 +1,565 @@
+package app.copymanga.core.design
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+@Composable
+internal fun CmSkeletonCard(
+    modifier: Modifier = Modifier,
+    shape: RoundedCornerShape = RoundedCornerShape(CmRadius.lg),
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        shape = shape,
+        color = cardContainerColor(),
+        border = BorderStroke(0.5.dp, cardBorderColor()),
+        tonalElevation = 0.dp,
+        modifier = modifier,
+    ) {
+        content()
+    }
+}
+
+/**
+ * Mirrors CopyMangaCoverCard exactly:
+ * cover (aspectRatio, CmRadius.md) + 6dp + 2-line title (40dp slot) + 2dp + meta (20dp slot) = 68dp text block.
+ */
+@Composable
+internal fun CmCoverCardSkeletonItem(
+    aspectRatio: Float = 0.72f,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        CopyMangaShimmerBlock(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(aspectRatio),
+            shape = RoundedCornerShape(CmRadius.md),
+        )
+        Spacer(Modifier.height(6.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(40.dp)
+                .padding(horizontal = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+        ) {
+            CopyMangaShimmerBlock(
+                modifier = Modifier.fillMaxWidth(0.96f).height(13.dp),
+                shape = RoundedCornerShape(CmRadius.xs),
+            )
+            CopyMangaShimmerBlock(
+                modifier = Modifier.fillMaxWidth(0.72f).height(13.dp),
+                shape = RoundedCornerShape(CmRadius.xs),
+            )
+        }
+        Spacer(Modifier.height(2.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(20.dp)
+                .padding(horizontal = 2.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            CopyMangaShimmerBlock(
+                modifier = Modifier.fillMaxWidth(0.56f).height(12.dp),
+                shape = RoundedCornerShape(CmRadius.xs),
+            )
+        }
+    }
+}
+
+/**
+ * Cover grid skeleton matching CmCoverGridCells (GridCells.Adaptive) column count when columns is null.
+ */
+@Composable
+fun CmCoverGridSkeleton(
+    modifier: Modifier = Modifier,
+    columns: Int? = null,
+    rows: Int = 4,
+    horizontalPadding: Dp = LocalCmWindowLayout.current.horizontalPadding,
+    topPadding: Dp = 0.dp,
+    aspectRatio: Float = 0.72f,
+    minCellWidth: Dp? = null,
+) {
+    val windowLayout = LocalCmWindowLayout.current
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .clipToBounds(),
+    ) {
+        val spacing = windowLayout.gridSpacing
+        val resolvedCols = columns ?: run {
+            val available = (maxWidth - horizontalPadding * 2).coerceAtLeast(0.dp)
+            val minW = minCellWidth ?: windowLayout.adaptiveCardMinWidth()
+            ((available.value + spacing.value) / (minW.value + spacing.value)).toInt().coerceAtLeast(1)
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = horizontalPadding,
+                    end = horizontalPadding,
+                    top = topPadding,
+                ),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            repeat(rows) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing),
+                ) {
+                    repeat(resolvedCols) {
+                        CmCoverCardSkeletonItem(
+                            aspectRatio = aspectRatio,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * List skeleton mirroring CopyMangaListItemCard (Surface CmRadius.lg, 10dp padding, 64dp cover, 12dp gap).
+ */
+@Composable
+fun CmListSkeleton(
+    modifier: Modifier = Modifier,
+    itemCount: Int = 8,
+    horizontalPadding: Dp = LocalCmWindowLayout.current.horizontalPadding,
+    coverAspectRatio: Float = 0.72f,
+    showCover: Boolean = true,
+    showBadge: Boolean = true,
+    cardPadding: Dp = 10.dp,
+    itemSpacing: Dp = 10.dp,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clipToBounds()
+            .padding(horizontal = horizontalPadding),
+        verticalArrangement = Arrangement.spacedBy(itemSpacing),
+    ) {
+        repeat(itemCount) {
+            CmSkeletonCard(shape = RoundedCornerShape(CmRadius.lg)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(cardPadding),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (showCover) {
+                        CopyMangaShimmerBlock(
+                            modifier = Modifier
+                                .width(64.dp)
+                                .aspectRatio(coverAspectRatio),
+                            shape = RoundedCornerShape(CmRadius.sm),
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        CopyMangaShimmerBlock(
+                            modifier = Modifier.fillMaxWidth(if (showCover) 0.85f else 0.72f).height(17.dp),
+                            shape = RoundedCornerShape(CmRadius.xs),
+                        )
+                        CopyMangaShimmerBlock(
+                            modifier = Modifier.fillMaxWidth(0.55f).height(14.dp),
+                            shape = RoundedCornerShape(CmRadius.xs),
+                        )
+                        if (showBadge) {
+                            CopyMangaShimmerBlock(
+                                modifier = Modifier.width(86.dp).height(20.dp),
+                                shape = CircleShape,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Rank list skeleton mirroring the ranking podium/standard cards (34dp rank + cover + meta + progress bar).
+ */
+@Composable
+fun CmRankListSkeleton(
+    modifier: Modifier = Modifier,
+    itemCount: Int = 8,
+    horizontalPadding: Dp = LocalCmWindowLayout.current.horizontalPadding,
+    columns: Int = 1,
+) {
+    val resolvedCols = columns.coerceAtLeast(1)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clipToBounds()
+            .padding(horizontal = horizontalPadding),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        repeat(itemCount / resolvedCols) { rowIdx ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                repeat(resolvedCols) { colIdx ->
+                    val index = rowIdx * resolvedCols + colIdx
+                    CmSkeletonCard(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(CmRadius.lg),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            CopyMangaShimmerBlock(
+                                modifier = Modifier
+                                    .width(34.dp)
+                                    .height(26.dp),
+                                shape = RoundedCornerShape(CmRadius.xs),
+                            )
+                            CopyMangaShimmerBlock(
+                                modifier = Modifier
+                                    .width(64.dp)
+                                    .aspectRatio(0.72f),
+                                shape = RoundedCornerShape(CmRadius.sm),
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                CopyMangaShimmerBlock(
+                                    modifier = Modifier.fillMaxWidth(0.85f).height(17.dp),
+                                    shape = RoundedCornerShape(CmRadius.xs),
+                                )
+                                CopyMangaShimmerBlock(
+                                    modifier = Modifier.fillMaxWidth(0.52f).height(13.dp),
+                                    shape = RoundedCornerShape(CmRadius.xs),
+                                )
+                                CopyMangaShimmerBlock(
+                                    modifier = Modifier.width(64.dp).height(12.dp),
+                                    shape = RoundedCornerShape(CmRadius.xs),
+                                )
+                                CopyMangaShimmerBlock(
+                                    modifier = Modifier.fillMaxWidth().height(4.dp),
+                                    shape = CircleShape,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Unified animated comment / roast card skeleton mirroring CommentCardItem.
+ */
+@Composable
+fun CmCommentListSkeleton(
+    modifier: Modifier = Modifier,
+    itemCount: Int = 6,
+    horizontalPadding: Dp = LocalCmWindowLayout.current.horizontalPadding,
+    verticalSpacing: Dp = CmSpace.sm,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clipToBounds()
+            .padding(horizontal = horizontalPadding),
+        verticalArrangement = Arrangement.spacedBy(verticalSpacing),
+    ) {
+        repeat(itemCount) {
+            CmSkeletonCard(shape = RoundedCornerShape(CmRadius.md)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CopyMangaShimmerBlock(
+                            modifier = Modifier.size(36.dp),
+                            shape = CircleShape,
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            CopyMangaShimmerBlock(
+                                modifier = Modifier.width(96.dp).height(13.dp),
+                                shape = RoundedCornerShape(CmRadius.xs),
+                            )
+                            CopyMangaShimmerBlock(
+                                modifier = Modifier.width(64.dp).height(11.dp),
+                                shape = RoundedCornerShape(CmRadius.xs),
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                        CopyMangaShimmerBlock(
+                            modifier = Modifier.size(26.dp),
+                            shape = CircleShape,
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CopyMangaShimmerBlock(
+                            modifier = Modifier.fillMaxWidth(0.94f).height(14.dp),
+                            shape = RoundedCornerShape(CmRadius.xs),
+                        )
+                        CopyMangaShimmerBlock(
+                            modifier = Modifier.fillMaxWidth(0.62f).height(14.dp),
+                            shape = RoundedCornerShape(CmRadius.xs),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Plain text card list skeleton for feedback / orders / membership goods (title+desc lines with optional trailing pill).
+ */
+@Composable
+fun CmSimpleCardListSkeleton(
+    modifier: Modifier = Modifier,
+    itemCount: Int = 6,
+    horizontalPadding: Dp = LocalCmWindowLayout.current.horizontalPadding,
+    itemSpacing: Dp = CmSpace.sm,
+    showTrailing: Boolean = true,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clipToBounds()
+            .padding(horizontal = horizontalPadding),
+        verticalArrangement = Arrangement.spacedBy(itemSpacing),
+    ) {
+        repeat(itemCount) {
+            CmSkeletonCard(shape = RoundedCornerShape(CmRadius.md)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(CmSpace.md),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        CopyMangaShimmerBlock(
+                            modifier = Modifier.fillMaxWidth(0.72f).height(16.dp),
+                            shape = RoundedCornerShape(CmRadius.xs),
+                        )
+                        CopyMangaShimmerBlock(
+                            modifier = Modifier.fillMaxWidth(0.48f).height(12.dp),
+                            shape = RoundedCornerShape(CmRadius.xs),
+                        )
+                    }
+                    if (showTrailing) {
+                        CopyMangaShimmerBlock(
+                            modifier = Modifier
+                                .width(76.dp)
+                                .height(32.dp),
+                            shape = CircleShape,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+/**
+ * Discover (featured) home skeleton mirroring Banner (16:8.5 + indicator), ContinueReading (256x118 cards),
+ * and 漫画推荐 (header + 2 rows of cover cards with 68dp text area).
+ */
+@Composable
+fun CmDiscoverHomeSkeleton(
+    modifier: Modifier = Modifier,
+    topPadding: Dp = 0.dp,
+) {
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .clipToBounds(),
+    ) {
+        val cols = when {
+            maxWidth >= 880.dp -> 6
+            maxWidth >= 600.dp -> 5
+            else -> 3
+        }
+        val rowSpacing = if (cols >= 5) 14.dp else 10.dp
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = topPadding + 12.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp),
+        ) {
+            // 1. Banner + pager indicator
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                CopyMangaShimmerBlock(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = CmSpace.md)
+                        .aspectRatio(16f / 8.5f),
+                    shape = RoundedCornerShape(CmRadius.lg),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    repeat(4) { idx ->
+                        CopyMangaShimmerBlock(
+                            modifier = Modifier
+                                .padding(horizontal = 3.dp)
+                                .size(width = if (idx == 0) 18.dp else 6.dp, height = 6.dp),
+                            shape = CircleShape,
+                        )
+                    }
+                }
+            }
+
+            // 2. Continue reading header + 2 horizontal cards (256x118)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = CmSpace.md),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    CopyMangaShimmerBlock(
+                        modifier = Modifier.width(92.dp).height(26.dp),
+                        shape = RoundedCornerShape(CmRadius.xs),
+                    )
+                    CopyMangaShimmerBlock(
+                        modifier = Modifier.width(52.dp).height(18.dp),
+                        shape = RoundedCornerShape(CmRadius.xs),
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = CmSpace.md),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    repeat(2) {
+                        CmSkeletonCard(
+                            modifier = Modifier
+                                .width(256.dp)
+                                .height(118.dp),
+                            shape = RoundedCornerShape(CmRadius.lg),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                CopyMangaShimmerBlock(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .aspectRatio(0.72f),
+                                    shape = RoundedCornerShape(CmRadius.sm),
+                                )
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight(),
+                                    verticalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        CopyMangaShimmerBlock(
+                                            modifier = Modifier.fillMaxWidth(0.9f).height(15.dp),
+                                            shape = RoundedCornerShape(CmRadius.xs),
+                                        )
+                                        CopyMangaShimmerBlock(
+                                            modifier = Modifier.fillMaxWidth(0.62f).height(15.dp),
+                                            shape = RoundedCornerShape(CmRadius.xs),
+                                        )
+                                    }
+                                    CopyMangaShimmerBlock(
+                                        modifier = Modifier.fillMaxWidth(0.78f).height(12.dp),
+                                        shape = RoundedCornerShape(CmRadius.xs),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Recommendations header + 2-row cover grid
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = CmSpace.md),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    CopyMangaShimmerBlock(
+                        modifier = Modifier.width(92.dp).height(26.dp),
+                        shape = RoundedCornerShape(CmRadius.xs),
+                    )
+                    CopyMangaShimmerBlock(
+                        modifier = Modifier.width(78.dp).height(28.dp),
+                        shape = CircleShape,
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = CmSpace.md),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    repeat(2) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(rowSpacing),
+                        ) {
+                            repeat(cols) {
+                                CmCoverCardSkeletonItem(
+                                    aspectRatio = 0.72f,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

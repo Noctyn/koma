@@ -1,5 +1,9 @@
 package app.copymanga.client.ui.discover
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import app.copymanga.client.util.collectAsState
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -7,7 +11,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
-import app.copymanga.client.ui.design.cmIsDark
+import app.copymanga.core.design.cmIsDark
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,11 +24,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
@@ -33,7 +40,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.rounded.Explore
@@ -43,7 +49,6 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -53,17 +58,15 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
@@ -76,6 +79,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -86,15 +91,13 @@ import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
 import coil3.compose.AsyncImage
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
-import app.copymanga.client.util.asState
-import app.copymanga.client.ui.design.LocalCmWindowLayout
+import app.copymanga.core.design.LocalCmWindowLayout
 import app.copymanga.client.util.isTabletUi
 import app.copymanga.core.network.api.CopyMangaApiService
 import app.copymanga.core.network.core.CopyMangaPreferences
@@ -104,21 +107,26 @@ import app.copymanga.core.network.dto.HomeIndexResultsDto
 import app.copymanga.core.network.dto.RankItemDto
 import app.copymanga.core.network.dto.TopicItemDto
 import app.copymanga.client.ui.CopyMangaNavigator
-import app.copymanga.client.ui.components.CmButtonRow
-import app.copymanga.client.ui.components.CmGlassIconButton
-import app.copymanga.client.ui.components.CmGlassTopBar
-import app.copymanga.client.ui.components.CmImmersiveTab
-import app.copymanga.client.ui.components.CmSegmentedTabs
-import app.copymanga.client.ui.components.CopyMangaErrorView
-import app.copymanga.client.ui.components.CopyMangaRankBadge
-import app.copymanga.client.ui.components.CopyMangaSectionHeader
-import app.copymanga.client.ui.components.CopyMangaShimmerBlock
-import app.copymanga.client.ui.components.LocalCmBottomBarPadding
-import app.copymanga.client.ui.components.formatPopularCount
-import app.copymanga.client.ui.design.CmRadius
-import app.copymanga.client.ui.design.CmSpace
-import app.copymanga.client.ui.design.cm
-import app.copymanga.client.ui.design.cmPressable
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.copymanga.core.design.CmLoading
+import app.copymanga.core.design.cardContainerColor
+import app.copymanga.core.design.cardBorderColor
+import app.copymanga.client.ui.detail.resolveHistoryResumeStartPage
+import app.copymanga.core.design.CmGlassIconButton
+import app.copymanga.core.design.CmGlassTopBar
+import app.copymanga.core.design.CmImmersiveTab
+import app.copymanga.core.design.CmSegmentedTabs
+import app.copymanga.core.design.CopyMangaErrorView
+import app.copymanga.core.design.CopyMangaRankBadge
+import app.copymanga.core.design.CopyMangaSectionHeader
+import app.copymanga.core.design.LocalCmBottomBarPadding
+import app.copymanga.core.design.formatPopularCount
+import app.copymanga.core.design.CmRadius
+import app.copymanga.core.design.CmSpace
+import app.copymanga.core.design.cm
+import app.copymanga.core.design.cmPressable
 import app.copymanga.client.ui.cartoon.CartoonDetailScreen
 import app.copymanga.client.ui.history.HistoryScreen
 import app.copymanga.client.ui.novel.NovelDetailScreen
@@ -138,6 +146,9 @@ import kotlinx.coroutines.launch
 import app.copymanga.client.util.koinGet
 import kotlin.math.absoluteValue
 import app.copymanga.client.util.CmTab as VoyagerTab
+import app.copymanga.client.util.CmTabScrollBus
+import app.copymanga.client.util.pushOnce
+import app.copymanga.core.design.CmDiscoverHomeSkeleton
 
 data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
     @Suppress("unused")
@@ -154,10 +165,6 @@ data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
             )
         }
 
-    override suspend fun onReselect(navigator: Navigator) {
-        // Keep user on Featured tab rather than abruptly jumping into search
-    }
-
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
@@ -171,14 +178,41 @@ data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
 
         val subTabs = remember { listOf("首页", "全新上架", "发现", "排行榜") }
         val pagerState = rememberPagerState(initialPage = 0, pageCount = { subTabs.size })
+        val homeListState = rememberLazyListState()
+        val newestGridState = rememberLazyGridState()
+        val filterGridState = rememberLazyGridState()
+        val rankGridState = rememberLazyGridState()
+        val reducedMotion = app.copymanga.core.design.LocalCmReducedMotion.current
+
+        LaunchedEffect(key, pagerState, reducedMotion) {
+            CmTabScrollBus.events.collect { eventTabKey ->
+                if (eventTabKey == key) {
+                    if (reducedMotion) {
+                        when (pagerState.currentPage) {
+                            0 -> homeListState.scrollToItem(0)
+                            1 -> newestGridState.scrollToItem(0)
+                            2 -> filterGridState.scrollToItem(0)
+                            else -> rankGridState.scrollToItem(0)
+                        }
+                    } else {
+                        when (pagerState.currentPage) {
+                            0 -> homeListState.animateScrollToItem(0)
+                            1 -> newestGridState.animateScrollToItem(0)
+                            2 -> filterGridState.animateScrollToItem(0)
+                            else -> rankGridState.animateScrollToItem(0)
+                        }
+                    }
+                }
+            }
+        }
         var pendingFilterTop by remember { mutableStateOf<String?>(null) }
         val tabHazeState = remember { HazeState() }
         val windowLayout = LocalCmWindowLayout.current
         val isTablet = windowLayout.isTablet
-        var topBarHeight by remember { mutableStateOf(if (isTablet) 76.dp else 128.dp) }
+        var topBarHeight by remember { mutableStateOf(if (isTablet) 72.dp else 108.dp) }
         val bottomBarPadding = LocalCmBottomBarPadding.current
         val copyMangaPrefs = remember { koinGet<CopyMangaPreferences>() }
-        val hideMediaHub by remember { copyMangaPrefs.hideMediaHub().asState(scope) }
+        val hideMediaHub by copyMangaPrefs.hideMediaHub().collectAsState()
         val cm = MaterialTheme.cm
 
         LaunchedEffect(pagerState.currentPage) {
@@ -207,12 +241,20 @@ data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
                         hideMediaHub = hideMediaHub,
                         topPadding = topBarHeight,
                         bottomPadding = bottomBarPadding,
+                        listState = homeListState,
                         onRefresh = { screenModel.load(refresh = true) },
                         onShuffleRecs = { screenModel.shuffleRecommendations() },
                         onSelectHomeRankTab = screenModel::selectHomeRankDateType,
-                        onOpenLineSettings = { navigator.push(LineSettingsScreen()) },
-                        onOpenComic = { comic ->
-                            scope.launch { CopyMangaNavigator.openComic(navigator, comic) }
+                        onOpenLineSettings = { navigator.pushOnce(LineSettingsScreen()) },
+                        onOpenComic = { comic, sectionId ->
+                            val coverKey = if (sectionId.isBlank()) null else "discover:$sectionId:${comic.pathWord}"
+                            scope.launch {
+                                CopyMangaNavigator.openComic(
+                                    navigator = navigator,
+                                    comic = comic,
+                                    coverTransitionKey = coverKey,
+                                )
+                            }
                         },
                         onOpenBanner = { banner ->
                             val comic = banner.comic
@@ -221,16 +263,16 @@ data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
                                     scope.launch { CopyMangaNavigator.openComic(navigator, comic) }
                                 }
                                 banner.type == 2 && banner.outUuid.isNotBlank() -> {
-                                    navigator.push(PortraitDetailScreen(banner.outUuid, banner.brief, banner.cover))
+                                    navigator.pushOnce(PortraitDetailScreen(banner.outUuid, banner.brief, banner.cover))
                                 }
                                 banner.outUuid.isNotBlank() &&
                                     !banner.outUuid.startsWith("http") &&
                                     !banner.outUuid.startsWith("/") -> {
-                                    navigator.push(CopyMangaTopicDetailScreen(banner.outUuid, banner.brief))
+                                    navigator.pushOnce(CopyMangaTopicDetailScreen(banner.outUuid, banner.brief))
                                 }
                             }
                         },
-                        onOpenAllHistory = { navigator.push(HistoryScreen()) },
+                        onOpenAllHistory = { navigator.pushOnce(HistoryScreen()) },
                         onResumeHistory = { entry ->
                             when (MediaType.fromValue(entry.media_type)) {
                                 MediaType.COMIC -> if (entry.item_id.isNotBlank()) {
@@ -242,7 +284,7 @@ data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
                                             comicCover = entry.cover,
                                             chapterUuid = entry.item_id,
                                             chapterName = entry.item_name,
-                                            startPage = (entry.position_value - 1L).coerceAtLeast(0L).toInt(),
+                                            startPage = resolveHistoryResumeStartPage(entry.position_value, entry.total_value),
                                         ),
                                     )
                                 } else {
@@ -255,23 +297,23 @@ data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
                                         )
                                     }
                                 }
-                                MediaType.NOVEL -> navigator.push(
+                                MediaType.NOVEL -> navigator.pushOnce(
                                     NovelDetailScreen(entry.path_word, entry.title, entry.cover),
                                 )
-                                MediaType.CARTOON -> navigator.push(
+                                MediaType.CARTOON -> navigator.pushOnce(
                                     CartoonDetailScreen(entry.path_word, entry.title, entry.cover),
                                 )
-                                MediaType.PORTRAIT -> navigator.push(
+                                MediaType.PORTRAIT -> navigator.pushOnce(
                                     PortraitDetailScreen(entry.path_word, entry.title, entry.cover),
                                 )
                             }
                         },
                         onOpenMoreRecs = {
-                            navigator.push(CopyMangaCollectionScreen(CopyMangaCollectionType.RECOMMEND))
+                            navigator.pushOnce(CopyMangaCollectionScreen(CopyMangaCollectionType.RECOMMEND))
                         },
-                        onOpenTopics = { navigator.push(CopyMangaTopicListScreen()) },
+                        onOpenTopics = { navigator.pushOnce(CopyMangaTopicListScreen()) },
                         onOpenTopicDetail = { topic ->
-                            navigator.push(CopyMangaTopicDetailScreen(topic.pathWord, topic.title))
+                            navigator.pushOnce(CopyMangaTopicDetailScreen(topic.pathWord, topic.title))
                         },
                         onSwitchToNewest = { scope.launch { pagerState.animateScrollToPage(1) } },
                         onSwitchToFilterFinished = {
@@ -285,6 +327,7 @@ data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
                         screenModel = newestScreenModel,
                         topPadding = topBarHeight,
                         bottomPadding = bottomBarPadding,
+                        externalGridState = newestGridState,
                     )
                     2 -> FeaturedFilterSubTab(
                         navigator = navigator,
@@ -293,12 +336,14 @@ data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
                         onExternalTopConsumed = { pendingFilterTop = null },
                         topPadding = topBarHeight,
                         bottomPadding = bottomBarPadding,
+                        externalGridState = filterGridState,
                     )
                     else -> FeaturedRankSubTab(
                         navigator = navigator,
                         screenModel = rankScreenModel,
                         topPadding = topBarHeight,
                         bottomPadding = bottomBarPadding,
+                        externalGridState = rankGridState,
                     )
                 }
             }
@@ -309,19 +354,15 @@ data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
                 onHeightChanged = { if (it > 0.dp) topBarHeight = it },
                 modifier = Modifier.align(Alignment.TopCenter),
             ) {
-                val searchHintText = if (hideMediaHub) {
-                    "搜索漫画、作者、汉化组…"
-                } else {
-                    "搜索漫画、轻小说、动画、写真…"
-                }
+                val searchHintText = "搜索漫画、作者…" 
                 if (isTablet) {
                     val isExpanded = windowLayout.isExpanded
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = windowLayout.horizontalPadding, vertical = 10.dp),
+                            .padding(horizontal = windowLayout.horizontalPadding, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         CmSegmentedTabs(
                             tabs = subTabs,
@@ -331,9 +372,21 @@ data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
                         )
                         Spacer(Modifier.weight(1f))
                         CmGlassIconButton(
-                            onClick = { navigator.push(LineSettingsScreen()) },
-                            hazeState = tabHazeState,
-                            size = 40.dp,
+                            onClick = { navigator.pushOnce(CopyMangaSearchScreen()) },
+                            hazeState = null,
+                            size = 38.dp,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = "搜索",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        CmGlassIconButton(
+                            onClick = { navigator.pushOnce(LineSettingsScreen()) },
+                            hazeState = null,
+                            size = 38.dp,
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Tune,
@@ -347,34 +400,35 @@ data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = CmSpace.md, end = CmSpace.md, top = 8.dp, bottom = 8.dp),
+                            .padding(horizontal = CmSpace.md),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.82f),
+                        Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(44.dp)
-                                .clip(CircleShape)
-                                .border(0.5.dp, cm.cardBorder, CircleShape)
-                                .cmPressable(pressedScale = 0.98f) {
-                                    navigator.push(CopyMangaSearchScreen())
+                                .height(48.dp)
+                                .cmPressable(pressedScale = 0.985f, onClickLabel = "打开搜索") {
+                                    navigator.pushOnce(CopyMangaSearchScreen())
                                 },
+                            contentAlignment = Alignment.CenterStart,
                         ) {
                             Row(
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 16.dp),
+                                    .fillMaxWidth()
+                                    .height(40.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                    .border(0.5.dp, cm.cardBorder, CircleShape)
+                                    .padding(horizontal = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Search,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp),
+                                    modifier = Modifier.size(18.dp),
                                 )
                                 Text(
                                     text = searchHintText,
@@ -385,11 +439,10 @@ data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
                                 )
                             }
                         }
-
                         CmGlassIconButton(
-                            onClick = { navigator.push(LineSettingsScreen()) },
-                            hazeState = tabHazeState,
-                            size = 44.dp,
+                            onClick = { navigator.pushOnce(LineSettingsScreen()) },
+                            hazeState = null,
+                            size = 38.dp,
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Tune,
@@ -404,7 +457,7 @@ data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
                         tabs = subTabs,
                         pagerState = pagerState,
                         onTabClick = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
-                        modifier = Modifier.padding(start = CmSpace.md, end = CmSpace.md, bottom = 10.dp),
+                        modifier = Modifier.padding(start = CmSpace.md, end = CmSpace.md, bottom = 2.dp),
                     )
                 }
             }
@@ -419,11 +472,12 @@ private fun FeaturedHomeSubTab(
     hideMediaHub: Boolean,
     topPadding: Dp,
     bottomPadding: Dp,
+    listState: LazyListState,
     onRefresh: () -> Unit,
     onShuffleRecs: () -> Unit,
     onSelectHomeRankTab: (String) -> Unit,
     onOpenLineSettings: () -> Unit,
-    onOpenComic: (ComicSummaryDto) -> Unit,
+    onOpenComic: (ComicSummaryDto, String) -> Unit,
     onOpenBanner: (BannerDto) -> Unit,
     onOpenAllHistory: () -> Unit,
     onResumeHistory: (Media_history) -> Unit,
@@ -453,7 +507,7 @@ private fun FeaturedHomeSubTab(
     ) {
         when {
             state.isLoading && state.home == null -> {
-                DiscoverShimmerSkeleton(topPadding = topPadding)
+                CmDiscoverHomeSkeleton(topPadding = topPadding)
             }
             state.error != null && state.home == null -> {
                 CopyMangaErrorView(
@@ -494,6 +548,7 @@ private fun FeaturedHomeSubTab(
                 }.ifEmpty { state.fallbackRanks }
 
                 LazyColumn(
+                    state = listState,
                     contentPadding = PaddingValues(
                         top = topPadding + 12.dp,
                         bottom = bottomPadding + 16.dp,
@@ -525,34 +580,58 @@ private fun FeaturedHomeSubTab(
                     // 3. 漫画推荐 (adaptive grid + paired capsule ButtonRow)
                     if (recs.isNotEmpty()) {
                         item(key = "recs") {
-                            val windowLayout = LocalCmWindowLayout.current
-        val isTablet = windowLayout.isTablet
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                CopyMangaSectionHeader(title = "漫画推荐")
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                CopyMangaSectionHeader(
+                                    title = "漫画推荐",
+                                    onMoreClick = onOpenMoreRecs,
+                                    trailingContent = {
+                                        val isShuffling = state.isShufflingRecs
+                                        Box(
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .cmPressable(
+                                                    enabled = !isShuffling,
+                                                    pressedScale = 0.96f,
+                                                    onClick = onShuffleRecs,
+                                                ),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.primaryContainer)
+                                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            ) {
+                                                if (isShuffling) {
+                                                    CmLoading(size = 13.dp)
+                                                } else {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Refresh,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                        modifier = Modifier.size(13.dp),
+                                                    )
+                                                }
+                                                Text(
+                                                    text = "换一批",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                        }
+                                    },
+                                )
                                 HomeThreeColumnGrid(
                                     comics = recs,
                                     maxRows = 1,
+                                    phoneMaxRows = 2,
                                     showChapterBadge = false,
                                     onComicClick = onOpenComic,
+                                    sectionId = "recs",
                                 )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = CmSpace.md),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    CmButtonRow(
-                                        primaryLabel = "更多推荐",
-                                        primaryIcon = Icons.AutoMirrored.Rounded.FormatListBulleted,
-                                        onPrimaryClick = onOpenMoreRecs,
-                                        secondaryLabel = "换一批",
-                                        secondaryIcon = Icons.Rounded.Refresh,
-                                        onSecondaryClick = onShuffleRecs,
-                                        secondaryEnabled = !state.isShufflingRecs,
-                                        secondaryLoading = state.isShufflingRecs,
-                                        modifier = if (isTablet) Modifier.widthIn(max = 460.dp) else Modifier.fillMaxWidth(),
-                                    )
-                                }
                             }
                         }
                     }
@@ -582,6 +661,7 @@ private fun FeaturedHomeSubTab(
                                     phoneMaxRows = 4,
                                     showChapterBadge = true,
                                     onComicClick = onOpenComic,
+                                    sectionId = "hot",
                                 )
                             }
                         }
@@ -601,10 +681,7 @@ private fun FeaturedHomeSubTab(
                                     phoneMaxRows = 2,
                                     showChapterBadge = true,
                                     onComicClick = onOpenComic,
-                                )
-                                FullWidthMoreButton(
-                                    label = "浏览全部新作",
-                                    onClick = onSwitchToNewest,
+                                    sectionId = "newest",
                                 )
                             }
                         }
@@ -625,10 +702,7 @@ private fun FeaturedHomeSubTab(
                                     phoneMaxRows = 2,
                                     showChapterBadge = false,
                                     onComicClick = onOpenComic,
-                                )
-                                FullWidthMoreButton(
-                                    label = "探索完结佳作",
-                                    onClick = onSwitchToFilterFinished,
+                                    sectionId = "finished",
                                 )
                             }
                         }
@@ -656,10 +730,12 @@ private fun FeaturedHomeSubTab(
 private fun HomeThreeColumnGrid(
     comics: List<ComicSummaryDto>,
     showChapterBadge: Boolean,
-    onComicClick: (ComicSummaryDto) -> Unit,
+    onComicClick: (ComicSummaryDto, String) -> Unit,
     maxRows: Int = 2,
     phoneMaxRows: Int = maxRows,
+    sectionId: String = "home",
 ) {
+    val reducedMotion = app.copymanga.core.design.LocalCmReducedMotion.current
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
@@ -674,62 +750,38 @@ private fun HomeThreeColumnGrid(
         val displayComics = remember(comics, columns, rowsAllowed) {
             comics.take(columns * rowsAllowed)
         }
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            displayComics.chunked(columns).forEach { rowItems ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(if (columns >= 5) 14.dp else 10.dp),
-                ) {
-                    rowItems.forEach { comic ->
-                        FeaturedComicGridCard(
-                            comic = comic,
-                            showPopularity = true,
-                            showDate = false,
-                            showChapterBadge = showChapterBadge,
-                            onClick = { onComicClick(comic) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    repeat(columns - rowItems.size) {
-                        Spacer(Modifier.weight(1f))
+        Crossfade(
+            targetState = displayComics,
+            animationSpec = tween(if (reducedMotion) 80 else 200),
+            label = "homeGridCrossfade",
+        ) { targetComics ->
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                targetComics.chunked(columns).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(if (columns >= 5) 14.dp else 10.dp),
+                    ) {
+                        rowItems.forEach { comic ->
+                            val coverKey = if (sectionId.isBlank()) null else "discover:$sectionId:${comic.pathWord}"
+                            FeaturedComicGridCard(
+                                comic = comic,
+                                showPopularity = true,
+                                showDate = false,
+                                showChapterBadge = showChapterBadge,
+                                sharedElementKey = coverKey,
+                                onClick = { onComicClick(comic, sectionId) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        repeat(columns - rowItems.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun FullWidthMoreButton(
-    label: String,
-    onClick: () -> Unit,
-) {
-    val isTablet = isTabletUi()
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = CmSpace.md),
-        contentAlignment = Alignment.Center,
-    ) {
-        FilledTonalButton(
-            onClick = onClick,
-            shape = CircleShape,
-            contentPadding = PaddingValues(vertical = 11.dp),
-            modifier = if (isTablet) Modifier.widthIn(max = 360.dp).fillMaxWidth() else Modifier.fillMaxWidth(),
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.FormatListBulleted,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-            )
         }
     }
 }
@@ -740,7 +792,7 @@ private fun HomeRankPodiumSection(
     items: List<RankItemDto>,
     onSelectDateType: (String) -> Unit,
     onAllRankClick: () -> Unit,
-    onComicClick: (ComicSummaryDto) -> Unit,
+    onComicClick: (ComicSummaryDto, String) -> Unit,
 ) {
     val cm = MaterialTheme.cm
     val tabs = listOf("day" to "上升最快", "week" to "周榜", "month" to "月榜")
@@ -898,7 +950,7 @@ private fun HomeRankPodiumSection(
                                 .fillMaxWidth()
                                 .clip(rowShape)
                                 .background(MaterialTheme.colorScheme.surfaceContainer)
-                                .cmPressable(pressedScale = 0.985f) { onComicClick(comic) }
+                                .cmPressable(pressedScale = 0.985f) { onComicClick(comic, "") }
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -960,7 +1012,7 @@ private fun PodiumColumnItem(
     item: RankItemDto,
     accent: Color,
     pedestalHeight: Dp,
-    onComicClick: (ComicSummaryDto) -> Unit,
+    onComicClick: (ComicSummaryDto, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val comic = item.comic ?: return
@@ -972,7 +1024,7 @@ private fun PodiumColumnItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
             .clip(coverShape)
-            .cmPressable { onComicClick(comic) },
+            .cmPressable { onComicClick(comic, "") },
     ) {
         Box(
             modifier = Modifier
@@ -1061,7 +1113,7 @@ private fun ContinueReadingDock(
     onResumeClick: (Media_history) -> Unit,
 ) {
     val cm = MaterialTheme.cm
-    val cardShape = RoundedCornerShape(20.dp)
+    val cardShape = RoundedCornerShape(CmRadius.lg)
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         CopyMangaSectionHeader(
@@ -1088,37 +1140,13 @@ private fun ContinueReadingDock(
                 Box(
                     modifier = Modifier
                         .width(256.dp)
-                        .height(114.dp)
+                        .height(118.dp)
                         .clip(cardShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .border(0.5.dp, cm.glassStroke, cardShape)
+                        .background(cardContainerColor())
+                        .border(0.5.dp, cardBorderColor(), cardShape)
+                        .semantics(mergeDescendants = true) {}
                         .cmPressable { onResumeClick(entry) },
                 ) {
-                    // Ambient dimmed cover backdrop (avoids per-card RenderEffect blur jank in LazyRow)
-                    AsyncImage(
-                        model = entry.cover,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                scaleX = 1.2f
-                                scaleY = 1.2f
-                                alpha = 0.28f
-                            },
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.horizontalGradient(
-                                    colors = listOf(
-                                        Color(0xFF0A0F16).copy(alpha = 0.74f),
-                                        Color(0xFF0A0F16).copy(alpha = 0.86f),
-                                    ),
-                                ),
-                            ),
-                    )
 
                     Row(
                         modifier = Modifier
@@ -1135,7 +1163,7 @@ private fun ContinueReadingDock(
                                 .fillMaxHeight()
                                 .aspectRatio(0.72f)
                                 .clip(RoundedCornerShape(CmRadius.sm))
-                                .border(0.5.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(CmRadius.sm)),
+                                .border(0.5.dp, cm.cardBorder, RoundedCornerShape(CmRadius.sm)),
                         )
                         Column(
                             modifier = Modifier
@@ -1146,15 +1174,15 @@ private fun ContinueReadingDock(
                             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(
                                     text = entry.title.ifBlank { entry.path_word },
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = Color.White,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     text = chapterLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White.copy(alpha = 0.78f),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -1168,7 +1196,7 @@ private fun ContinueReadingDock(
                                     LinearProgressIndicator(
                                         progress = { progress },
                                         color = MaterialTheme.colorScheme.primary,
-                                        trackColor = Color.White.copy(alpha = 0.22f),
+                                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(4.dp)
@@ -1180,14 +1208,14 @@ private fun ContinueReadingDock(
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .size(30.dp)
+                                        .size(32.dp)
                                         .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary),
+                                        .background(MaterialTheme.colorScheme.primaryContainer),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.PlayArrow,
-                                        contentDescription = "继续阅读",
-                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                         modifier = Modifier.size(18.dp),
                                     )
                                 }
@@ -1212,9 +1240,27 @@ private fun HeroBannerCarousel(
     val isDark = MaterialTheme.cmIsDark
     val isTablet = isTabletUi()
     val bannerShape = RoundedCornerShape(CmRadius.lg)
+    val reducedMotion = app.copymanga.core.design.LocalCmReducedMotion.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isLifecycleResumed by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    val wrapAlpha = remember { Animatable(1f) }
 
-    LaunchedEffect(banners.size, isDragged) {
-        if (banners.size > 1 && !isDragged) {
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> isLifecycleResumed = true
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> isLifecycleResumed = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(banners.size, isDragged, isLifecycleResumed, reducedMotion) {
+        if (banners.size > 1 && !isDragged && isLifecycleResumed && !reducedMotion) {
             while (true) {
                 snapshotFlow { pagerState.isScrollInProgress }.first { !it }
                 indicatorProgress.snapTo(0f)
@@ -1223,17 +1269,17 @@ private fun HeroBannerCarousel(
                     animationSpec = tween(durationMillis = 4500, easing = LinearEasing),
                 )
                 val current = pagerState.settledPage
-                val next = if (!pagerState.canScrollForward) {
-                    0
+                if (!pagerState.canScrollForward || current >= banners.lastIndex) {
+                    // Crossfade through alpha to first page instead of reverse-scrolling intermediate pages.
+                    wrapAlpha.animateTo(0f, tween(150))
+                    pagerState.scrollToPage(0)
+                    wrapAlpha.animateTo(1f, tween(180))
                 } else {
-                    (current + 1) % banners.size
-                }
-                pagerState.animateScrollToPage(next)
-                // If fixed-width tablet pager hit max scroll offset without changing settledPage, loop to 0
-                if (next != 0 && pagerState.settledPage == current) {
-                    pagerState.animateScrollToPage(0)
+                    pagerState.animateScrollToPage(current + 1)
                 }
             }
+        } else {
+            indicatorProgress.snapTo(0f)
         }
     }
 
@@ -1243,7 +1289,12 @@ private fun HeroBannerCarousel(
             pageSize = if (isTablet) PageSize.Fixed(440.dp) else PageSize.Fill,
             contentPadding = PaddingValues(horizontal = CmSpace.md),
             pageSpacing = if (isTablet) 14.dp else 12.dp,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer { alpha = wrapAlpha.value }
+                .semantics {
+                    stateDescription = "第 ${pagerState.currentPage + 1} / ${banners.size} 张"
+                },
         ) { page ->
             val banner = banners[page]
 
@@ -1283,7 +1334,7 @@ private fun HeroBannerCarousel(
             ) {
                 AsyncImage(
                     model = banner.cover,
-                    contentDescription = banner.brief,
+                    contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -1331,7 +1382,7 @@ private fun HeroBannerCarousel(
                             text = title,
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                             color = Color.White,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -1482,50 +1533,6 @@ private fun TopicHorizontalRail(
     }
 }
 
-@Composable
-private fun DiscoverShimmerSkeleton(topPadding: Dp) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(top = topPadding + 12.dp, start = CmSpace.md, end = CmSpace.md),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        CopyMangaShimmerBlock(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 8.5f),
-            shape = RoundedCornerShape(CmRadius.lg),
-        )
-        CopyMangaShimmerBlock(
-            modifier = Modifier.width(120.dp).height(22.dp),
-            shape = RoundedCornerShape(CmRadius.xs),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            CopyMangaShimmerBlock(
-                modifier = Modifier.width(240.dp).height(110.dp),
-                shape = RoundedCornerShape(20.dp),
-            )
-            CopyMangaShimmerBlock(
-                modifier = Modifier.width(100.dp).height(110.dp),
-                shape = RoundedCornerShape(20.dp),
-            )
-        }
-        CopyMangaShimmerBlock(
-            modifier = Modifier.width(110.dp).height(22.dp),
-            shape = RoundedCornerShape(CmRadius.xs),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            repeat(3) {
-                CopyMangaShimmerBlock(
-                    modifier = Modifier
-                        .weight(1f)
-                        .aspectRatio(0.72f),
-                    shape = RoundedCornerShape(CmRadius.md),
-                )
-            }
-        }
-    }
-}
 
 class CopyMangaDiscoverScreenModel(
     private val apiService: CopyMangaApiService = koinGet(),

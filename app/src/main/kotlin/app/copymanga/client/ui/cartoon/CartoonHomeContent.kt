@@ -1,5 +1,6 @@
 package app.copymanga.client.ui.cartoon
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -24,10 +26,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -35,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -44,36 +50,52 @@ import cafe.adriel.voyager.core.model.screenModelScope
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
-import app.copymanga.client.util.isTabletUi
+import app.copymanga.client.util.koinGet
+import app.copymanga.client.util.pushOnce
+import app.copymanga.core.design.CmChip
+import app.copymanga.core.design.CmCoverGridSkeleton
+import app.copymanga.core.design.CmLazyGridPaginationEffect
+import app.copymanga.core.design.CmPaginationFooter
+import app.copymanga.core.design.CmRadius
+import app.copymanga.core.design.CmSpace
+import app.copymanga.core.design.CmWidthTier
+import app.copymanga.core.design.CopyMangaEmptyView
+import app.copymanga.core.design.CopyMangaErrorView
+import app.copymanga.core.design.LocalCmFeedback
+import app.copymanga.core.design.LocalCmReducedMotion
+import app.copymanga.core.design.LocalCmWindowLayout
+import app.copymanga.core.design.cm
+import app.copymanga.core.design.cmItemFadeSpec
+import app.copymanga.core.design.cmItemPlacementSpec
+import app.copymanga.core.design.cmPressable
 import app.copymanga.core.network.api.CopyMangaApiService
 import app.copymanga.core.network.dto.CartoonSummaryDto
 import app.copymanga.core.network.dto.NamedPathDto
-import app.copymanga.client.ui.components.CmChip
-import app.copymanga.client.ui.components.CmLazyGridPaginationEffect
-import app.copymanga.client.ui.components.CmLoading
-import app.copymanga.client.ui.components.CmPaginationFooter
-import app.copymanga.client.ui.components.CopyMangaEmptyView
-import app.copymanga.client.ui.components.CopyMangaErrorView
-import app.copymanga.client.ui.design.CmRadius
-import app.copymanga.client.ui.design.CmSpace
-import app.copymanga.client.ui.design.cm
-import app.copymanga.client.ui.design.cmPressable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import app.copymanga.client.util.koinGet
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun CartoonHomeContent(
     screenModel: CartoonHomeScreenModel,
     topPadding: Dp = 0.dp,
     bottomPadding: Dp = 0.dp,
+    externalGridState: LazyGridState? = null,
 ) {
     val navigator = LocalNavigator.currentOrThrow
+    val feedback = LocalCmFeedback.current
+    val reducedMotion = LocalCmReducedMotion.current
+    val windowLayout = LocalCmWindowLayout.current
     val state by screenModel.state.collectAsState()
     val cm = MaterialTheme.cm
     val orderings = listOf("-datetime_updated" to "最新更新", "-popular" to "最高人气")
+
+    LaunchedEffect(state.error) {
+        val err = state.error
+        if (err != null && state.cartoons.isNotEmpty()) feedback.show("刷新失败：$err")
+    }
 
     Column(
         modifier = Modifier
@@ -81,10 +103,10 @@ fun CartoonHomeContent(
             .padding(top = topPadding),
     ) {
         LazyRow(
-            contentPadding = PaddingValues(horizontal = CmSpace.md, vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = CmSpace.md, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(orderings) { (key, label) ->
+            items(orderings, key = { it.first }) { (key, label) ->
                 CmChip(
                     label = label,
                     selected = state.ordering == key,
@@ -92,13 +114,11 @@ fun CartoonHomeContent(
                 )
             }
             if (state.themes.isNotEmpty()) {
-                item {
+                item(key = "all_themes") {
                     CmChip(
                         label = "全部分类",
                         selected = state.selectedTheme == null,
                         onClick = { screenModel.setTheme(null) },
-                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        selectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     )
                 }
                 items(state.themes, key = { it.pathWord }) { theme ->
@@ -106,164 +126,184 @@ fun CartoonHomeContent(
                         label = theme.name,
                         selected = state.selectedTheme == theme.pathWord,
                         onClick = { screenModel.setTheme(theme.pathWord) },
-                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        selectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     )
                 }
             }
         }
 
-        when {
-            state.isLoading && state.cartoons.isEmpty() -> {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(bottom = bottomPadding),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CmLoading()
-                }
-            }
-            state.error != null && state.cartoons.isEmpty() -> {
-                CopyMangaErrorView(
+        PullToRefreshBox(
+            isRefreshing = state.isRefreshing,
+            onRefresh = { screenModel.load(reset = true, refreshing = true) },
+            modifier = Modifier.weight(1f),
+        ) {
+            when {
+                state.isLoading && state.cartoons.isEmpty() -> CmCoverGridSkeleton(
+                    columns = when (windowLayout.widthTier) {
+                        CmWidthTier.COMPACT -> 2
+                        CmWidthTier.MEDIUM -> 3
+                        else -> 4
+                    },
+                    topPadding = 8.dp,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                state.error != null && state.cartoons.isEmpty() -> CopyMangaErrorView(
                     message = state.error.orEmpty(),
                     onRetry = { screenModel.load(reset = true) },
-                    modifier = Modifier.padding(bottom = bottomPadding),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = bottomPadding),
                 )
-            }
-            state.cartoons.isEmpty() -> {
-                CopyMangaEmptyView(
-                    "暂无动画番剧",
-                    modifier = Modifier.padding(bottom = bottomPadding),
+                state.cartoons.isEmpty() -> CopyMangaEmptyView(
+                    message = "暂无动画番剧",
+                    actionLabel = "刷新",
+                    onAction = { screenModel.load(reset = true, refreshing = true) },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = bottomPadding),
                 )
-            }
-            else -> {
-                val isTablet = isTabletUi()
-                val gridState = rememberLazyGridState()
-                CmLazyGridPaginationEffect(
-                    gridState = gridState,
-                    hasMore = state.hasMore,
-                    isLoading = state.isLoading,
-                    hasError = state.paginationError != null,
-                    onLoadMore = { screenModel.load(reset = false) },
-                )
-                LazyVerticalGrid(
-                    state = gridState,
-                    columns = if (isTablet) GridCells.Adaptive(210.dp) else GridCells.Fixed(2),
-                    contentPadding = PaddingValues(
-                        start = CmSpace.md,
-                        end = CmSpace.md,
-                        top = 6.dp,
-                        bottom = bottomPadding + 16.dp,
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    itemsIndexed(state.cartoons, key = { _, item -> item.pathWord }) { _, cartoon ->
-                        val cardShape = RoundedCornerShape(CmRadius.md)
-                        val badge = cartoon.count.takeIf { it > 0 }?.let { "共${it}集" }
-                            ?: cartoon.freeType?.display
-                        val subtitle = listOfNotNull(
-                            cartoon.category?.display,
-                            cartoon.years.takeIf(String::isNotBlank),
-                        ).joinToString(" · ")
+                else -> {
+                    val gridState = externalGridState ?: rememberLazyGridState()
+                    val columns = when (windowLayout.widthTier) {
+                        CmWidthTier.COMPACT -> 2
+                        CmWidthTier.MEDIUM -> 3
+                        else -> 4
+                    }
+                    CmLazyGridPaginationEffect(
+                        gridState = gridState,
+                        hasMore = state.hasMore,
+                        isLoading = state.isLoading,
+                        hasError = state.paginationError != null,
+                        onLoadMore = { screenModel.load(reset = false) },
+                    )
+                    LazyVerticalGrid(
+                        state = gridState,
+                        columns = GridCells.Fixed(columns),
+                        contentPadding = PaddingValues(
+                            start = windowLayout.horizontalPadding,
+                            end = windowLayout.horizontalPadding,
+                            top = 8.dp,
+                            bottom = bottomPadding + 16.dp,
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(windowLayout.gridSpacing),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        itemsIndexed(
+                            state.cartoons,
+                            key = { _, item -> item.pathWord },
+                            contentType = { _, _ -> "cartoon_cover" },
+                        ) { _, cartoon ->
+                            val cardShape = RoundedCornerShape(CmRadius.md)
+                            val badge = cartoon.count.takeIf { it > 0 }?.let { "共${it}集" }
+                                ?: cartoon.freeType?.display
+                            val subtitle = listOfNotNull(
+                                cartoon.category?.display,
+                                cartoon.years.takeIf(String::isNotBlank),
+                            ).joinToString(" · ")
 
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(cardShape)
-                                .cmPressable {
-                                    navigator.push(CartoonDetailScreen(cartoon.pathWord, cartoon.name, cartoon.cover))
-                                },
-                        ) {
-                            Box(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .aspectRatio(16f / 10f)
                                     .clip(cardShape)
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                    .border(0.5.dp, cm.cardBorder, cardShape),
+                                    .semantics(mergeDescendants = true) {}
+                                    .cmPressable {
+                                        navigator.pushOnce(
+                                            CartoonDetailScreen(cartoon.pathWord, cartoon.name, cartoon.cover),
+                                        )
+                                    }
+                                    .animateItem(
+                                        cmItemFadeSpec(reducedMotion),
+                                        cmItemPlacementSpec(reducedMotion),
+                                        cmItemFadeSpec(reducedMotion),
+                                    ),
                             ) {
-                                AsyncImage(
-                                    model = cartoon.cover,
-                                    contentDescription = cartoon.name,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(48.dp)
-                                        .align(Alignment.BottomCenter)
-                                        .background(cm.coverScrim),
-                                )
-                                // Play glyph pill
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(8.dp)
-                                        .size(28.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.Black.copy(alpha = 0.48f))
-                                        .border(0.5.dp, Color.White.copy(alpha = 0.28f), CircleShape),
+                                        .aspectRatio(16f / 10f)
+                                        .clip(cardShape)
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                        .border(0.5.dp, cm.cardBorder, cardShape),
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.PlayArrow,
+                                    AsyncImage(
+                                        model = cartoon.cover,
                                         contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp),
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
                                     )
-                                }
-                                if (!badge.isNullOrBlank()) {
                                     Box(
                                         modifier = Modifier
-                                            .align(Alignment.BottomStart)
+                                            .fillMaxWidth()
+                                            .height(44.dp)
+                                            .align(Alignment.BottomCenter)
+                                            .background(cm.coverScrim),
+                                    )
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
                                             .padding(8.dp)
+                                            .size(28.dp)
                                             .clip(CircleShape)
-                                            .background(Color.Black.copy(alpha = 0.55f))
-                                            .border(0.5.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                                            .background(Color.Black.copy(alpha = 0.45f)),
                                     ) {
-                                        Text(
-                                            text = badge,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                                            color = Color.White,
-                                            maxLines = 1,
+                                        Icon(
+                                            imageVector = Icons.Rounded.PlayArrow,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(18.dp),
                                         )
                                     }
+                                    if (!badge.isNullOrBlank()) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomStart)
+                                                .padding(8.dp),
+                                        ) {
+                                            Text(
+                                                text = badge,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = Color.White,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
                                 }
-                            }
-                            Spacer(Modifier.height(7.dp))
-                            Text(
-                                text = cartoon.name,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 2.dp),
-                            )
-                            if (subtitle.isNotBlank()) {
+                                Spacer(Modifier.height(7.dp))
+                                Text(
+                                    text = cartoon.name,
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    minLines = 2,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 2.dp),
+                                )
                                 Spacer(Modifier.height(2.dp))
                                 Text(
                                     text = subtitle,
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    minLines = 1,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(horizontal = 2.dp),
                                 )
                             }
                         }
-                    }
 
-                    item(key = "pagination_footer", span = { GridItemSpan(maxLineSpan) }) {
-                        CmPaginationFooter(
-                            isLoading = state.isLoading && state.cartoons.isNotEmpty(),
-                            error = state.paginationError,
-                            onRetry = { screenModel.load(reset = false) },
-                        )
+                        if (state.isLoading || state.paginationError != null) {
+                            item(key = "pagination_footer", span = { GridItemSpan(maxLineSpan) }) {
+                                CmPaginationFooter(
+                                    isLoading = state.isLoading,
+                                    error = state.paginationError,
+                                    onRetry = { screenModel.load(reset = false) },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -300,7 +340,7 @@ class CartoonHomeScreenModel(
         load(reset = true)
     }
 
-    fun load(reset: Boolean) {
+    fun load(reset: Boolean, refreshing: Boolean = false) {
         if (reset) {
             loadJob?.cancel()
         } else if (loadJob?.isActive == true) {
@@ -312,11 +352,12 @@ class CartoonHomeScreenModel(
         loadJob = screenModelScope.launch {
             mutableState.update {
                 it.copy(
-                    isLoading = true,
+                    isLoading = !refreshing,
+                    isRefreshing = refreshing,
                     error = if (reset) null else it.error,
                     paginationError = null,
-                    cartoons = if (reset) emptyList() else it.cartoons,
-                    nextOffset = if (reset) 0 else it.nextOffset,
+                    cartoons = if (reset && !refreshing) emptyList() else it.cartoons,
+                    nextOffset = if (reset && !refreshing) 0 else it.nextOffset,
                 )
             }
             try {
@@ -332,6 +373,7 @@ class CartoonHomeScreenModel(
                     val newOffset = offset + res.list.size
                     prev.copy(
                         isLoading = false,
+                        isRefreshing = false,
                         cartoons = merged,
                         nextOffset = newOffset,
                         hasMore = newOffset < res.total && res.list.isNotEmpty(),
@@ -341,10 +383,15 @@ class CartoonHomeScreenModel(
                 throw ce
             } catch (err: Throwable) {
                 mutableState.update { prev ->
-                    if (reset || prev.cartoons.isEmpty()) {
-                        prev.copy(isLoading = false, error = err.message ?: "加载失败")
+                    if ((reset && !refreshing) || prev.cartoons.isEmpty()) {
+                        prev.copy(isLoading = false, isRefreshing = false, error = err.message ?: "加载失败")
                     } else {
-                        prev.copy(isLoading = false, paginationError = err.message ?: "加载更多失败")
+                        prev.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            error = if (refreshing) (err.message ?: "刷新失败") else prev.error,
+                            paginationError = if (refreshing) prev.paginationError else (err.message ?: "加载更多失败"),
+                        )
                     }
                 }
             }
@@ -358,6 +405,7 @@ class CartoonHomeScreenModel(
         val cartoons: List<CartoonSummaryDto> = emptyList(),
         val nextOffset: Int = 0,
         val isLoading: Boolean = true,
+        val isRefreshing: Boolean = false,
         val hasMore: Boolean = true,
         val error: String? = null,
         val paginationError: String? = null,

@@ -15,8 +15,8 @@ android {
         applicationId = "io.github.noctyn.koma"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.1.1"
+        versionCode = 4
+        versionName = "1.2.0"
     }
 
     signingConfigs {
@@ -103,6 +103,7 @@ kotlin {
 dependencies {
     coreLibraryDesugaring(libs.android.desugar)
 
+    implementation(projects.core.design)
     implementation(projects.core.network)
     implementation(projects.core.data)
     implementation(projects.feature.reader)

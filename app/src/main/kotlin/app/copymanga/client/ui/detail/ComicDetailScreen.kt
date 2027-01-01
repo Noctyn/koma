@@ -1,19 +1,20 @@
 package app.copymanga.client.ui.detail
 
+import androidx.compose.ui.unit.Dp
 import android.content.Intent
+import android.os.Build
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,19 +24,21 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -43,42 +46,46 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ViewList
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudQueue
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Done
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -91,47 +98,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import app.copymanga.client.ui.comment.CommentTargetType
 import app.copymanga.client.ui.comment.CopyMangaCommentsScreen
-import app.copymanga.client.ui.components.CmChip
-import app.copymanga.client.ui.components.CmDetailHero
-import app.copymanga.client.ui.components.CmGlassIconButton
-import app.copymanga.client.ui.components.CmLoading
-import app.copymanga.client.ui.components.CopyMangaEmptyView
-import app.copymanga.client.ui.components.CopyMangaErrorView
-import app.copymanga.client.ui.components.CopyMangaShimmerBlock
 import app.copymanga.client.ui.components.ReaderQualityQuickDialog
-import app.copymanga.client.ui.components.formatPopularCount
-import app.copymanga.client.ui.design.CmMotion
-import app.copymanga.client.ui.design.CmRadius
-import app.copymanga.client.ui.design.CmSpace
-import app.copymanga.client.ui.design.cm
-import app.copymanga.client.ui.design.cmGlass
-import app.copymanga.client.ui.design.cmIsDark
-import app.copymanga.client.ui.design.cmPressable
 import app.copymanga.client.ui.discover.CopyMangaAuthorScreen
 import app.copymanga.client.ui.discover.CopyMangaFilterScreen
+import app.copymanga.client.ui.download.DownloadQueueScreen
+import app.copymanga.client.ui.profile.CopyMangaAuthScreen
 import app.copymanga.client.util.CmScreen
 import app.copymanga.client.util.copyToClipboard
-import app.copymanga.client.ui.design.LocalCmWindowLayout
 import app.copymanga.client.util.detailSidePaneWidth
-import app.copymanga.client.util.useTwoPaneDetailUi
 import app.copymanga.client.util.koinGet
-import app.copymanga.client.util.toast
+import app.copymanga.client.util.pushOnce
+import app.copymanga.client.util.useTwoPaneDetailUi
 import app.copymanga.core.data.db.Comic_chapter
 import app.copymanga.core.data.download.DownloadManager
 import app.copymanga.core.data.repository.BookshelfRepository
@@ -139,19 +130,45 @@ import app.copymanga.core.data.repository.DownloadRepository
 import app.copymanga.core.data.repository.DownloadStatus
 import app.copymanga.core.data.repository.HistoryRepository
 import app.copymanga.core.data.repository.MediaType
+import app.copymanga.core.design.CmAdaptiveSheet
+import app.copymanga.core.design.CmChip
+import app.copymanga.core.design.CmConfirmDialog
+import app.copymanga.core.design.CmDetailGlassTopBar
+import app.copymanga.core.design.CmDetailHero
+import app.copymanga.core.design.CmDetailSynopsisCard
+import app.copymanga.core.design.CmCoverLightboxDialog
+import app.copymanga.core.design.CmGlassIconButton
+import app.copymanga.core.design.CmIconButton
+import app.copymanga.core.design.CmLoading
+import app.copymanga.core.design.CmRadius
+import app.copymanga.core.design.CmSpace
+import app.copymanga.core.design.CmWidthTier
+import app.copymanga.core.design.CopyMangaEmptyView
+import app.copymanga.core.design.CopyMangaErrorView
+import app.copymanga.core.design.LocalCmFeedback
+import app.copymanga.core.design.LocalCmReducedMotion
+import app.copymanga.core.design.LocalCmSheetClose
+import app.copymanga.core.design.LocalCmWindowLayout
+import app.copymanga.core.design.cardBorderColor
+import app.copymanga.core.design.cardContainerColor
+import app.copymanga.core.design.cm
+import app.copymanga.core.design.cmItemFadeSpec
+import app.copymanga.core.design.cmItemPlacementSpec
+import app.copymanga.core.design.cmPressable
+import app.copymanga.core.design.formatPopularCount
 import app.copymanga.core.network.api.CopyMangaApiService
 import app.copymanga.core.network.core.CopyMangaConstants
 import app.copymanga.core.network.core.CopyMangaPreferences
 import app.copymanga.core.network.dto.ChapterSummaryDto
 import app.copymanga.core.network.dto.ComicDetailDto
 import app.copymanga.core.network.dto.GroupMetaDto
+import app.copymanga.core.network.dto.NamedPathDto
 import app.copymanga.feature.reader.ReaderEntry
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import coil3.compose.AsyncImage
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.async
@@ -159,12 +176,15 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import app.copymanga.core.design.CmComicDetailSkeleton
+import app.copymanga.core.design.cmChapterSkeletonItems
 
 data class ComicDetailScreen(
     val pathWord: String,
     val initialTitle: String = "",
     val initialCover: String = "",
     val initialAuthor: String = "",
+    val coverTransitionKey: String? = null,
 ) : CmScreen() {
 
     @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
@@ -173,8 +193,12 @@ data class ComicDetailScreen(
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
+        val feedback = LocalCmFeedback.current
+        val reducedMotion = LocalCmReducedMotion.current
+        val density = LocalDensity.current
         val windowLayout = LocalCmWindowLayout.current
         val useTwoPane = useTwoPaneDetailUi()
+        val prefs: CopyMangaPreferences = remember { koinGet() }
         val screenModel = rememberScreenModel(tag = "comic-detail-$pathWord") {
             ComicDetailScreenModel(
                 pathWord = pathWord,
@@ -184,28 +208,39 @@ data class ComicDetailScreen(
             )
         }
         val state by screenModel.state.collectAsState()
-        val cm = MaterialTheme.cm
-        val isDark = MaterialTheme.cmIsDark
 
         val listState = rememberLazyListState()
+        val leftPaneScrollState = rememberScrollState()
         val hazeState = remember { HazeState() }
 
         var selectedGroupKey by rememberSaveable(pathWord) { mutableStateOf("default") }
         var selectedType by rememberSaveable(pathWord) { mutableIntStateOf(0) }
         var sortDescending by rememberSaveable(pathWord) { mutableStateOf(true) }
         var isGridMode by rememberSaveable(pathWord) { mutableStateOf(false) }
-        var descExpanded by rememberSaveable(pathWord) { mutableStateOf(false) }
+        var chapterSearchExpanded by rememberSaveable(pathWord) { mutableStateOf(false) }
+        var chapterSearchQuery by rememberSaveable(pathWord) { mutableStateOf("") }
         var showQualityDialog by remember { mutableStateOf(false) }
         var showCoverLightbox by remember { mutableStateOf(false) }
+        var showDownloadSheet by remember { mutableStateOf(false) }
+        var moreMenuExpanded by remember { mutableStateOf(false) }
+        var batchManageMenuExpanded by remember { mutableStateOf(false) }
+        var batchReadTarget by remember { mutableStateOf<Boolean?>(null) }
+        var actionSheetChapter by remember { mutableStateOf<ChapterSummaryDto?>(null) }
+        var confirmDeleteChapter by remember { mutableStateOf<ChapterSummaryDto?>(null) }
+        var confirmCancelChapter by remember { mutableStateOf<ChapterSummaryDto?>(null) }
+        var topBarHeightPx by remember { mutableIntStateOf(0) }
 
-        val scrolledPastHero by remember {
+        val collapseProgress by remember {
             derivedStateOf {
-                listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 300
+                computeTopBarCollapseProgress(
+                    listState.firstVisibleItemIndex,
+                    listState.firstVisibleItemScrollOffset,
+                )
             }
         }
-        val showFloatingContinue by remember(useTwoPane) {
+        val showFloatingContinue by remember {
             derivedStateOf {
-                !useTwoPane && listState.firstVisibleItemIndex >= 2
+                listState.firstVisibleItemIndex >= 3
             }
         }
 
@@ -228,6 +263,11 @@ data class ComicDetailScreen(
         } else {
             groupKeys.firstOrNull() ?: "default"
         }
+        LaunchedEffect(groupKeys, selectedGroupKey) {
+            if (selectedGroupKey !in groupKeys && selectedGroupKey != GROUP_ALL && resolvedGroupKey != selectedGroupKey) {
+                selectedGroupKey = resolvedGroupKey
+            }
+        }
 
         val groupChapters = remember(state.chaptersByGroup, resolvedGroupKey) {
             if (resolvedGroupKey == GROUP_ALL) {
@@ -237,103 +277,184 @@ data class ComicDetailScreen(
             }
         }
 
-        val filteredChapters = remember(groupChapters, selectedType, sortDescending) {
-            val typed = if (selectedType == 0) {
-                groupChapters
-            } else {
-                groupChapters.filter { it.type == selectedType }
+        val typeCounts = remember(groupChapters) {
+            mapOf(
+                1 to groupChapters.count { it.type == 1 },
+                2 to groupChapters.count { it.type == 2 },
+                3 to groupChapters.count { it.type == 3 },
+            )
+        }
+        LaunchedEffect(typeCounts, selectedType) {
+            if (selectedType != 0 && (typeCounts[selectedType] ?: 0) == 0) {
+                selectedType = 0
             }
-            if (sortDescending) typed.reversed() else typed
+        }
+
+        val filteredChapters = remember(groupChapters, selectedType, sortDescending, chapterSearchQuery) {
+            val typed = if (selectedType == 0) groupChapters else groupChapters.filter { it.type == selectedType }
+            val ordered = if (sortDescending) typed.asReversed() else typed
+            if (chapterSearchQuery.isBlank()) {
+                ordered
+            } else {
+                ordered.filter { chapterMatchesQuery(it.name, it.index, chapterSearchQuery) }
+            }
         }
 
         val comic = state.comic
         val displayTitle = comic?.name?.ifBlank { initialTitle } ?: initialTitle.ifBlank { pathWord }
         val displayCover = comic?.cover?.ifBlank { initialCover } ?: initialCover
 
-        val resumeChapter = remember(state.lastReadChapterUuid, state.chaptersByGroup) {
-            val all = state.chaptersByGroup.values.flatten()
-            all.firstOrNull { it.uuid == state.lastReadChapterUuid }
-                ?: state.chaptersByGroup["default"]?.firstOrNull()
-                ?: all.firstOrNull()
+        // Smart resume target independent of UI group/type/sort/grid filters
+        val resumeChaptersAscending = remember(state.chaptersByGroup, state.lastReadChapterUuid, state.readChapterUuids, state.chapterLastPageByUuid) {
+            val chaptersMap = state.chaptersByGroup
+            val lastUuid = state.lastReadChapterUuid
+            val groupForResume = chaptersMap.entries.firstOrNull { (_, list) -> list.any { it.uuid == lastUuid } }?.key
+                ?: "default".takeIf { !chaptersMap["default"].isNullOrEmpty() }
+                ?: groupKeys.firstOrNull() ?: "default"
+            groupForResume to chaptersMap[groupForResume].orEmpty()
+                .sortedBy { it.index }
+                .map { ch ->
+                    ResumeChapterInfo(
+                        uuid = ch.uuid,
+                        name = ch.name.ifBlank { "第 ${ch.index + 1} 话" },
+                        groupPathWord = groupForResume,
+                        lastPageRead = (state.chapterLastPageByUuid[ch.uuid] ?: 0).coerceAtLeast(0),
+                        isRead = ch.uuid in state.readChapterUuids,
+                    )
+                }
+        }
+        val resumeTarget = remember(resumeChaptersAscending, state.lastReadChapterUuid, state.readChapterUuids, state.lastReadPositionValue, state.lastReadTotalValue) {
+            val lastUuid = state.lastReadChapterUuid.takeIf { it.isNotBlank() }
+            val lastFinished = lastUuid != null && (
+                lastUuid in state.readChapterUuids ||
+                    (state.lastReadTotalValue > 0L && state.lastReadPositionValue >= state.lastReadTotalValue)
+                )
+            resolveResumeTarget(resumeChaptersAscending.second, lastUuid, lastFinished)
         }
 
-        fun openChapter(chapter: ChapterSummaryDto) {
+        fun openChapterAt(chapterUuid: String, chapterName: String, startPage: Int) {
+            ReaderEntry.launch(
+                context = context,
+                params = ReaderEntry.LaunchParams(
+                    comicPathWord = pathWord,
+                    comicTitle = displayTitle,
+                    comicCover = displayCover,
+                    chapterUuid = chapterUuid,
+                    chapterName = chapterName,
+                    startPage = startPage.coerceAtLeast(0),
+                ),
+            )
+        }
+
+        fun openChapter(chapter: ChapterSummaryDto, startPageOverride: Int? = null) {
+            val startPage = startPageOverride ?: resolveChapterStartPage(
+                chapterUuid = chapter.uuid,
+                readUuids = state.readChapterUuids,
+                lastPageByUuid = state.chapterLastPageByUuid,
+            )
+            openChapterAt(chapter.uuid, chapter.name.ifBlank { "第 ${chapter.index + 1} 话" }, startPage)
+        }
+
+        val statusBarDp = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
+        val measuredTopBarDp = with(density) { topBarHeightPx.toDp() }
+        val rightListTopPadding = if (topBarHeightPx > 0) measuredTopBarDp + 8.dp else 108.dp
+        val heroTopPaddingInTwoPane = (measuredTopBarDp - statusBarDp + 12.dp).coerceAtLeast(60.dp)
+        val chapterHeaderSlotIndex = if (useTwoPane) 0 else 3
+
+        fun scrollToDirectoryAnchor() {
             scope.launch {
-                val startPage = state.chapterLastPageByUuid[chapter.uuid] ?: 0
-                ReaderEntry.launch(
-                    context = context,
-                    params = ReaderEntry.LaunchParams(
-                        comicPathWord = pathWord,
-                        comicTitle = displayTitle,
-                        comicCover = displayCover,
-                        chapterUuid = chapter.uuid,
-                        chapterName = chapter.name,
-                        startPage = startPage,
-                    ),
-                )
+                if (reducedMotion) listState.scrollToItem(chapterHeaderSlotIndex)
+                else listState.animateScrollToItem(chapterHeaderSlotIndex)
+            }
+        }
+
+        fun handleDownloadAction(chapter: ChapterSummaryDto) {
+            when (state.downloadStatusByUuid[chapter.uuid]) {
+                DownloadStatus.DONE -> {
+                    confirmDeleteChapter = chapter
+                }
+                DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING -> {
+                    confirmCancelChapter = chapter
+                }
+                DownloadStatus.ERROR -> {
+                    screenModel.enqueueChapterDownload(chapter)
+                    feedback.show("正在重试下载：${chapter.name.ifBlank { "本话" }}")
+                }
+                else -> {
+                    screenModel.enqueueChapterDownload(chapter)
+                    feedback.show("已加入离线下载：${chapter.name.ifBlank { "本话" }}")
+                }
             }
         }
 
         fun shareComic() {
-            val shareUrl = "${CopyMangaConstants.SHARE_BASE_URL.trimEnd('/')}/comic/$pathWord"
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_TEXT, "推荐漫画《$displayTitle》\n$shareUrl")
-            }
-            context.startActivity(Intent.createChooser(intent, "分享漫画"))
+            runCatching {
+                val shareUrl = "${CopyMangaConstants.SHARE_BASE_URL.trimEnd('/')}/comic/$pathWord"
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, "推荐漫画《$displayTitle》\n$shareUrl")
+                }
+                context.startActivity(Intent.createChooser(intent, "分享漫画"))
+            }.onFailure { feedback.show("未找到可分享的应用") }
         }
 
-        val heroSection: @Composable () -> Unit = {
+        val heroSection: @Composable (Dp) -> Unit = { topPad ->
             CmDetailHero(
                 title = displayTitle,
                 coverUrl = displayCover,
-                topPadding = 68.dp,
-                coverWidth = 124.dp,
-                onCoverClick = {
-                    if (displayCover.isNotBlank()) showCoverLightbox = true
-                },
+                coverSharedElementKey = coverTransitionKey,
+                topPadding = topPad,
+                coverWidth = if (!useTwoPane && LocalCmWindowLayout.current.isTablet) 148.dp else 122.dp,
+                onCoverClick = if (displayCover.isNotBlank()) ({ showCoverLightbox = true }) else null,
                 metaContent = {
                     val authors = comic?.author.orEmpty()
                     if (authors.isNotEmpty()) {
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             authors.forEach { author ->
                                 Surface(
                                     shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .combinedClickable(
-                                            onClick = {
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                                    modifier = Modifier.heightIn(min = 32.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .heightIn(min = 32.dp)
+                                            .clip(CircleShape)
+                                            .cmPressable(
+                                                onLongClick = {
+                                                    context.copyToClipboard("作者", author.name, showToast = false)
+                                                    feedback.show("已复制作者名：${author.name}")
+                                                },
+                                            ) {
                                                 if (author.pathWord.isNotBlank()) {
-                                                    navigator.push(
+                                                    navigator.pushOnce(
                                                         CopyMangaAuthorScreen(
                                                             authorPathWord = author.pathWord,
                                                             authorName = author.name,
                                                         ),
                                                     )
+                                                } else {
+                                                    context.copyToClipboard("作者", author.name, showToast = false)
+                                                    feedback.show("已复制作者名：${author.name}")
                                                 }
-                                            },
-                                            onLongClick = { context.copyToClipboard("作者", author.name) },
-                                        ),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 4.dp),
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Icon(
                                             imageVector = Icons.Outlined.PersonOutline,
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                             modifier = Modifier.size(13.dp),
                                         )
                                         Text(
                                             text = author.name,
                                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -351,8 +472,7 @@ data class ComicDetailScreen(
 
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        itemVerticalAlignment = Alignment.CenterVertically,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         val statusText = comic?.status?.display.orEmpty()
                         if (statusText.isNotBlank()) {
@@ -362,16 +482,16 @@ data class ComicDetailScreen(
                                 color = if (isOngoing) {
                                     MaterialTheme.colorScheme.primaryContainer
                                 } else {
-                                    MaterialTheme.colorScheme.tertiaryContainer
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
                                 },
                             ) {
                                 Text(
                                     text = statusText,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = if (isOngoing) {
                                         MaterialTheme.colorScheme.onPrimaryContainer
                                     } else {
-                                        MaterialTheme.colorScheme.onTertiaryContainer
+                                        MaterialTheme.colorScheme.onSurfaceVariant
                                     },
                                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
                                 )
@@ -379,17 +499,11 @@ data class ComicDetailScreen(
                         }
                         val regionText = comic?.region?.display.orEmpty()
                         if (regionText.isNotBlank()) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            ) {
-                                Text(
-                                    text = regionText,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                )
-                            }
+                            Text(
+                                text = regionText,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                         val pop = comic?.popular ?: state.popular
                         if (pop > 0L) {
@@ -400,13 +514,13 @@ data class ComicDetailScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.LocalFireDepartment,
                                     contentDescription = null,
-                                    tint = cm.flame,
+                                    tint = MaterialTheme.cm.flame,
                                     modifier = Modifier.size(15.dp),
                                 )
                                 Text(
                                     text = formatPopularCount(pop),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = cm.flame,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.cm.flame,
                                 )
                             }
                         }
@@ -423,7 +537,7 @@ data class ComicDetailScreen(
                             text = metaLine,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -432,62 +546,127 @@ data class ComicDetailScreen(
         }
 
         val actionDockSection: @Composable () -> Unit = {
-            DetailActionDock(
-                hasChapters = resumeChapter != null,
-                lastReadChapterName = state.lastReadChapterName,
-                isLocalFavorite = state.isLocalFavorite,
-                isCloudCollected = state.isCloudCollected,
-                showComments = comic != null && comic.uuid.isNotBlank() && !comic.closeComment,
-                onReadClick = {
-                    if (resumeChapter != null) {
-                        openChapter(resumeChapter)
-                    } else {
-                        context.toast("暂无可阅读章节")
-                    }
-                },
-                onToggleFavorite = {
-                    screenModel.toggleLocalFavorite { msg -> context.toast(msg) }
-                },
-                onToggleCloud = {
-                    screenModel.toggleCloudCollect { msg -> context.toast(msg) }
-                },
-                onCommentsClick = {
-                    if (comic != null && comic.uuid.isNotBlank()) {
-                        navigator.push(
-                            CopyMangaCommentsScreen(
-                                targetType = CommentTargetType.COMIC,
-                                targetId = comic.uuid,
-                                title = displayTitle,
-                                pathWordForLookup = pathWord,
-                            ),
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = windowLayout.horizontalPadding, vertical = CmSpace.xs),
+                verticalArrangement = Arrangement.spacedBy(CmSpace.sm),
+            ) {
+                DetailPrimaryCtaButton(
+                    label = resumeTarget?.ctaLabel ?: if (state.isChaptersLoading) "目录加载中…" else "暂无章节",
+                    onClick = {
+                        val target = resumeTarget
+                        if (target != null) {
+                            openChapterAt(target.chapterUuid, target.chapterName, target.startPage)
+                        } else {
+                            feedback.show("暂无可阅读章节")
+                        }
+                    },
+                    enabled = resumeTarget != null,
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    DetailActionTile(
+                        label = if (state.isLocalFavorite) "已在书架" else "书架",
+                        highlighted = state.isLocalFavorite,
+                        onClick = {
+                            val wasFav = state.isLocalFavorite
+                            screenModel.toggleLocalFavorite { msg ->
+                                feedback.show(
+                                    message = msg,
+                                    actionLabel = if (wasFav) "撤销" else null,
+                                    onAction = if (wasFav) ({
+                                        screenModel.toggleLocalFavorite { undoMsg -> feedback.show(undoMsg) }
+                                    }) else null,
+                                )
+                            }
+                        },
+                        iconContent = { tint ->
+                            DetailBouncyToggleIcon(
+                                active = state.isLocalFavorite,
+                                activeIcon = Icons.Rounded.Favorite,
+                                inactiveIcon = Icons.Outlined.FavoriteBorder,
+                                tint = tint,
+                            )
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    DetailActionTile(
+                        label = if (state.isCloudCollected) "已云藏" else "云收藏",
+                        highlighted = state.isCloudCollected,
+                        isLoading = state.isCloudSyncing,
+                        onClick = {
+                            if (!prefs.isLoggedIn()) {
+                                feedback.show(
+                                    message = "登录后可同步云端书架",
+                                    actionLabel = "去登录",
+                                    onAction = { navigator.pushOnce(CopyMangaAuthScreen()) },
+                                )
+                            } else {
+                                screenModel.toggleCloudCollect { msg -> feedback.show(msg) }
+                            }
+                        },
+                        iconContent = { tint ->
+                            AnimatedContent(
+                                targetState = state.isCloudCollected,
+                                transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(120)) },
+                                label = "cloudCollectIcon",
+                            ) { isCloud ->
+                                Icon(
+                                    imageVector = if (isCloud) Icons.Outlined.CloudDone else Icons.Outlined.CloudQueue,
+                                    contentDescription = null,
+                                    tint = tint,
+                                    modifier = Modifier.size(21.dp),
+                                )
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (comic != null && comic.uuid.isNotBlank() && !comic.closeComment) {
+                        DetailActionTile(
+                            label = "评论",
+                            icon = Icons.AutoMirrored.Outlined.Chat,
+                            highlighted = false,
+                            onClick = {
+                                navigator.pushOnce(
+                                    CopyMangaCommentsScreen(
+                                        targetType = CommentTargetType.COMIC,
+                                        targetId = comic.uuid,
+                                        title = displayTitle,
+                                        pathWordForLookup = pathWord,
+                                    ),
+                                )
+                            },
+                            modifier = Modifier.weight(1f),
                         )
                     }
-                },
-                onDownloadBatch = { count ->
-                    val targets = groupChapters
-                        .filter { state.downloadStatusByUuid[it.uuid] != DownloadStatus.DONE }
-                        .let { list -> if (count > 0) list.take(count) else list }
-                    if (targets.isEmpty()) {
-                        context.toast("当前分组章节均已离线")
-                    } else {
-                        targets.forEach { screenModel.enqueueChapterDownload(it) }
-                        context.toast("已将 ${targets.size} 话加入离线下载队列")
-                    }
-                },
-                onShareClick = ::shareComic,
-            )
+                    DetailActionTile(
+                        label = "离线下载",
+                        icon = Icons.Outlined.Download,
+                        highlighted = false,
+                        onClick = { showDownloadSheet = true },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
         }
 
         val synopsisSection: @Composable () -> Unit = {
             if (comic != null) {
-                DetailSynopsisAndTags(
+                ComicSynopsisAliasAndTags(
                     comic = comic,
-                    expanded = descExpanded,
-                    onToggleExpand = { descExpanded = !descExpanded },
-                    onCopyAlias = { alias -> context.copyToClipboard("别名", alias) },
+                    onCopyAlias = { alias ->
+                        context.copyToClipboard("别名", alias, showToast = false)
+                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                            feedback.show("已复制别名：$alias")
+                        }
+                    },
                     onTagClick = { tag ->
                         if (tag.pathWord.isNotBlank()) {
-                            navigator.push(
+                            navigator.pushOnce(
                                 CopyMangaFilterScreen(
                                     initialTheme = tag.pathWord,
                                     initialThemeName = tag.name,
@@ -499,55 +678,145 @@ data class ComicDetailScreen(
             }
         }
 
+        fun chapterDownloadSlot(chapter: ChapterSummaryDto): @Composable () -> Unit = {
+            val status = state.downloadStatusByUuid[chapter.uuid]
+            when (status) {
+                DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING -> {
+                    IconButton(
+                        onClick = { confirmCancelChapter = chapter },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        CmLoading(size = 20.dp)
+                    }
+                }
+                DownloadStatus.DONE -> {
+                    IconButton(
+                        onClick = { confirmDeleteChapter = chapter },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DownloadDone,
+                            contentDescription = "已离线，点击删除离线文件",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+                DownloadStatus.ERROR -> {
+                    IconButton(
+                        onClick = {
+                            screenModel.enqueueChapterDownload(chapter)
+                            feedback.show("正在重试下载：${chapter.name.ifBlank { "本话" }}")
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "下载失败，点击重试",
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+                else -> {
+                    IconButton(
+                        onClick = {
+                            screenModel.enqueueChapterDownload(chapter)
+                            feedback.show("已加入离线下载：${chapter.name.ifBlank { "本话" }}")
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Download,
+                            contentDescription = "离线下载本话",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+        }
+
         fun LazyListScope.chapterSectionItems() {
-            item(key = "chapter_header") {
+            item(key = "chapter_header", contentType = "chapter_header") {
                 ChapterDirectoryHeader(
                     totalCount = filteredChapters.size,
                     groupKeys = groupKeys,
                     groups = state.groups,
                     chaptersByGroup = state.chaptersByGroup,
                     resolvedGroupKey = resolvedGroupKey,
-                    groupChapters = groupChapters,
                     selectedType = selectedType,
+                    typeCounts = typeCounts,
                     sortDescending = sortDescending,
                     isGridMode = isGridMode,
-                    onSelectGroup = {
-                        selectedGroupKey = it
+                    searchExpanded = chapterSearchExpanded || groupChapters.size > 30 && chapterSearchExpanded,
+                    showSearchToggle = groupChapters.size > 30,
+                    chapterSearchQuery = chapterSearchQuery,
+                    batchMenuExpanded = batchManageMenuExpanded,
+                    onSelectGroup = { key ->
+                        selectedGroupKey = key
                         selectedType = 0
+                        scrollToDirectoryAnchor()
                     },
-                    onSelectType = { selectedType = it },
-                    onToggleSort = { sortDescending = !sortDescending },
+                    onSelectType = { type ->
+                        selectedType = type
+                        scrollToDirectoryAnchor()
+                    },
+                    onToggleSort = {
+                        sortDescending = !sortDescending
+                        scrollToDirectoryAnchor()
+                    },
                     onToggleGrid = { isGridMode = !isGridMode },
+                    onToggleSearch = {
+                        chapterSearchExpanded = !chapterSearchExpanded
+                        if (!chapterSearchExpanded) chapterSearchQuery = ""
+                    },
+                    onSearchQueryChange = { chapterSearchQuery = it },
+                    onBatchMenuChange = { batchManageMenuExpanded = it },
+                    onRequestBatchRead = { targetRead ->
+                        batchManageMenuExpanded = false
+                        batchReadTarget = targetRead
+                    },
                 )
             }
 
             if (state.isChaptersLoading && filteredChapters.isEmpty()) {
-                items(6, key = { "shimmer_$it" }) {
-                    CopyMangaShimmerBlock(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = CmSpace.md, vertical = 5.dp)
-                            .height(58.dp),
-                        shape = RoundedCornerShape(CmRadius.sm),
-                    )
-                }
+                cmChapterSkeletonItems(
+                    isGridMode = isGridMode,
+                    horizontalPadding = windowLayout.horizontalPadding,
+                    useTwoPane = useTwoPane,
+                    rows = 6,
+                )
             } else if (filteredChapters.isEmpty()) {
-                item(key = "chapters_empty") {
-                    CopyMangaEmptyView(message = "当前分组下暂无可显示的章节")
+                item(key = "chapters_empty", contentType = "empty") {
+                    CopyMangaEmptyView(
+                        message = if (chapterSearchQuery.isNotBlank()) "没有匹配「${chapterSearchQuery.trim()}」的章节" else "当前筛选下暂无可显示的章节",
+                        actionLabel = if (chapterSearchQuery.isNotBlank()) "清除章节搜索" else null,
+                        onAction = if (chapterSearchQuery.isNotBlank()) ({ chapterSearchQuery = "" }) else null,
+                    )
                 }
             } else if (isGridMode) {
                 val columns = when {
                     windowLayout.isLarge -> 6
-                    useTwoPane -> 4
+                    useTwoPane -> 3
                     windowLayout.isTablet -> 5
                     else -> 4
                 }
                 val chunked = filteredChapters.chunked(columns)
-                items(chunked, key = { row -> "grid_${row.first().uuid}" }) { rowChapters ->
+                itemsIndexed(
+                    items = chunked,
+                    key = { _, row -> "grid_${row.first().uuid}" },
+                    contentType = { _, _ -> "chapter_grid_row" },
+                ) { _, rowChapters ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = CmSpace.md, vertical = 4.dp),
+                            .padding(horizontal = windowLayout.horizontalPadding, vertical = 4.dp)
+                            .animateItem(
+                                cmItemFadeSpec(reducedMotion),
+                                cmItemPlacementSpec(reducedMotion),
+                                cmItemFadeSpec(reducedMotion),
+                            ),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         rowChapters.forEach { chapter ->
@@ -555,86 +824,75 @@ data class ComicDetailScreen(
                                 chapter = chapter,
                                 isRead = chapter.uuid in state.readChapterUuids,
                                 isLastRead = chapter.uuid == state.lastReadChapterUuid,
-                                isDownloaded = state.downloadStatusByUuid[chapter.uuid] == DownloadStatus.DONE,
+                                isBookmarked = chapter.uuid in state.bookmarkedChapterUuids,
+                                downloadStatus = state.downloadStatusByUuid[chapter.uuid],
                                 onClick = { openChapter(chapter) },
+                                onLongClick = { actionSheetChapter = chapter },
                                 modifier = Modifier.weight(1f),
                             )
                         }
-                        val missing = columns - rowChapters.size
-                        repeat(missing.coerceAtLeast(0)) {
+                        repeat((columns - rowChapters.size).coerceAtLeast(0)) {
                             Spacer(Modifier.weight(1f))
                         }
                     }
                 }
-            } else if (windowLayout.isLarge) {
+            } else if (windowLayout.isLarge && !useTwoPane) {
                 val chunked = filteredChapters.chunked(2)
-                items(chunked, key = { row -> "list2_${row.first().uuid}" }) { rowChapters ->
+                itemsIndexed(
+                    items = chunked,
+                    key = { _, row -> "list2_${row.first().uuid}" },
+                    contentType = { _, _ -> "chapter_list_pair" },
+                ) { _, rowChapters ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = CmSpace.xs),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            .padding(horizontal = windowLayout.horizontalPadding)
+                            .animateItem(
+                                cmItemFadeSpec(reducedMotion),
+                                cmItemPlacementSpec(reducedMotion),
+                                cmItemFadeSpec(reducedMotion),
+                            ),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         rowChapters.forEach { chapter ->
-                            val isRead = chapter.uuid in state.readChapterUuids
-                            val isLastRead = chapter.uuid == state.lastReadChapterUuid
-                            val dlStatus = state.downloadStatusByUuid[chapter.uuid]
                             Box(modifier = Modifier.weight(1f)) {
                                 ChapterListRow(
                                     chapter = chapter,
-                                    isRead = isRead,
-                                    isLastRead = isLastRead,
-                                    downloadStatus = dlStatus,
+                                    isRead = chapter.uuid in state.readChapterUuids,
+                                    isLastRead = chapter.uuid == state.lastReadChapterUuid,
+                                    isBookmarked = chapter.uuid in state.bookmarkedChapterUuids,
+                                    downloadStatus = state.downloadStatusByUuid[chapter.uuid],
                                     onClick = { openChapter(chapter) },
-                                    onDownloadClick = {
-                                        when (dlStatus) {
-                                            DownloadStatus.DONE -> {
-                                                screenModel.deleteChapterDownload(chapter.uuid)
-                                                context.toast("已删除离线缓存：${chapter.name}")
-                                            }
-                                            DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING -> {
-                                                context.toast("正在下载中...")
-                                            }
-                                            else -> {
-                                                screenModel.enqueueChapterDownload(chapter)
-                                                context.toast("已加入离线下载：${chapter.name}")
-                                            }
-                                        }
-                                    },
+                                    onLongClick = { actionSheetChapter = chapter },
+                                    trailingSlot = chapterDownloadSlot(chapter),
                                 )
                             }
                         }
-                        if (rowChapters.size < 2) {
-                            Spacer(Modifier.weight(1f))
-                        }
+                        if (rowChapters.size < 2) Spacer(Modifier.weight(1f))
                     }
                 }
             } else {
-                items(filteredChapters, key = { it.uuid }) { chapter ->
-                    val isRead = chapter.uuid in state.readChapterUuids
-                    val isLastRead = chapter.uuid == state.lastReadChapterUuid
-                    val dlStatus = state.downloadStatusByUuid[chapter.uuid]
+                itemsIndexed(
+                    items = filteredChapters,
+                    key = { _, ch -> ch.uuid },
+                    contentType = { _, _ -> "chapter_row" },
+                ) { _, chapter ->
                     ChapterListRow(
                         chapter = chapter,
-                        isRead = isRead,
-                        isLastRead = isLastRead,
-                        downloadStatus = dlStatus,
+                        isRead = chapter.uuid in state.readChapterUuids,
+                        isLastRead = chapter.uuid == state.lastReadChapterUuid,
+                        isBookmarked = chapter.uuid in state.bookmarkedChapterUuids,
+                        downloadStatus = state.downloadStatusByUuid[chapter.uuid],
                         onClick = { openChapter(chapter) },
-                        onDownloadClick = {
-                            when (dlStatus) {
-                                DownloadStatus.DONE -> {
-                                    screenModel.deleteChapterDownload(chapter.uuid)
-                                    context.toast("已删除离线缓存：${chapter.name}")
-                                }
-                                DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING -> {
-                                    context.toast("正在下载中...")
-                                }
-                                else -> {
-                                    screenModel.enqueueChapterDownload(chapter)
-                                    context.toast("已加入离线下载：${chapter.name}")
-                                }
-                            }
-                        },
+                        onLongClick = { actionSheetChapter = chapter },
+                        trailingSlot = chapterDownloadSlot(chapter),
+                        modifier = Modifier
+                            .padding(horizontal = windowLayout.horizontalPadding)
+                            .animateItem(
+                                cmItemFadeSpec(reducedMotion),
+                                cmItemPlacementSpec(reducedMotion),
+                                cmItemFadeSpec(reducedMotion),
+                            ),
                     )
                 }
             }
@@ -644,26 +902,29 @@ data class ComicDetailScreen(
             containerColor = MaterialTheme.colorScheme.background,
             floatingActionButton = {
                 AnimatedVisibility(
-                    visible = showFloatingContinue && resumeChapter != null,
-                    enter = fadeIn() + scaleIn(initialScale = 0.85f),
-                    exit = fadeOut() + scaleOut(targetScale = 0.85f),
+                    visible = !useTwoPane &&
+                        windowLayout.widthTier == CmWidthTier.COMPACT &&
+                        showFloatingContinue &&
+                        resumeTarget != null,
+                    enter = fadeIn() + scaleIn(initialScale = 0.92f),
+                    exit = fadeOut() + scaleOut(targetScale = 0.92f),
+                    modifier = Modifier
+                        .navigationBarsPadding()
+                        .padding(end = 12.dp, bottom = 8.dp),
                 ) {
+                    val target = resumeTarget
                     ExtendedFloatingActionButton(
-                        onClick = { resumeChapter?.let(::openChapter) },
+                        onClick = { target?.let { openChapterAt(it.chapterUuid, it.chapterName, it.startPage) } },
                         shape = CircleShape,
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         icon = {
-                            Icon(
-                                imageVector = Icons.Filled.PlayArrow,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                            )
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
                         },
                         text = {
                             Text(
-                                text = if (state.lastReadChapterName.isNotBlank()) "继续阅读" else "开始阅读",
-                                fontWeight = FontWeight.Bold,
+                                text = if (state.lastReadChapterUuid.isNotBlank()) "续读" else "开始",
+                                fontWeight = FontWeight.SemiBold,
                             )
                         },
                     )
@@ -675,165 +936,157 @@ data class ComicDetailScreen(
                     .fillMaxSize()
                     .padding(bottom = innerPadding.calculateBottomPadding()),
             ) {
-                if (state.isLoading && comic == null) {
-                    DetailLoadingSkeleton()
-                } else if (state.error != null && comic == null) {
-                    CopyMangaErrorView(
+                when {
+                    state.isLoading && comic == null -> CmComicDetailSkeleton(
+                        isGridMode = isGridMode,
+                        useTwoPane = useTwoPane,
+                        leftPaneWidth = detailSidePaneWidth(),
+                        rightTopPadding = rightListTopPadding,
+                    )
+                    state.error != null && comic == null -> CopyMangaErrorView(
                         message = state.error ?: "加载漫画详情失败",
                         onRetry = { screenModel.load(refresh = true) },
                         modifier = Modifier.align(Alignment.Center),
                     )
-                } else if (useTwoPane) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .hazeSource(state = hazeState),
-                    ) {
-                        Column(
+                    useTwoPane -> {
+                        Row(
                             modifier = Modifier
-                                .width(detailSidePaneWidth())
-                                .fillMaxHeight()
-                                .verticalScroll(rememberScrollState())
-                                .padding(bottom = 28.dp),
+                                .fillMaxSize()
+                                .hazeSource(state = hazeState),
                         ) {
-                            heroSection()
-                            actionDockSection()
-                            synopsisSection()
+                            Column(
+                                modifier = Modifier
+                                    .width(detailSidePaneWidth())
+                                    .fillMaxHeight()
+                                    .verticalScroll(leftPaneScrollState)
+                                    .padding(bottom = 32.dp),
+                            ) {
+                                heroSection(heroTopPaddingInTwoPane)
+                                actionDockSection()
+                                synopsisSection()
+                            }
+                            if (windowLayout.isBookPosture && windowLayout.verticalHingeWidthDp > 0.dp) {
+                                Spacer(Modifier.width(windowLayout.verticalHingeWidthDp))
+                            } else {
+                                VerticalDivider(thickness = 0.5.dp, color = cardBorderColor())
+                            }
+                            PullToRefreshBox(
+                                isRefreshing = state.isRefreshing,
+                                onRefresh = { screenModel.load(refresh = true) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                            ) {
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(
+                                        start = 0.dp,
+                                        end = 0.dp,
+                                        top = rightListTopPadding,
+                                        bottom = 96.dp,
+                                    ),
+                                ) {
+                                    chapterSectionItems()
+                                }
+                            }
                         }
-                        if (windowLayout.isBookPosture && windowLayout.verticalHingeWidthDp > 0.dp) {
-                            Spacer(Modifier.width(windowLayout.verticalHingeWidthDp))
-                        } else {
-                            VerticalDivider(
-                                thickness = 0.5.dp,
-                                color = cm.cardBorder,
-                            )
-                        }
+                    }
+                    else -> {
                         PullToRefreshBox(
                             isRefreshing = state.isRefreshing,
                             onRefresh = { screenModel.load(refresh = true) },
                             modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
+                                .fillMaxSize()
+                                .hazeSource(state = hazeState),
                         ) {
                             LazyColumn(
                                 state = listState,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(top = 84.dp, bottom = 36.dp),
+                                contentPadding = PaddingValues(bottom = 96.dp),
                             ) {
+                                item(key = "hero", contentType = "hero") { heroSection(58.dp) }
+                                item(key = "actions", contentType = "actions") { actionDockSection() }
+                                item(key = "synopsis", contentType = "synopsis") { synopsisSection() }
                                 chapterSectionItems()
                             }
                         }
                     }
-                } else {
-                    PullToRefreshBox(
-                        isRefreshing = state.isRefreshing,
-                        onRefresh = { screenModel.load(refresh = true) },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .hazeSource(state = hazeState),
-                    ) {
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(bottom = 96.dp),
-                        ) {
-                            item(key = "hero") { heroSection() }
-                            item(key = "actions") { actionDockSection() }
-                            item(key = "synopsis") { synopsisSection() }
-                            chapterSectionItems()
-                        }
-                    }
                 }
 
-                // Scroll-aware dynamic frosted glass top bar
-                val showSolidBar = scrolledPastHero || useTwoPane
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
                         .align(Alignment.TopCenter)
-                        .then(
-                            if (showSolidBar) {
-                                Modifier.cmGlass(
-                                    shape = RectangleShape,
-                                    state = hazeState,
-                                    blurRadius = 24.dp,
-                                    tintAlpha = if (isDark) 0.72f else 0.80f,
-                                    fallbackAlpha = 0.96f,
-                                    showBorder = false,
-                                )
-                            } else {
-                                Modifier
-                            },
-                        ),
+                        .onSizeChanged { topBarHeightPx = it.height },
                 ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .statusBarsPadding()
-                                .padding(horizontal = CmSpace.md, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
+                    CmDetailGlassTopBar(
+                        title = displayTitle,
+                        scrolledPastHero = useTwoPane || collapseProgress > 0.01f,
+                        collapseProgress = if (useTwoPane) 1f else collapseProgress,
+                        hazeState = hazeState,
+                        onBack = { navigator.pop() },
+                        actions = {
                             CmGlassIconButton(
-                                onClick = { navigator.pop() },
-                                hazeState = hazeState,
+                                onClick = ::shareComic,
+                                hazeState = null,
+                                size = 38.dp,
                             ) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                    contentDescription = "返回",
+                                    Icons.Outlined.Share,
+                                    contentDescription = "分享漫画",
                                     tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
-
-                            Box(modifier = Modifier.weight(1f)) {
-                                androidx.compose.animation.AnimatedVisibility(
-                                    visible = showSolidBar,
-                                    enter = fadeIn(),
-                                    exit = fadeOut(),
+                            CmGlassIconButton(
+                                onClick = { showQualityDialog = true },
+                                hazeState = null,
+                                size = 38.dp,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.HighQuality,
+                                    contentDescription = "画质与图片线路",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            Box {
+                                CmGlassIconButton(
+                                    onClick = { moreMenuExpanded = true },
+                                    hazeState = null,
+                                    size = 38.dp,
                                 ) {
-                                    Text(
-                                        text = displayTitle,
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                                    Icon(
+                                        Icons.Rounded.MoreVert,
+                                        contentDescription = "更多选项",
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = moreMenuExpanded,
+                                    onDismissRequest = { moreMenuExpanded = false },
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("刷新作品与目录") },
+                                        leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
+                                        onClick = {
+                                            moreMenuExpanded = false
+                                            screenModel.load(refresh = true)
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("查看离线下载队列") },
+                                        leadingIcon = { Icon(Icons.Outlined.Download, contentDescription = null) },
+                                        onClick = {
+                                            moreMenuExpanded = false
+                                            navigator.pushOnce(DownloadQueueScreen)
+                                        },
                                     )
                                 }
                             }
-
-                            CmGlassIconButton(
-                                onClick = { showQualityDialog = true },
-                                hazeState = hazeState,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.HighQuality,
-                                    contentDescription = "画质与线路",
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                            CmGlassIconButton(
-                                onClick = { screenModel.load(refresh = true) },
-                                hazeState = hazeState,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Refresh,
-                                    contentDescription = "刷新",
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
-                        if (showSolidBar) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(0.5.dp)
-                                    .background(cm.cardBorder),
-                            )
-                        }
-                    }
+                        },
+                    )
                 }
             }
         }
@@ -841,15 +1094,239 @@ data class ComicDetailScreen(
         if (showQualityDialog) {
             ReaderQualityQuickDialog(
                 onDismiss = { showQualityDialog = false },
-                onApplied = { context.toast("画质与线路设置已更新") },
+                onApplied = { feedback.show("画质设置已更新，对新加载图片生效") },
             )
         }
 
         if (showCoverLightbox && displayCover.isNotBlank()) {
-            CoverLightboxDialog(
+            CmCoverLightboxDialog(
                 coverUrl = displayCover,
                 title = displayTitle,
                 onDismiss = { showCoverLightbox = false },
+            )
+        }
+
+        if (showDownloadSheet) {
+            val chapterByUuid = remember(filteredChapters) { filteredChapters.associateBy { it.uuid } }
+            val offlineOrActiveIds = remember(state.downloadStatusByUuid) {
+                state.downloadStatusByUuid
+                    .filterValues {
+                        it == DownloadStatus.DONE || it == DownloadStatus.DOWNLOADING || it == DownloadStatus.QUEUED
+                    }
+                    .keys
+            }
+            val visibleUuids = filteredChapters.map { it.uuid }
+            val firstFive = selectBatchDownloadUuids(visibleUuids, offlineOrActiveIds, limit = 5)
+            val allUnseen = selectBatchDownloadUuids(visibleUuids, offlineOrActiveIds, limit = null)
+            val doneCount = filteredChapters.count { state.downloadStatusByUuid[it.uuid] == DownloadStatus.DONE }
+
+            CmAdaptiveSheet(onDismissRequest = { showDownloadSheet = false }) {
+                val closeSheet = LocalCmSheetClose.current
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = CmSpace.lg)
+                        .padding(bottom = CmSpace.lg),
+                    verticalArrangement = Arrangement.spacedBy(CmSpace.sm),
+                ) {
+                    Text(
+                        text = "离线下载",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "下载目标取当前界面可见列表（含当前分组、话/卷筛选与排序后的顺序，共 ${filteredChapters.size} 话）；其中已离线/排队 ${visibleUuids.size - allUnseen.size} 话会自动跳过。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "当前列表已离线 $doneCount 话",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Button(
+                        enabled = firstFive.isNotEmpty(),
+                        shape = CircleShape,
+                        onClick = {
+                            val count = firstFive.size
+                            firstFive.forEach { uuid -> chapterByUuid[uuid]?.let { screenModel.enqueueChapterDownload(it) } }
+                            closeSheet()
+                            feedback.show("已将 $count 话加入离线下载队列")
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = CmSpace.xs)
+                            .heightIn(min = 52.dp),
+                    ) {
+                        Text(
+                            text = if (firstFive.isEmpty()) "前 5 话均已离线或排队中" else "下载当前列表前 5 话（未离线，共 ${firstFive.size} 话）",
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    FilledTonalButton(
+                        enabled = allUnseen.isNotEmpty(),
+                        shape = CircleShape,
+                        onClick = {
+                            val count = allUnseen.size
+                            allUnseen.forEach { uuid -> chapterByUuid[uuid]?.let { screenModel.enqueueChapterDownload(it) } }
+                            closeSheet()
+                            feedback.show("已将 $count 话加入离线下载队列")
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp),
+                    ) {
+                        Text(
+                            text = if (allUnseen.isEmpty()) "当前列表已全部离线或排队中" else "下载当前列表全部未离线章节（${allUnseen.size} 话）",
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+
+        actionSheetChapter?.let { chapter ->
+            val isRead = chapter.uuid in state.readChapterUuids
+            val isBookmarked = chapter.uuid in state.bookmarkedChapterUuids
+            val lastPage = state.chapterLastPageByUuid[chapter.uuid] ?: 0
+            val dlStatus = state.downloadStatusByUuid[chapter.uuid]
+            CmAdaptiveSheet(onDismissRequest = { actionSheetChapter = null }) {
+                val closeSheet = LocalCmSheetClose.current
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = CmSpace.md)
+                        .padding(bottom = CmSpace.md),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = chapter.name.ifBlank { "第 ${chapter.index + 1} 话" },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = CmSpace.sm, vertical = CmSpace.xs),
+                    )
+                    ChapterSheetActionRow(icon = Icons.Rounded.PlayArrow, label = "从头阅读（第 1 页）") {
+                        closeSheet()
+                        openChapter(chapter, startPageOverride = 0)
+                    }
+                    if (lastPage > 0) {
+                        ChapterSheetActionRow(icon = Icons.Rounded.Refresh, label = "从上次页继续（第 ${lastPage + 1} 页）") {
+                            closeSheet()
+                            openChapter(chapter, startPageOverride = lastPage)
+                        }
+                    }
+                    ChapterSheetActionRow(
+                        icon = Icons.Rounded.Done,
+                        label = if (isRead) "标记为未读" else "标记为已读",
+                    ) {
+                        closeSheet()
+                        scope.launch {
+                            screenModel.applyBatchRead(
+                                toMarkRead = if (isRead) emptyList() else listOf(chapter.uuid),
+                                toMarkUnread = if (isRead) listOf(chapter.uuid) else emptyList(),
+                            )
+                        }
+                        feedback.show(if (isRead) "已标为未读" else "已标为已读")
+                    }
+                    ChapterSheetActionRow(
+                        icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
+                        label = if (isBookmarked) "移除本书签" else "添加书签",
+                    ) {
+                        closeSheet()
+                        screenModel.toggleChapterBookmark(chapter, !isBookmarked) { msg -> feedback.show(msg) }
+                    }
+                    when (dlStatus) {
+                        DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING -> {
+                            ChapterSheetActionRow(icon = Icons.Rounded.Close, label = "取消本话下载并清理临时文件") {
+                                closeSheet()
+                                confirmCancelChapter = chapter
+                            }
+                        }
+                        DownloadStatus.DONE -> {
+                            ChapterSheetActionRow(icon = Icons.Outlined.DeleteOutline, label = "删除本话离线缓存文件") {
+                                closeSheet()
+                                confirmDeleteChapter = chapter
+                            }
+                        }
+                        else -> {
+                            ChapterSheetActionRow(icon = Icons.Outlined.Download, label = "离线下载本话") {
+                                closeSheet()
+                                handleDownloadAction(chapter)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        batchReadTarget?.let { targetRead ->
+            val plan = planBatchMarkRead(
+                chapterUuids = filteredChapters.map { it.uuid },
+                currentReadUuids = state.readChapterUuids,
+                targetRead = targetRead,
+            )
+            CmConfirmDialog(
+                title = if (targetRead) "当前筛选章节标为已读？" else "当前筛选章节标为未读？",
+                text = if (plan.changedCount == 0) {
+                    "当前筛选的 ${filteredChapters.size} 话均已是指定状态，无需修改。"
+                } else {
+                    "将把当前筛选的 ${filteredChapters.size} 话中需要变更的 ${plan.changedCount} 话标为${if (targetRead) "已读" else "未读"}（不影响其他未筛选章节）。操作后可在提示条中撤销。"
+                },
+                confirmText = if (plan.changedCount == 0) "知道了" else "确认修改",
+                destructive = !targetRead && plan.changedCount > 0,
+                onConfirm = {
+                    val capturedPlan = plan
+                    batchReadTarget = null
+                    if (capturedPlan.changedCount > 0) {
+                        scope.launch {
+                            screenModel.applyBatchRead(capturedPlan.toMarkRead, capturedPlan.toMarkUnread)
+                        }
+                        val undoPlan = capturedPlan.invert()
+                        feedback.show(
+                            message = "已更新 ${capturedPlan.changedCount} 话的已读状态",
+                            actionLabel = "撤销",
+                            onAction = {
+                                scope.launch {
+                                    screenModel.applyBatchRead(undoPlan.toMarkRead, undoPlan.toMarkUnread)
+                                }
+                                feedback.show("已恢复原来的已读状态")
+                            },
+                        )
+                    }
+                },
+                onDismiss = { batchReadTarget = null },
+            )
+        }
+
+        confirmDeleteChapter?.let { chapter ->
+            CmConfirmDialog(
+                title = "删除离线缓存？",
+                text = "将从本机移除「${chapter.name.ifBlank { "本话" }}」已下载的图片文件（保留已读与书签记录）。",
+                confirmText = "删除离线文件",
+                onConfirm = {
+                    confirmDeleteChapter = null
+                    screenModel.deleteChapterDownload(chapter.uuid)
+                    feedback.show("已删除离线缓存：${chapter.name.ifBlank { "本话" }}")
+                },
+                onDismiss = { confirmDeleteChapter = null },
+            )
+        }
+
+        confirmCancelChapter?.let { chapter ->
+            CmConfirmDialog(
+                title = "取消下载？",
+                text = "将停止下载「${chapter.name.ifBlank { "本话" }}」并清理未完成的临时文件。",
+                confirmText = "取消下载",
+                onConfirm = {
+                    confirmCancelChapter = null
+                    screenModel.deleteChapterDownload(chapter.uuid)
+                    feedback.show("已取消下载任务")
+                },
+                onDismiss = { confirmCancelChapter = null },
             )
         }
     }
@@ -860,304 +1337,96 @@ data class ComicDetailScreen(
 }
 
 @Composable
-private fun DetailActionDock(
-    hasChapters: Boolean,
-    lastReadChapterName: String,
-    isLocalFavorite: Boolean,
-    isCloudCollected: Boolean,
-    showComments: Boolean,
-    onReadClick: () -> Unit,
-    onToggleFavorite: () -> Unit,
-    onToggleCloud: () -> Unit,
-    onCommentsClick: () -> Unit,
-    onDownloadBatch: (count: Int) -> Unit,
-    onShareClick: () -> Unit,
-) {
-    var downloadMenuExpanded by remember { mutableStateOf(false) }
-    val favScale by animateFloatAsState(
-        targetValue = if (isLocalFavorite) 1.04f else 1f,
-        animationSpec = CmMotion.bouncy,
-        label = "detailFavScale",
-    )
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = CmSpace.md, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        // Full-width Expressive Pill CTA
-        Button(
-            onClick = onReadClick,
-            enabled = hasChapters,
-            shape = CircleShape,
-            elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.PlayArrow,
-                contentDescription = null,
-                modifier = Modifier.size(22.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = when {
-                    !hasChapters -> "暂无章节"
-                    lastReadChapterName.isNotBlank() -> "继续 · $lastReadChapterName"
-                    else -> "开始阅读"
-                },
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        // Balanced 4-tile Action Dock
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            ActionTile(
-                icon = if (isLocalFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                label = if (isLocalFavorite) "已在书架" else "书架",
-                highlighted = isLocalFavorite,
-                onClick = onToggleFavorite,
-                modifier = Modifier
-                    .weight(1f)
-                    .graphicsLayer {
-                        scaleX = favScale
-                        scaleY = favScale
-                    },
-            )
-            ActionTile(
-                icon = if (isCloudCollected) Icons.Outlined.CloudDone else Icons.Outlined.CloudQueue,
-                label = if (isCloudCollected) "云端已藏" else "云收藏",
-                highlighted = isCloudCollected,
-                onClick = onToggleCloud,
-                modifier = Modifier.weight(1f),
-            )
-            if (showComments) {
-                ActionTile(
-                    icon = Icons.AutoMirrored.Outlined.Chat,
-                    label = "评论",
-                    highlighted = false,
-                    onClick = onCommentsClick,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Box(modifier = Modifier.weight(1f)) {
-                ActionTile(
-                    icon = Icons.Outlined.Download,
-                    label = "离线",
-                    highlighted = false,
-                    onClick = { downloadMenuExpanded = true },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                DropdownMenu(
-                    expanded = downloadMenuExpanded,
-                    onDismissRequest = { downloadMenuExpanded = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("下载未离线前 5 话") },
-                        onClick = {
-                            downloadMenuExpanded = false
-                            onDownloadBatch(5)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("下载当前分组全部") },
-                        onClick = {
-                            downloadMenuExpanded = false
-                            onDownloadBatch(-1)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("分享漫画链接") },
-                        leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                        onClick = {
-                            downloadMenuExpanded = false
-                            onShareClick()
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ActionTile(
+private fun ChapterSheetActionRow(
     icon: ImageVector,
     label: String,
-    highlighted: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    val cm = MaterialTheme.cm
-    val shape = RoundedCornerShape(CmRadius.md)
-    val bgColor by animateColorAsState(
-        targetValue = if (highlighted) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
-        },
-        label = "actionTileBg",
-    )
-    val contentColor by animateColorAsState(
-        targetValue = if (highlighted) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        label = "actionTileContent",
-    )
-
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp),
-        modifier = modifier
+    val shape = RoundedCornerShape(CmRadius.sm)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
             .clip(shape)
-            .background(bgColor)
-            .border(
-                width = 0.5.dp,
-                color = if (highlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f) else cm.cardBorder,
-                shape = shape,
-            )
-            .cmPressable(pressedScale = 0.95f, onClick = onClick)
-            .padding(vertical = 11.dp, horizontal = 6.dp),
+            .cmPressable(pressedScale = 0.99f, onClick = onClick)
+            .padding(horizontal = CmSpace.sm, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(CmSpace.sm),
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = contentColor,
-            modifier = Modifier.size(20.dp),
-        )
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
-            ),
-            color = contentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DetailSynopsisAndTags(
+private fun ComicSynopsisAliasAndTags(
     comic: ComicDetailDto,
-    expanded: Boolean,
-    onToggleExpand: () -> Unit,
     onCopyAlias: (String) -> Unit,
-    onTagClick: (app.copymanga.core.network.dto.NamedPathDto) -> Unit,
+    onTagClick: (NamedPathDto) -> Unit,
 ) {
-    val cm = MaterialTheme.cm
-    val cardBg = MaterialTheme.colorScheme.surfaceContainerLow
     val parsed = remember(comic.brief) { parseCopyMangaDescription(comic.brief) }
     val briefText = parsed.brief.ifBlank { comic.brief }.trim()
     val cleanThemes = remember(comic.theme) {
         val allowed = filterCopyMangaTags(comic.theme.map { it.name }).toSet()
         comic.theme.filter { it.name.trim() in allowed }
     }
+    val alias = comic.alias?.trim().orEmpty()
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = CmSpace.md, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = LocalCmWindowLayout.current.horizontalPadding, vertical = CmSpace.xs),
+        verticalArrangement = Arrangement.spacedBy(CmSpace.xs),
     ) {
-        val alias = comic.alias?.trim().orEmpty()
         if (alias.isNotBlank() && alias != comic.name.trim()) {
-            Text(
-                text = "别名：$alias",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = if (expanded) 4 else 1,
-                overflow = TextOverflow.Ellipsis,
+            Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { onCopyAlias(alias) }
-                    .padding(vertical = 2.dp),
-            )
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(CmRadius.xs))
+                    .cmPressable(pressedScale = 0.99f) { onCopyAlias(alias) }
+                    .padding(horizontal = CmSpace.xs, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = "别名：$alias",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    Icons.Rounded.ContentCopy,
+                    contentDescription = "复制别名",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
 
         if (briefText.isNotBlank()) {
-            val shape = RoundedCornerShape(CmRadius.md)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(shape)
-                    .background(cardBg)
-                    .border(0.5.dp, cm.cardBorder, shape)
-                    .clickable(onClick = onToggleExpand)
-                    .padding(CmSpace.md)
-                    .animateContentSize(),
-            ) {
-                Box {
-                    Text(
-                        text = briefText,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
-                        maxLines = if (expanded) Int.MAX_VALUE else 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (!expanded && briefText.length > 65) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(26.dp)
-                                .align(Alignment.BottomCenter)
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(Color.Transparent, cardBg),
-                                    ),
-                                ),
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = if (expanded) "收起简介" else "展开全文",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Icon(
-                        imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
+            CmDetailSynopsisCard(text = briefText)
         }
 
-        if (cleanThemes.isNotEmpty()) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                cleanThemes.forEach { tag ->
-                    CmChip(
-                        label = "# ${tag.name}",
-                        selected = false,
-                        onClick = { onTagClick(tag) },
-                    )
+        DetailTagFlow(
+            tags = cleanThemes.map { it.name to it.pathWord },
+            onTagClick = { name, path ->
+                if (path.isNotBlank()) {
+                    onTagClick(NamedPathDto(name = name, pathWord = path))
                 }
-            }
-        }
+            },
+        )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChapterDirectoryHeader(
     totalCount: Int,
@@ -1165,92 +1434,154 @@ private fun ChapterDirectoryHeader(
     groups: Map<String, GroupMetaDto>,
     chaptersByGroup: Map<String, List<ChapterSummaryDto>>,
     resolvedGroupKey: String,
-    groupChapters: List<ChapterSummaryDto>,
     selectedType: Int,
+    typeCounts: Map<Int, Int>,
     sortDescending: Boolean,
     isGridMode: Boolean,
+    searchExpanded: Boolean,
+    showSearchToggle: Boolean,
+    chapterSearchQuery: String,
+    batchMenuExpanded: Boolean,
     onSelectGroup: (String) -> Unit,
     onSelectType: (Int) -> Unit,
     onToggleSort: () -> Unit,
     onToggleGrid: () -> Unit,
+    onToggleSearch: () -> Unit,
+    onSearchQueryChange: (String) -> Unit,
+    onBatchMenuChange: (Boolean) -> Unit,
+    onRequestBatchRead: (Boolean) -> Unit,
 ) {
-    val cm = MaterialTheme.cm
+    val reducedMotion = LocalCmReducedMotion.current
+    val horizontalPadding = LocalCmWindowLayout.current.horizontalPadding
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = CmSpace.md, end = CmSpace.md, top = 14.dp, bottom = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(start = horizontalPadding, end = horizontalPadding, top = CmSpace.md, bottom = CmSpace.xs),
+        verticalArrangement = Arrangement.spacedBy(CmSpace.xs),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(
+                modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(CmSpace.xs),
             ) {
                 Text(
                     text = "章节目录",
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    maxLines = 1,
                 )
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    color = MaterialTheme.colorScheme.primaryContainer,
                 ) {
                     Text(
                         text = "$totalCount",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                     )
                 }
             }
+
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                DetailSortToggle(
+                    descending = sortDescending,
+                    onToggle = onToggleSort,
+                    showLabel = false,
+                )
+                Box(
                     modifier = Modifier
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .border(0.5.dp, cm.cardBorder, CircleShape)
-                        .cmPressable(onClick = onToggleSort),
+                        .cmPressable(pressedScale = 0.95f, onClick = onToggleGrid)
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = if (isGridMode) "切换列表视图" else "切换网格视图"
+                        },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
+                    AnimatedContent(
+                        targetState = isGridMode,
+                        transitionSpec = { fadeIn(tween(if (reducedMotion) 60 else 150)) togetherWith fadeOut(tween(120)) },
+                        label = "viewModeIcon",
+                    ) { grid ->
                         Icon(
-                            imageVector = Icons.Rounded.SwapVert,
+                            imageVector = if (grid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
                             contentDescription = null,
-                            modifier = Modifier.size(15.dp),
-                        )
-                        Text(
-                            text = if (sortDescending) "倒序" else "正序",
-                            style = MaterialTheme.typography.labelMedium,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .border(0.5.dp, cm.cardBorder, CircleShape)
-                        .cmPressable(onClick = onToggleGrid),
-                ) {
-                    Icon(
-                        imageVector = if (isGridMode) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
-                        contentDescription = if (isGridMode) "切换列表视图" else "切换网格视图",
-                        modifier = Modifier
-                            .padding(7.dp)
-                            .size(17.dp),
+                if (showSearchToggle) {
+                    CmIconButton(
+                        icon = Icons.Rounded.Search,
+                        contentDescription = if (searchExpanded) "收起章节搜索" else "搜索章节",
+                        onClick = onToggleSearch,
+                        visualSize = 40.dp,
+                        iconSize = 20.dp,
+                        containerColor = if (searchExpanded) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
                     )
                 }
+                Box {
+                    CmIconButton(
+                        icon = Icons.Rounded.MoreVert,
+                        contentDescription = "批量管理章节已读状态",
+                        onClick = { onBatchMenuChange(true) },
+                        visualSize = 40.dp,
+                        iconSize = 20.dp,
+                        containerColor = Color.Transparent,
+                    )
+                    DropdownMenu(
+                        expanded = batchMenuExpanded,
+                        onDismissRequest = { onBatchMenuChange(false) },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("当前筛选标为已读") },
+                            onClick = { onRequestBatchRead(true) },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("当前筛选标为未读") },
+                            onClick = { onRequestBatchRead(false) },
+                        )
+                    }
+                }
             }
+        }
+
+        AnimatedVisibility(visible = searchExpanded || chapterSearchQuery.isNotBlank()) {
+            OutlinedTextField(
+                value = chapterSearchQuery,
+                onValueChange = onSearchQueryChange,
+                placeholder = { Text("搜索章节名称或序号…") },
+                singleLine = true,
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                trailingIcon = {
+                    if (chapterSearchQuery.isNotEmpty()) {
+                        CmIconButton(
+                            icon = Icons.Rounded.Close,
+                            contentDescription = "清空章节搜索",
+                            onClick = { onSearchQueryChange("") },
+                            visualSize = 36.dp,
+                            iconSize = 18.dp,
+                            containerColor = Color.Transparent,
+                        )
+                    }
+                },
+                shape = RoundedCornerShape(CmRadius.md),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+            )
         }
 
         if (groupKeys.size > 1) {
@@ -1277,13 +1608,6 @@ private fun ChapterDirectoryHeader(
             }
         }
 
-        val typeCounts = remember(groupChapters) {
-            mapOf(
-                1 to groupChapters.count { it.type == 1 },
-                2 to groupChapters.count { it.type == 2 },
-                3 to groupChapters.count { it.type == 3 },
-            )
-        }
         val activeTypes = typeCounts.count { it.value > 0 }
         if (activeTypes > 1) {
             Row(
@@ -1307,34 +1631,46 @@ private fun ChapterDirectoryHeader(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ChapterGridCell(
     chapter: ChapterSummaryDto,
     isRead: Boolean,
     isLastRead: Boolean,
-    isDownloaded: Boolean,
+    isBookmarked: Boolean,
+    downloadStatus: DownloadStatus?,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cm = MaterialTheme.cm
     val shape = RoundedCornerShape(CmRadius.sm)
+    val isDownloaded = downloadStatus == DownloadStatus.DONE
     val bgColor = when {
         isLastRead -> MaterialTheme.colorScheme.primaryContainer
-        else -> MaterialTheme.colorScheme.surfaceContainerLow
+        else -> cardContainerColor()
     }
     val borderColor = when {
-        isLastRead -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-        else -> cm.cardBorder
+        isLastRead -> MaterialTheme.colorScheme.primary
+        else -> cardBorderColor()
     }
+    val desc = buildList {
+        add(if (isRead) "已读" else "未读")
+        if (isLastRead) add("最近阅读")
+        if (isDownloaded) add("已离线")
+        if (isBookmarked) add("有书签")
+        if (downloadStatus == DownloadStatus.DOWNLOADING || downloadStatus == DownloadStatus.QUEUED) add("下载中")
+    }.joinToString("，")
+
     Box(
-        contentAlignment = Alignment.Center,
         modifier = modifier
-            .height(44.dp)
+            .heightIn(min = 56.dp)
+            .semantics(mergeDescendants = true) { stateDescription = desc }
             .clip(shape)
             .background(bgColor)
-            .border(0.75.dp, borderColor, shape)
-            .cmPressable(pressedScale = 0.95f, onClick = onClick)
-            .padding(horizontal = 6.dp),
+            .border(0.8.dp, borderColor, shape)
+            .cmPressable(pressedScale = 0.96f, onLongClick = onLongClick, onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = chapter.name.ifBlank { "${chapter.index + 1}" },
@@ -1343,21 +1679,43 @@ private fun ChapterGridCell(
             ),
             color = when {
                 isLastRead -> MaterialTheme.colorScheme.onPrimaryContainer
-                isRead -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.58f)
+                isRead -> MaterialTheme.colorScheme.onSurfaceVariant
                 else -> MaterialTheme.colorScheme.onSurface
             },
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
         )
+        if (isRead || isBookmarked) {
+            Row(
+                modifier = Modifier.align(Alignment.TopStart).padding(top = 4.dp, start = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                if (isBookmarked) {
+                    Icon(
+                        imageVector = Icons.Rounded.Bookmark,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(11.dp),
+                    )
+                } else if (isRead) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(11.dp),
+                    )
+                }
+            }
+        }
         if (isDownloaded) {
-            Box(
+            Icon(
+                imageVector = Icons.Rounded.DownloadDone,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(4.dp)
-                    .size(5.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary),
+                    .size(13.dp),
             )
         }
     }
@@ -1368,198 +1726,105 @@ private fun ChapterListRow(
     chapter: ChapterSummaryDto,
     isRead: Boolean,
     isLastRead: Boolean,
+    isBookmarked: Boolean,
     downloadStatus: DownloadStatus?,
     onClick: () -> Unit,
-    onDownloadClick: () -> Unit,
+    onLongClick: () -> Unit,
+    trailingSlot: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val cm = MaterialTheme.cm
     val shape = RoundedCornerShape(CmRadius.md)
     val bgColor = when {
-        isLastRead -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-        else -> MaterialTheme.colorScheme.surfaceContainerLow
+        isLastRead -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+        else -> cardContainerColor()
     }
     val borderColor = if (isLastRead) {
         MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
     } else {
-        cm.cardBorder
+        cardBorderColor()
     }
+    val desc = buildList {
+        add(if (isRead) "已读" else "未读")
+        if (isLastRead) add("最近阅读")
+        if (isBookmarked) add("已加书签")
+        if (downloadStatus == DownloadStatus.DONE) add("已离线")
+    }.joinToString("，")
 
-    Row(
-        modifier = Modifier
+    Surface(
+        shape = shape,
+        color = bgColor,
+        border = BorderStroke(0.6.dp, borderColor),
+        modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = CmSpace.md, vertical = 4.dp)
+            .padding(vertical = 3.dp)
             .clip(shape)
-            .background(bgColor)
-            .border(0.6.dp, borderColor, shape)
-            .cmPressable(pressedScale = 0.985f, onClick = onClick)
-            .padding(start = 14.dp, end = 6.dp, top = 11.dp, bottom = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+            .cmPressable(pressedScale = 0.988f, onLongClick = onLongClick, onClick = onClick),
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (isLastRead) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary,
-                    ) {
-                        Text(
-                            text = "续读",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                        )
-                    }
-                }
-                Text(
-                    text = chapter.name.ifBlank { "第 ${chapter.index + 1} 话" },
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontWeight = if (isLastRead) FontWeight.Bold else FontWeight.Medium,
-                    ),
-                    color = if (isRead && !isLastRead) {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.62f)
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            val meta = buildList {
-                if (chapter.datetimeCreated.isNotBlank()) add(chapter.datetimeCreated)
-                if (chapter.size > 0) add("${chapter.size} 页")
-                if (downloadStatus == DownloadStatus.DONE) add("已离线")
-            }.joinToString(" · ")
-            if (meta.isNotBlank()) {
-                Text(
-                    text = meta,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                )
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (isRead) {
-                Icon(
-                    imageVector = Icons.Rounded.Done,
-                    contentDescription = "已读",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-            IconButton(onClick = onDownloadClick) {
-                when (downloadStatus) {
-                    DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> {
-                        CmLoading(size = 18.dp)
-                    }
-                    DownloadStatus.DONE -> {
-                        Icon(
-                            imageVector = Icons.Rounded.DownloadDone,
-                            contentDescription = "已离线（点击删除）",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    else -> {
-                        Icon(
-                            imageVector = Icons.Rounded.Download,
-                            contentDescription = "离线下载本话",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CoverLightboxDialog(
-    coverUrl: String,
-    title: String,
-    onDismiss: () -> Unit,
-) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(
+        Row(
             modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.90f))
-                .clickable(onClick = onDismiss)
-                .padding(24.dp),
-            contentAlignment = Alignment.Center,
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .padding(start = CmSpace.sm, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            AsyncImage(
-                model = coverUrl,
-                contentDescription = title,
-                contentScale = ContentScale.Fit,
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(0.72f)
-                    .clip(RoundedCornerShape(CmRadius.lg))
-                    .shadow(16.dp, RoundedCornerShape(CmRadius.lg)),
-            )
-            Surface(
-                shape = CircleShape,
-                color = Color.White.copy(alpha = 0.16f),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onDismiss),
+                    .weight(1f)
+                    .semantics(mergeDescendants = true) { stateDescription = desc },
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Close, contentDescription = "关闭", tint = Color.White)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (isLastRead) {
+                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
+                            Text(
+                                text = "续读",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
+                    if (isBookmarked) {
+                        Icon(
+                            imageVector = Icons.Rounded.Bookmark,
+                            contentDescription = "已加书签",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+                    Text(
+                        text = chapter.name.ifBlank { "第 ${chapter.index + 1} 话" },
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontWeight = if (isLastRead) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
+                        color = if (isRead && !isLastRead) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                val meta = buildList {
+                    if (chapter.datetimeCreated.isNotBlank()) add(chapter.datetimeCreated)
+                    if (chapter.size > 0) add("${chapter.size} 页")
+                    if (isRead) add("已读")
+                }.joinToString(" · ")
+                if (meta.isNotBlank()) {
+                    Text(
+                        text = meta,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun DetailLoadingSkeleton() {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .padding(top = 68.dp, start = CmSpace.md, end = CmSpace.md),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            CopyMangaShimmerBlock(
-                modifier = Modifier
-                    .width(124.dp)
-                    .aspectRatio(0.72f),
-                shape = RoundedCornerShape(CmRadius.md),
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                CopyMangaShimmerBlock(modifier = Modifier.fillMaxWidth(0.85f).height(26.dp), shape = RoundedCornerShape(8.dp))
-                CopyMangaShimmerBlock(modifier = Modifier.fillMaxWidth(0.55f).height(22.dp), shape = CircleShape)
-                CopyMangaShimmerBlock(modifier = Modifier.fillMaxWidth(0.70f).height(20.dp), shape = CircleShape)
-            }
-        }
-        CopyMangaShimmerBlock(modifier = Modifier.fillMaxWidth().height(50.dp), shape = CircleShape)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            repeat(4) {
-                CopyMangaShimmerBlock(
-                    modifier = Modifier.weight(1f).height(62.dp),
-                    shape = RoundedCornerShape(CmRadius.md),
-                )
-            }
-        }
-        CopyMangaShimmerBlock(modifier = Modifier.fillMaxWidth().height(92.dp), shape = RoundedCornerShape(CmRadius.md))
-        repeat(4) {
-            CopyMangaShimmerBlock(modifier = Modifier.fillMaxWidth().height(58.dp), shape = RoundedCornerShape(CmRadius.md))
+            trailingSlot()
         }
     }
 }
@@ -1586,10 +1851,12 @@ class ComicDetailScreenModel(
         screenModelScope.launch {
             bookshelfRepository.observeChapters(pathWord).collect { rows ->
                 val readSet = rows.filter { it.read == 1L }.mapTo(HashSet()) { it.chapter_uuid }
+                val bookmarkSet = rows.filter { it.bookmark == 1L }.mapTo(HashSet()) { it.chapter_uuid }
                 val pageMap = rows.associate { it.chapter_uuid to it.last_page_read.toInt() }
                 mutableState.update {
                     it.copy(
                         readChapterUuids = readSet,
+                        bookmarkedChapterUuids = bookmarkSet,
                         chapterLastPageByUuid = pageMap,
                     )
                 }
@@ -1608,6 +1875,8 @@ class ComicDetailScreenModel(
                         it.copy(
                             lastReadChapterUuid = row.item_id,
                             lastReadChapterName = row.item_name,
+                            lastReadPositionValue = row.position_value,
+                            lastReadTotalValue = row.total_value,
                         )
                     }
                 }
@@ -1674,23 +1943,7 @@ class ComicDetailScreenModel(
 
                 val rowsToCache = chaptersMap.flatMap { (groupKey, list) ->
                     val groupName = groupEntries[groupKey]?.name?.ifBlank { groupKey } ?: "默认"
-                    list.map { ch ->
-                        Comic_chapter(
-                            comic_path_word = pathWord,
-                            chapter_uuid = ch.uuid,
-                            group_path_word = groupKey,
-                            group_name = groupName,
-                            chapter_type = ch.type.toLong(),
-                            name = ch.name,
-                            ordered = ch.ordered,
-                            chapter_index = ch.index.toLong(),
-                            upload_date = 0L,
-                            read = 0L,
-                            bookmark = 0L,
-                            last_page_read = 0L,
-                            total_pages = ch.size.toLong(),
-                        )
-                    }
+                    list.map { ch -> buildChapterCacheRow(groupKey, groupName, ch) }
                 }
                 if (rowsToCache.isNotEmpty()) {
                     runCatching { bookshelfRepository.upsertChapters(rowsToCache) }
@@ -1735,6 +1988,40 @@ class ComicDetailScreenModel(
         return result
     }
 
+    private fun buildChapterCacheRow(groupKey: String, groupName: String, ch: ChapterSummaryDto): Comic_chapter {
+        return Comic_chapter(
+            comic_path_word = pathWord,
+            chapter_uuid = ch.uuid,
+            group_path_word = ch.groupPathWord.ifBlank { groupKey },
+            group_name = groupName,
+            chapter_type = ch.type.toLong(),
+            name = ch.name,
+            ordered = ch.ordered,
+            chapter_index = ch.index.toLong(),
+            upload_date = 0L,
+            read = 0L,
+            bookmark = 0L,
+            last_page_read = 0L,
+            total_pages = ch.size.toLong(),
+        )
+    }
+
+    /** Ensures chapter rows exist locally before bookmark / batch-read updates without touching read flags. */
+    private suspend fun ensureChaptersCached(chapters: List<ChapterSummaryDto>) {
+        if (chapters.isEmpty()) return
+        val existing = runCatching { bookshelfRepository.getChapters(pathWord).map { it.chapter_uuid }.toSet() }
+            .getOrDefault(emptySet())
+        val missing = chapters.filter { it.uuid !in existing }
+        if (missing.isEmpty()) return
+        val groupMap = state.value.groups
+        val rows = missing.map { ch ->
+            val gk = ch.groupPathWord.ifBlank { "default" }
+            val gname = groupMap[gk]?.name?.ifBlank { gk } ?: "默认"
+            buildChapterCacheRow(gk, gname, ch)
+        }
+        runCatching { bookshelfRepository.upsertChapters(rows) }
+    }
+
     fun toggleLocalFavorite(onToast: (String) -> Unit) {
         screenModelScope.launch {
             val comic = state.value.comic
@@ -1759,6 +2046,7 @@ class ComicDetailScreenModel(
             onToast("请先登录拷贝账号")
             return
         }
+        if (state.value.isCloudSyncing) return
         val comicUuid = state.value.comic?.uuid.orEmpty()
         if (comicUuid.isBlank()) {
             onToast("漫画信息尚未加载完成")
@@ -1766,14 +2054,41 @@ class ComicDetailScreenModel(
         }
         val target = !state.value.isCloudCollected
         screenModelScope.launch {
+            mutableState.update { it.copy(isCloudSyncing = true) }
             runCatching { apiService.collectComic(comicId = comicUuid, isCollect = target) }
                 .onSuccess {
-                    mutableState.update { it.copy(isCloudCollected = target) }
+                    mutableState.update { it.copy(isCloudCollected = target, isCloudSyncing = false) }
                     onToast(if (target) "已加入云端书架" else "已取消云端收藏")
                 }
                 .onFailure { err ->
-                    onToast(err.message ?: "操作失败")
+                    mutableState.update { it.copy(isCloudSyncing = false) }
+                    onToast(err.message ?: "云收藏操作失败")
                 }
+        }
+    }
+
+    fun toggleChapterBookmark(chapter: ChapterSummaryDto, bookmark: Boolean, onMessage: (String) -> Unit) {
+        screenModelScope.launch {
+            runCatching {
+                ensureChaptersCached(listOf(chapter))
+                bookshelfRepository.setChapterBookmark(pathWord, chapter.uuid, bookmark)
+            }.onSuccess {
+                onMessage(if (bookmark) "已添加书签" else "已移除书签")
+            }.onFailure { err ->
+                onMessage(err.message ?: "书签操作失败")
+            }
+        }
+    }
+
+    suspend fun applyBatchRead(toMarkRead: List<String>, toMarkUnread: List<String>) {
+        val allAffectedIds = (toMarkRead + toMarkUnread).toSet()
+        val allChapters = state.value.chaptersByGroup.values.flatten().filter { it.uuid in allAffectedIds }
+        ensureChaptersCached(allChapters)
+        if (toMarkRead.isNotEmpty()) {
+            bookshelfRepository.markChaptersRead(pathWord, toMarkRead, true)
+        }
+        if (toMarkUnread.isNotEmpty()) {
+            bookshelfRepository.markChaptersRead(pathWord, toMarkUnread, false)
         }
     }
 
@@ -1783,6 +2098,28 @@ class ComicDetailScreenModel(
             chapterUuid = chapter.uuid,
             chapterName = chapter.name.ifBlank { "第 ${chapter.index + 1} 话" },
         )
+        // Cache work metadata into bookshelf_item with favorite=false ONLY when no row exists yet,
+        // never overwriting an existing favorite flag or custom category_id.
+        screenModelScope.launch {
+            runCatching {
+                val existing = bookshelfRepository.getItem(MediaType.COMIC, pathWord)
+                if (existing == null) {
+                    val comic = state.value.comic
+                    bookshelfRepository.upsertItem(
+                        type = MediaType.COMIC,
+                        pathWord = pathWord,
+                        uuid = comic?.uuid.orEmpty(),
+                        title = comic?.name?.ifBlank { initialTitle } ?: initialTitle.ifBlank { pathWord },
+                        cover = comic?.cover?.ifBlank { initialCover } ?: initialCover,
+                        author = comic?.author?.joinToString(" / ") { it.name }?.ifBlank { initialAuthor } ?: initialAuthor,
+                        status = comic?.status?.value?.toLong() ?: 0L,
+                        favorite = false,
+                        categoryId = 0L,
+                        lastChapterName = chapter.name.ifBlank { initialTitle },
+                    )
+                }
+            }
+        }
     }
 
     fun deleteChapterDownload(chapterUuid: String) {
@@ -1799,9 +2136,13 @@ class ComicDetailScreenModel(
         val chaptersByGroup: Map<String, List<ChapterSummaryDto>> = emptyMap(),
         val isLocalFavorite: Boolean = false,
         val isCloudCollected: Boolean = false,
+        val isCloudSyncing: Boolean = false,
         val lastReadChapterUuid: String = "",
         val lastReadChapterName: String = "",
+        val lastReadPositionValue: Long = 0L,
+        val lastReadTotalValue: Long = 0L,
         val readChapterUuids: Set<String> = emptySet(),
+        val bookmarkedChapterUuids: Set<String> = emptySet(),
         val chapterLastPageByUuid: Map<String, Int> = emptyMap(),
         val downloadStatusByUuid: Map<String, DownloadStatus> = emptyMap(),
         val error: String? = null,

@@ -1,23 +1,25 @@
 package app.copymanga.client.ui.novel
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -25,35 +27,50 @@ import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import app.copymanga.client.util.isTabletUi
+import app.copymanga.client.util.koinGet
+import app.copymanga.client.util.pushOnce
+import app.copymanga.core.design.CmChip
+import app.copymanga.core.design.CmCoverGridCells
+import app.copymanga.core.design.CmCoverGridSkeleton
+import app.copymanga.core.design.CmLazyGridPaginationEffect
+import app.copymanga.core.design.CmPaginationFooter
+import app.copymanga.core.design.CmSpace
+import app.copymanga.core.design.CopyMangaCoverCard
+import app.copymanga.core.design.CopyMangaEmptyView
+import app.copymanga.core.design.CopyMangaErrorView
+import app.copymanga.core.design.LocalCmFeedback
+import app.copymanga.core.design.LocalCmReducedMotion
+import app.copymanga.core.design.LocalCmWindowLayout
+import app.copymanga.core.design.cmItemFadeSpec
+import app.copymanga.core.design.cmItemPlacementSpec
 import app.copymanga.core.network.api.CopyMangaApiService
 import app.copymanga.core.network.dto.BookSummaryDto
 import app.copymanga.core.network.dto.NamedPathDto
-import app.copymanga.client.ui.components.CmChip
-import app.copymanga.client.ui.components.CmLazyGridPaginationEffect
-import app.copymanga.client.ui.components.CmLoading
-import app.copymanga.client.ui.components.CmPaginationFooter
-import app.copymanga.client.ui.components.CopyMangaCoverCard
-import app.copymanga.client.ui.components.CopyMangaEmptyView
-import app.copymanga.client.ui.components.CopyMangaErrorView
-import app.copymanga.client.ui.components.formatPopularCount
-import app.copymanga.client.ui.design.CmSpace
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import app.copymanga.client.util.koinGet
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun NovelHomeContent(
     screenModel: NovelHomeScreenModel,
     topPadding: Dp = 0.dp,
     bottomPadding: Dp = 0.dp,
+    externalGridState: LazyGridState? = null,
 ) {
     val navigator = LocalNavigator.currentOrThrow
+    val feedback = LocalCmFeedback.current
+    val reducedMotion = LocalCmReducedMotion.current
+    val windowLayout = LocalCmWindowLayout.current
     val state by screenModel.state.collectAsState()
 
     val orderings = listOf("-datetime_updated" to "最新更新", "-popular" to "最高人气")
+
+    LaunchedEffect(state.error) {
+        val err = state.error
+        if (err != null && state.books.isNotEmpty()) feedback.show("刷新失败：$err")
+    }
 
     Column(
         modifier = Modifier
@@ -61,10 +78,10 @@ fun NovelHomeContent(
             .padding(top = topPadding),
     ) {
         LazyRow(
-            contentPadding = PaddingValues(horizontal = CmSpace.md, vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = CmSpace.md, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(orderings) { (key, label) ->
+            items(orderings, key = { it.first }) { (key, label) ->
                 CmChip(
                     label = label,
                     selected = state.ordering == key,
@@ -72,92 +89,102 @@ fun NovelHomeContent(
                 )
             }
             if (state.themes.isNotEmpty()) {
-                item {
+                item(key = "all_themes") {
                     CmChip(
                         label = "全部题材",
                         selected = state.selectedTheme == null,
                         onClick = { screenModel.setTheme(null) },
-                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        selectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     )
                 }
-                items(state.themes, key = { it.pathWord }) { theme ->
+                items(items = state.themes, key = { it.pathWord }, contentType = { "novel_theme_chip" }) { theme ->
                     CmChip(
                         label = theme.name,
                         selected = state.selectedTheme == theme.pathWord,
                         onClick = { screenModel.setTheme(theme.pathWord) },
-                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        selectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     )
                 }
             }
         }
 
-        when {
-            state.isLoading && state.books.isEmpty() -> {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(bottom = bottomPadding),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CmLoading()
-                }
-            }
-            state.error != null && state.books.isEmpty() -> {
-                CopyMangaErrorView(
+        PullToRefreshBox(
+            isRefreshing = state.isRefreshing,
+            onRefresh = { screenModel.load(reset = true, refreshing = true) },
+            modifier = Modifier.weight(1f),
+        ) {
+            when {
+                state.isLoading && state.books.isEmpty() -> CmCoverGridSkeleton(
+                    topPadding = 8.dp,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                state.error != null && state.books.isEmpty() -> CopyMangaErrorView(
                     message = state.error.orEmpty(),
                     onRetry = { screenModel.load(reset = true) },
-                    modifier = Modifier.padding(bottom = bottomPadding),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = bottomPadding),
                 )
-            }
-            state.books.isEmpty() -> {
-                CopyMangaEmptyView(
-                    "暂无轻小说",
-                    modifier = Modifier.padding(bottom = bottomPadding),
+                state.books.isEmpty() -> CopyMangaEmptyView(
+                    message = "暂无轻小说",
+                    actionLabel = "刷新",
+                    onAction = { screenModel.load(reset = true, refreshing = true) },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = bottomPadding),
                 )
-            }
-            else -> {
-                val isTablet = isTabletUi()
-                val gridState = rememberLazyGridState()
-                CmLazyGridPaginationEffect(
-                    gridState = gridState,
-                    hasMore = state.hasMore,
-                    isLoading = state.isLoading,
-                    hasError = state.paginationError != null,
-                    onLoadMore = { screenModel.load(reset = false) },
-                )
-                LazyVerticalGrid(
-                    state = gridState,
-                    columns = if (isTablet) GridCells.Adaptive(148.dp) else GridCells.Fixed(3),
-                    contentPadding = PaddingValues(
-                        start = CmSpace.md,
-                        end = CmSpace.md,
-                        top = 6.dp,
-                        bottom = bottomPadding + 16.dp,
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(if (isTablet) 14.dp else 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    itemsIndexed(state.books, key = { _, book -> book.pathWord }) { _, book ->
-                        CopyMangaCoverCard(
-                            title = book.name,
-                            coverUrl = book.cover,
-                            subtitle = book.author.firstOrNull()?.name,
-                            badge = book.popular.takeIf { it > 0 }?.let { formatPopularCount(it) },
-                            onClick = {
-                                navigator.push(NovelDetailScreen(book.pathWord, book.name, book.cover))
-                            },
-                        )
-                    }
+                else -> {
+                    val gridState = externalGridState ?: rememberLazyGridState()
+                    CmLazyGridPaginationEffect(
+                        gridState = gridState,
+                        hasMore = state.hasMore,
+                        isLoading = state.isLoading,
+                        hasError = state.paginationError != null,
+                        onLoadMore = { screenModel.load(reset = false) },
+                    )
+                    LazyVerticalGrid(
+                        state = gridState,
+                        columns = CmCoverGridCells(),
+                        contentPadding = PaddingValues(
+                            start = windowLayout.horizontalPadding,
+                            end = windowLayout.horizontalPadding,
+                            top = 8.dp,
+                            bottom = bottomPadding + 16.dp,
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(windowLayout.gridSpacing),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        itemsIndexed(
+                            state.books,
+                            key = { _, book -> book.pathWord },
+                            contentType = { _, _ -> "novel_cover" },
+                        ) { _, book ->
+                            CopyMangaCoverCard(
+                                title = book.name,
+                                coverUrl = book.cover,
+                                subtitle = book.author.firstOrNull()?.name,
+                                badge = book.popular.takeIf { it > 0 }?.let {
+                                    "人气 ${app.copymanga.core.design.formatPopularCount(it)}"
+                                },
+                                onClick = {
+                                    navigator.pushOnce(NovelDetailScreen(book.pathWord, book.name, book.cover))
+                                },
+                                modifier = Modifier.animateItem(
+                                    cmItemFadeSpec(reducedMotion),
+                                    cmItemPlacementSpec(reducedMotion),
+                                    cmItemFadeSpec(reducedMotion),
+                                ),
+                            )
+                        }
 
-                    item(key = "pagination_footer", span = { GridItemSpan(maxLineSpan) }) {
-                        CmPaginationFooter(
-                            isLoading = state.isLoading && state.books.isNotEmpty(),
-                            error = state.paginationError,
-                            onRetry = { screenModel.load(reset = false) },
-                        )
+                        if (state.isLoading || state.paginationError != null) {
+                            item(key = "pagination_footer", span = { GridItemSpan(maxLineSpan) }) {
+                                CmPaginationFooter(
+                                    isLoading = state.isLoading,
+                                    error = state.paginationError,
+                                    onRetry = { screenModel.load(reset = false) },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -194,7 +221,7 @@ class NovelHomeScreenModel(
         load(reset = true)
     }
 
-    fun load(reset: Boolean) {
+    fun load(reset: Boolean, refreshing: Boolean = false) {
         if (reset) {
             loadJob?.cancel()
         } else if (loadJob?.isActive == true) {
@@ -206,11 +233,12 @@ class NovelHomeScreenModel(
         loadJob = screenModelScope.launch {
             mutableState.update {
                 it.copy(
-                    isLoading = true,
+                    isLoading = !refreshing,
+                    isRefreshing = refreshing,
                     error = if (reset) null else it.error,
                     paginationError = null,
-                    books = if (reset) emptyList() else it.books,
-                    nextOffset = if (reset) 0 else it.nextOffset,
+                    books = if (reset && !refreshing) emptyList() else it.books,
+                    nextOffset = if (reset && !refreshing) 0 else it.nextOffset,
                 )
             }
             try {
@@ -226,6 +254,7 @@ class NovelHomeScreenModel(
                     val newOffset = offset + res.list.size
                     prev.copy(
                         isLoading = false,
+                        isRefreshing = false,
                         books = merged,
                         nextOffset = newOffset,
                         hasMore = newOffset < res.total && res.list.isNotEmpty(),
@@ -235,10 +264,15 @@ class NovelHomeScreenModel(
                 throw ce
             } catch (err: Throwable) {
                 mutableState.update { prev ->
-                    if (reset || prev.books.isEmpty()) {
-                        prev.copy(isLoading = false, error = err.message ?: "加载失败")
+                    if ((reset && !refreshing) || prev.books.isEmpty()) {
+                        prev.copy(isLoading = false, isRefreshing = false, error = err.message ?: "加载失败")
                     } else {
-                        prev.copy(isLoading = false, paginationError = err.message ?: "加载更多失败")
+                        prev.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            error = if (refreshing) (err.message ?: "刷新失败") else prev.error,
+                            paginationError = if (refreshing) prev.paginationError else (err.message ?: "加载更多失败"),
+                        )
                     }
                 }
             }
@@ -252,6 +286,7 @@ class NovelHomeScreenModel(
         val books: List<BookSummaryDto> = emptyList(),
         val nextOffset: Int = 0,
         val isLoading: Boolean = true,
+        val isRefreshing: Boolean = false,
         val hasMore: Boolean = true,
         val error: String? = null,
         val paginationError: String? = null,

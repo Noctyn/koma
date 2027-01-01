@@ -1,36 +1,29 @@
 package app.copymanga.client.ui.discover
 
-import app.copymanga.client.util.adaptiveCardMinWidth
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,38 +31,52 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.ExperimentalFoundationApi
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import app.copymanga.client.ui.CopyMangaNavigator
 import app.copymanga.client.util.CmScreen as Screen
+import app.copymanga.client.util.koinGet
+import app.copymanga.client.util.pushOnce
+import app.copymanga.core.design.CmCoverGridCells
+import app.copymanga.core.design.CmCoverGridSkeleton
+import app.copymanga.core.design.CmLargeTopBar
+import app.copymanga.core.design.CmLazyGridPaginationEffect
+import app.copymanga.core.design.CmLazyListPaginationEffect
+import app.copymanga.core.design.CmListSkeleton
+import app.copymanga.core.design.CmPaginationFooter
+import app.copymanga.core.design.CmSpace
+import app.copymanga.core.design.CopyMangaCoverCard
+import app.copymanga.core.design.CopyMangaEmptyView
+import app.copymanga.core.design.CopyMangaErrorView
+import app.copymanga.core.design.CopyMangaListItemCard
+import app.copymanga.core.design.CopyMangaViewModeToggleButton
+import app.copymanga.core.design.LocalCmFeedback
+import app.copymanga.core.design.LocalCmReducedMotion
+import app.copymanga.core.design.LocalCmWindowLayout
+import app.copymanga.core.design.cmItemFadeSpec
+import app.copymanga.core.design.cmItemPlacementSpec
+import app.copymanga.core.design.formatPopularCount
 import app.copymanga.core.network.api.CopyMangaApiService
 import app.copymanga.core.network.dto.ComicSummaryDto
 import app.copymanga.core.network.dto.NamedPathDto
-import app.copymanga.client.ui.CopyMangaNavigator
-import app.copymanga.client.ui.components.CmChip
-import app.copymanga.client.ui.components.CmLargeTopBar
-import app.copymanga.client.ui.components.CmLazyGridPaginationEffect
-import app.copymanga.client.ui.components.CmLazyListPaginationEffect
-import app.copymanga.client.ui.components.CmLoading
-import app.copymanga.client.ui.components.CmPaginationFooter
 import kotlinx.coroutines.Job
-import app.copymanga.client.ui.components.CopyMangaCoverCard
-import app.copymanga.client.ui.components.CopyMangaEmptyView
-import app.copymanga.client.ui.components.CopyMangaErrorView
-import app.copymanga.client.ui.components.CopyMangaListItemCard
-import app.copymanga.client.ui.components.CopyMangaViewModeToggleButton
-import app.copymanga.client.ui.components.formatPopularCount
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import app.copymanga.client.util.koinGet
+
+private val filterOrderings = listOf(
+    "-datetime_updated" to "最新更新",
+    "-popular" to "最高人气",
+    "datetime_updated" to "更新正序",
+)
 
 class CopyMangaFilterScreen(
     private val title: String = "漫画发现",
@@ -83,11 +90,14 @@ class CopyMangaFilterScreen(
     private val initialFreeOnly: Boolean = false,
 ) : Screen() {
 
-    @OptIn(ExperimentalMaterial3Api::class)
+    @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val scope = rememberCoroutineScope()
+        val feedback = LocalCmFeedback.current
+        val reducedMotion = LocalCmReducedMotion.current
+        val windowLayout = LocalCmWindowLayout.current
         val screenModel = rememberScreenModel(
             tag = "$title-$initialTheme-$initialThemeName-$initialTop-$initialAuthor-$initialCompany-$initialParody-$initialFreeOnly",
         ) {
@@ -104,12 +114,8 @@ class CopyMangaFilterScreen(
         }
         val state by screenModel.state.collectAsState()
         var isListMode by rememberSaveable("filter-$title") { mutableStateOf(false) }
+        var showFilterSheet by remember { mutableStateOf(false) }
 
-        val orderings = listOf(
-            "-datetime_updated" to "最新更新",
-            "-popular" to "最高人气",
-            "datetime_updated" to "更新正序",
-        )
         val regions = state.topOptions.ifEmpty {
             listOf(
                 NamedPathDto("日漫", "japan"),
@@ -118,13 +124,23 @@ class CopyMangaFilterScreen(
                 NamedPathDto("已完结", "finish"),
             )
         }
-        val activeFilterCount = listOfNotNull(
-            state.theme?.takeIf(String::isNotBlank),
-            state.top?.takeIf(String::isNotBlank),
-            if (state.freeOnly) "free" else null,
-        ).size
+        val contextLabel = comicFilterContextLabel(initialAuthor, initialCompany, initialParody)
+        val allowRegionTheme = contextLabel == null
+        val currentDraft = ComicFilterDraft(
+            ordering = state.ordering,
+            top = state.top,
+            theme = state.theme,
+            freeOnly = state.freeOnly,
+        )
 
         val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+
+        LaunchedEffect(state.error) {
+            val err = state.error
+            if (err != null && state.comics.isNotEmpty()) {
+                feedback.show("加载失败：$err")
+            }
+        }
 
         Scaffold(
             modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -134,13 +150,13 @@ class CopyMangaFilterScreen(
                     onBack = { navigator.pop() },
                     scrollBehavior = scrollBehavior,
                     actions = {
-                        if (activeFilterCount > 0) {
+                        if (currentDraft.activeFilterCount() > 0) {
                             IconButton(onClick = { screenModel.resetFilters() }) {
                                 Icon(Icons.Rounded.RestartAlt, contentDescription = "重置筛选")
                             }
                         }
-                        if (initialAuthor == null && initialCompany == null && initialParody == null) {
-                            IconButton(onClick = { navigator.push(CopyMangaThemeIndexScreen()) }) {
+                        if (allowRegionTheme) {
+                            IconButton(onClick = { navigator.pushOnce(CopyMangaThemeIndexScreen()) }) {
                                 Icon(Icons.Rounded.Tag, contentDescription = "全部题材索引")
                             }
                         }
@@ -157,195 +173,167 @@ class CopyMangaFilterScreen(
                     .fillMaxSize()
                     .padding(padding),
             ) {
-                // Row 1: Ordering & Free toggle
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ComicFilterSummaryBar(
+                    draft = currentDraft,
+                    orderings = filterOrderings,
+                    topOptions = regions,
+                    themes = state.themes,
+                    onApplyDraft = { screenModel.applyFilterDraft(it) },
+                    onOpenFilterSheet = { showFilterSheet = true },
+                    contextLabel = contextLabel,
+                    allowRegionTheme = allowRegionTheme,
+                )
+
+                PullToRefreshBox(
+                    isRefreshing = state.isRefreshing,
+                    onRefresh = { screenModel.load(reset = true, refreshing = true) },
+                    modifier = Modifier.fillMaxSize(),
                 ) {
-                    items(orderings) { (key, label) ->
-                        CmChip(
-                            label = label,
-                            selected = state.ordering == key,
-                            onClick = { screenModel.setOrdering(key) },
-                        )
-                    }
-                    item(key = "free_only") {
-                        CmChip(
-                            label = "仅看免费",
-                            selected = state.freeOnly,
-                            onClick = { screenModel.toggleFreeOnly() },
-                            selectedContainerColor = MaterialTheme.colorScheme.tertiary,
-                            selectedContentColor = MaterialTheme.colorScheme.onTertiary,
-                        )
-                    }
-                }
-
-                // Row 2: Region / Status (`top`)
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    item(key = "top_all") {
-                        CmChip(
-                            label = "全部地区/状态",
-                            selected = state.top.isNullOrBlank(),
-                            onClick = { screenModel.setTop(null) },
-                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            selectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
-                    items(regions, key = { it.pathWord }) { opt ->
-                        CmChip(
-                            label = opt.name,
-                            selected = state.top == opt.pathWord,
-                            onClick = { screenModel.setTop(opt.pathWord) },
-                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            selectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
-                }
-
-                // Row 3: Hot themes first, followed by 「更多」 -> All Themes page
-                if (initialAuthor == null && initialCompany == null && initialParody == null && state.themes.isNotEmpty()) {
-                    val hotThemes = remember(state.themes, state.theme) {
-                        val topHot = state.themes.take(20)
-                        val active = state.theme?.takeIf(String::isNotBlank)
-                        if (active != null && topHot.none { it.pathWord == active }) {
-                            val activeTag = state.themes.firstOrNull { it.pathWord == active }
-                            if (activeTag != null) listOf(activeTag) + topHot else topHot
-                        } else {
-                            topHot
-                        }
-                    }
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        item(key = "theme_all") {
-                            CmChip(
-                                label = "全部",
-                                selected = state.theme.isNullOrBlank(),
-                                onClick = { screenModel.setTheme(null) },
-                            )
-                        }
-                        items(hotThemes, key = { it.pathWord.ifBlank { it.name } }) { theme ->
-                            CmChip(
-                                label = theme.name,
-                                selected = state.theme == theme.pathWord,
-                                onClick = { screenModel.setTheme(theme.pathWord) },
-                            )
-                        }
-                        item(key = "theme_more") {
-                            CmChip(
-                                label = "更多",
-                                selected = false,
-                                leadingIcon = Icons.Rounded.ChevronRight,
-                                onClick = { navigator.push(CopyMangaThemeIndexScreen()) },
-                            )
-                        }
-                    }
-                }
-
-                when {
-                    state.isLoading && state.comics.isEmpty() -> {
-                        Column(
-                            modifier = Modifier.fillMaxSize(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            CmLoading()
-                        }
-                    }
-                    state.error != null && state.comics.isEmpty() -> {
-                        CopyMangaErrorView(
-                            message = state.error.orEmpty(),
-                            onRetry = { screenModel.load(reset = true) },
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                    state.comics.isEmpty() -> {
-                        CopyMangaEmptyView(message = "该筛选条件下暂无漫画", modifier = Modifier.fillMaxSize())
-                    }
-                    isListMode -> {
-                        val listState = rememberLazyListState()
-                        CmLazyListPaginationEffect(
-                            listState = listState,
-                            hasMore = state.hasMore,
-                            isLoading = state.isLoading,
-                            hasError = state.paginationError != null,
-                            onLoadMore = { screenModel.load(reset = false) },
-                        )
-                        LazyColumn(
-                            state = listState,
-                            contentPadding = PaddingValues(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
-                            itemsIndexed(state.comics, key = { idx, comic -> comic.pathWord.ifBlank { "f_$idx" } }) { _, comic ->
-                                CopyMangaListItemCard(
-                                    title = comic.name,
-                                    coverUrl = comic.cover,
-                                    subtitle = comic.displayAuthor().ifBlank { null },
-                                    badge = comic.popular.takeIf { it > 0 }?.let { "人气 ${formatPopularCount(it)}" },
-                                    meta = comic.datetimeUpdated?.take(10),
-                                    onClick = {
-                                        scope.launch { CopyMangaNavigator.openComic(navigator, comic) }
-                                    },
-                                )
+                    when {
+                        state.isLoading && state.comics.isEmpty() -> {
+                            if (isListMode) {
+                                CmListSkeleton(modifier = Modifier.fillMaxSize())
+                            } else {
+                                CmCoverGridSkeleton(modifier = Modifier.fillMaxSize())
                             }
-                            if (state.isLoading || state.paginationError != null) {
-                                item(key = "filter_footer") {
-                                    CmPaginationFooter(
-                                        isLoading = state.isLoading,
-                                        error = state.paginationError,
-                                        onRetry = { screenModel.load(reset = false) },
+                        }
+                        state.error != null && state.comics.isEmpty() -> {
+                            CopyMangaErrorView(
+                                message = state.error.orEmpty(),
+                                onRetry = { screenModel.load(reset = true) },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        state.comics.isEmpty() -> {
+                            CopyMangaEmptyView(
+                                message = "该筛选条件下暂无漫画",
+                                actionLabel = if (currentDraft.activeFilterCount() > 0) "清除筛选条件" else null,
+                                onAction = if (currentDraft.activeFilterCount() > 0) {
+                                    { screenModel.resetFilters() }
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        isListMode -> {
+                            val listState = rememberLazyListState()
+                            CmLazyListPaginationEffect(
+                                listState = listState,
+                                hasMore = state.hasMore,
+                                isLoading = state.isLoading,
+                                hasError = state.paginationError != null,
+                                onLoadMore = { screenModel.load(reset = false) },
+                            )
+                            LazyColumn(
+                                state = listState,
+                                contentPadding = PaddingValues(windowLayout.horizontalPadding),
+                                verticalArrangement = Arrangement.spacedBy(CmSpace.sm),
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                itemsIndexed(
+                                    state.comics,
+                                    key = { idx, comic -> comic.pathWord.ifBlank { "f_$idx" } },
+                                    contentType = { _, _ -> "filter_list_row" },
+                                ) { _, comic ->
+                                    CopyMangaListItemCard(
+                                        title = comic.name,
+                                        coverUrl = comic.cover,
+                                        subtitle = comic.displayAuthor().ifBlank { null },
+                                        badge = comic.popular.takeIf { it > 0 }?.let { "人气 ${formatPopularCount(it)}" },
+                                        meta = comic.datetimeUpdated?.take(10),
+                                        onClick = {
+                                            scope.launch { CopyMangaNavigator.openComic(navigator, comic) }
+                                        },
+                                        modifier = Modifier.animateItem(
+                                            cmItemFadeSpec(reducedMotion),
+                                            cmItemPlacementSpec(reducedMotion),
+                                            cmItemFadeSpec(reducedMotion),
+                                        ),
                                     )
+                                }
+                                if (state.isLoading || state.paginationError != null) {
+                                    item(key = "filter_footer") {
+                                        CmPaginationFooter(
+                                            isLoading = state.isLoading,
+                                            error = state.paginationError,
+                                            onRetry = { screenModel.load(reset = false) },
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
-                    else -> {
-                        val gridState = rememberLazyGridState()
-                        CmLazyGridPaginationEffect(
-                            gridState = gridState,
-                            hasMore = state.hasMore,
-                            isLoading = state.isLoading,
-                            hasError = state.paginationError != null,
-                            onLoadMore = { screenModel.load(reset = false) },
-                        )
-                        LazyVerticalGrid(
-                            state = gridState,
-                            columns = GridCells.Adaptive(minSize = adaptiveCardMinWidth()),
-                            contentPadding = PaddingValues(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
-                            itemsIndexed(state.comics, key = { idx, comic -> comic.pathWord.ifBlank { "f_$idx" } }) { _, comic ->
-                                CopyMangaCoverCard(
-                                    title = comic.name,
-                                    coverUrl = comic.cover,
-                                    subtitle = comic.displayAuthor().ifBlank { null },
-                                    badge = comic.popular.takeIf { it > 0 }?.let { formatPopularCount(it) },
-                                    onClick = {
-                                        scope.launch { CopyMangaNavigator.openComic(navigator, comic) }
-                                    },
-                                )
-                            }
-                            if (state.isLoading || state.paginationError != null) {
-                                item(span = { GridItemSpan(maxLineSpan) }, key = "filter_footer") {
-                                    CmPaginationFooter(
-                                        isLoading = state.isLoading,
-                                        error = state.paginationError,
-                                        onRetry = { screenModel.load(reset = false) },
+                        else -> {
+                            val gridState = rememberLazyGridState()
+                            CmLazyGridPaginationEffect(
+                                gridState = gridState,
+                                hasMore = state.hasMore,
+                                isLoading = state.isLoading,
+                                hasError = state.paginationError != null,
+                                onLoadMore = { screenModel.load(reset = false) },
+                            )
+                            LazyVerticalGrid(
+                                state = gridState,
+                                columns = CmCoverGridCells(),
+                                contentPadding = PaddingValues(windowLayout.horizontalPadding),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(windowLayout.gridSpacing),
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                itemsIndexed(
+                                    state.comics,
+                                    key = { idx, comic -> comic.pathWord.ifBlank { "f_$idx" } },
+                                    contentType = { _, _ -> "filter_grid_card" },
+                                ) { _, comic ->
+                                    val sharedKey = "${key}:filter:${comic.pathWord}"
+                                    CopyMangaCoverCard(
+                                        title = comic.name,
+                                        coverUrl = comic.cover,
+                                        subtitle = comic.displayAuthor().ifBlank { null },
+                                        coverSharedElementKey = sharedKey,
+                                        onClick = {
+                                            scope.launch {
+                                                CopyMangaNavigator.openComic(
+                                                    navigator = navigator,
+                                                    comic = comic,
+                                                    coverTransitionKey = sharedKey,
+                                                )
+                                            }
+                                        },
+                                        modifier = Modifier.animateItem(
+                                            cmItemFadeSpec(reducedMotion),
+                                            cmItemPlacementSpec(reducedMotion),
+                                            cmItemFadeSpec(reducedMotion),
+                                        ),
                                     )
+                                }
+                                if (state.isLoading || state.paginationError != null) {
+                                    item(span = { GridItemSpan(maxLineSpan) }, key = "filter_grid_footer") {
+                                        CmPaginationFooter(
+                                            isLoading = state.isLoading,
+                                            error = state.paginationError,
+                                            onRetry = { screenModel.load(reset = false) },
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
+        }
+
+        if (showFilterSheet) {
+            ComicFilterFormSheet(
+                initialDraft = currentDraft,
+                orderings = filterOrderings,
+                topOptions = regions,
+                themes = state.themes,
+                onApply = { screenModel.applyFilterDraft(it) },
+                onDismiss = { showFilterSheet = false },
+                contextLabel = contextLabel,
+                allowRegionTheme = allowRegionTheme,
+            )
         }
     }
 }
@@ -431,44 +419,57 @@ class CopyMangaFilterScreenModel(
         .replace('學', '学')
         .lowercase()
 
-    fun setTheme(theme: String?) {
-        if (state.value.theme == theme) return
-        mutableState.update { it.copy(theme = theme) }
-        load(reset = true)
-    }
-
-    fun setTop(top: String?) {
-        if (state.value.top == top) return
-        mutableState.update { it.copy(top = top) }
-        load(reset = true)
-    }
-
-    fun setOrdering(ordering: String) {
-        if (state.value.ordering == ordering) return
-        mutableState.update { it.copy(ordering = ordering) }
-        load(reset = true)
-    }
-
-    fun toggleFreeOnly() {
-        mutableState.update { it.copy(freeOnly = !it.freeOnly) }
-        load(reset = true)
-    }
-
-    fun resetFilters() {
+    fun applyFilterDraft(draft: ComicFilterDraft) {
+        val current = state.value
+        if (current.theme == draft.theme &&
+            current.top == draft.top &&
+            current.ordering == draft.ordering &&
+            current.freeOnly == draft.freeOnly
+        ) {
+            return
+        }
         mutableState.update {
             it.copy(
-                theme = null,
-                top = null,
-                ordering = "-datetime_updated",
-                freeOnly = false,
+                theme = draft.theme,
+                top = draft.top,
+                ordering = draft.ordering,
+                freeOnly = draft.freeOnly,
             )
         }
         load(reset = true)
     }
 
+    fun setTheme(theme: String?) {
+        applyFilterDraft(currentDraftOf(state.value).copy(theme = theme))
+    }
+
+    fun setTop(top: String?) {
+        applyFilterDraft(currentDraftOf(state.value).copy(top = top))
+    }
+
+    fun setOrdering(ordering: String) {
+        applyFilterDraft(currentDraftOf(state.value).copy(ordering = ordering))
+    }
+
+    fun toggleFreeOnly() {
+        applyFilterDraft(currentDraftOf(state.value).copy(freeOnly = !state.value.freeOnly))
+    }
+
+    fun resetFilters() {
+        val current = currentDraftOf(state.value).resetConditions()
+        applyFilterDraft(current.copy(ordering = "-datetime_updated"))
+    }
+
+    private fun currentDraftOf(s: State): ComicFilterDraft = ComicFilterDraft(
+        ordering = s.ordering,
+        top = s.top,
+        theme = s.theme,
+        freeOnly = s.freeOnly,
+    )
+
     private var loadJob: Job? = null
 
-    fun load(reset: Boolean) {
+    fun load(reset: Boolean, refreshing: Boolean = false) {
         if (!reset && loadJob?.isActive == true) return
         loadJob?.cancel()
         val offset = if (reset) 0 else state.value.comics.size
@@ -478,10 +479,11 @@ class CopyMangaFilterScreenModel(
         val freeType = if (state.value.freeOnly) 1 else null
         mutableState.update {
             it.copy(
-                isLoading = true,
+                isLoading = !refreshing,
+                isRefreshing = refreshing,
                 error = if (reset) null else it.error,
                 paginationError = null,
-                comics = if (reset) emptyList() else it.comics,
+                comics = if (reset && !refreshing) emptyList() else it.comics,
             )
         }
         loadJob = screenModelScope.launch {
@@ -503,6 +505,7 @@ class CopyMangaFilterScreenModel(
                         .distinctBy { it.pathWord.ifBlank { it.name } }
                     prev.copy(
                         isLoading = false,
+                        isRefreshing = false,
                         total = res.total,
                         comics = merged,
                         hasMore = merged.size < res.total && res.list.isNotEmpty(),
@@ -511,10 +514,19 @@ class CopyMangaFilterScreenModel(
                 }
             }.onFailure { err ->
                 mutableState.update { prev ->
-                    if (reset || prev.comics.isEmpty()) {
-                        prev.copy(isLoading = false, error = err.message)
+                    if (reset && !refreshing || prev.comics.isEmpty()) {
+                        prev.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            error = err.message,
+                        )
                     } else {
-                        prev.copy(isLoading = false, paginationError = err.message ?: "加载更多失败")
+                        prev.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            error = if (refreshing) err.message else prev.error,
+                            paginationError = err.message ?: "加载更多失败",
+                        )
                     }
                 }
             }
@@ -531,6 +543,7 @@ class CopyMangaFilterScreenModel(
         val comics: List<ComicSummaryDto> = emptyList(),
         val total: Int = 0,
         val isLoading: Boolean = true,
+        val isRefreshing: Boolean = false,
         val hasMore: Boolean = true,
         val error: String? = null,
         val paginationError: String? = null,

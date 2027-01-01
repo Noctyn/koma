@@ -33,6 +33,9 @@ class CopyMangaPreferences(
     private val useTraditionalChinesePref = preferenceStore.getBoolean("copymanga_traditional_zh", false)
     private val autoSyncCloudBookshelfPref = preferenceStore.getBoolean("copymanga_auto_sync_cloud", true)
     private val glassEffectsPref = preferenceStore.getBoolean("copymanga_glass_effects", true)
+    private val themeModePref = preferenceStore.getString("copymanga_theme_mode", "system")
+    private val dynamicColorPref = preferenceStore.getBoolean("copymanga_dynamic_color", false)
+    private val reduceMotionPref = preferenceStore.getBoolean("copymanga_reduce_motion", false)
     private val autoHideBottomBarPref = preferenceStore.getBoolean("copymanga_auto_hide_bottom_bar", true)
     private val hideMediaHubPref = preferenceStore.getBoolean("copymanga_hide_media_hub", false)
     private val enableExternalExtensionsPref = preferenceStore.getBoolean(
@@ -50,7 +53,7 @@ class CopyMangaPreferences(
     private val novelFirstLineIndentPref = preferenceStore.getBoolean("copymanga_novel_first_indent", true)
     private val novelHorizontalPaddingPref = preferenceStore.getInt("copymanga_novel_padding", 20)
     private val novelThemePref = preferenceStore.getInt("copymanga_novel_theme", 0)
-    private val novelPagedModePref = preferenceStore.getBoolean("copymanga_novel_paged_mode", false)
+    private val novelFontFamilyPref = preferenceStore.getString("copymanga_novel_font_family", "sans")
     private val novelKeepScreenOnPref = preferenceStore.getBoolean("copymanga_novel_keep_screen_on", true)
 
     // Account / Session
@@ -95,6 +98,9 @@ class CopyMangaPreferences(
 
     // UI Appearance
     fun glassEffects(): Pref<Boolean> = glassEffectsPref
+    fun themeMode(): Pref<String> = themeModePref
+    fun dynamicColor(): Pref<Boolean> = dynamicColorPref
+    fun reduceMotion(): Pref<Boolean> = reduceMotionPref
     fun autoHideBottomBar(): Pref<Boolean> = autoHideBottomBarPref
     fun hideMediaHub(): Pref<Boolean> = hideMediaHubPref
 
@@ -165,6 +171,6 @@ class CopyMangaPreferences(
 
     /** 0 = Paper White, 1 = Warm Sepia, 2 = Eye-care Green, 3 = Soft Dark, 4 = AMOLED Black */
     fun novelTheme(): Pref<Int> = novelThemePref
-    fun novelPagedMode(): Pref<Boolean> = novelPagedModePref
+    fun novelFontFamily(): Pref<String> = novelFontFamilyPref
     fun novelKeepScreenOn(): Pref<Boolean> = novelKeepScreenOnPref
 }

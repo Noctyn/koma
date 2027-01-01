@@ -1,5 +1,6 @@
 package app.copymanga.feature.reader.model
 
+import app.copymanga.core.network.dto.RoastItemDto
 import app.copymanga.feature.reader.loader.CopyMangaPageLoader
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,6 +35,8 @@ data class ReaderChapterItem(
     val index: Int = 0,
     val pageCount: Int = 0,
     val isRead: Boolean = false,
+    val lastPageRead: Int = 0,
+    val bookmark: Boolean = false,
 )
 
 /**
@@ -46,6 +49,7 @@ data class ReaderChapterSession(
     val isOffline: Boolean,
     val apiPrevUuid: String?,
     val apiNextUuid: String?,
+    val groupPathWord: String = "default",
 ) {
     val pages: List<ReaderPage> get() = loader.pages
 }
@@ -55,6 +59,7 @@ data class ReaderChapterSession(
  * - [SinglePage]: normal full page (`splitHalf = -1`) or dynamic split half (`splitHalf = 0 / 1`) for pager wide-image split
  * - [DoublePage]: side-by-side two-page spread (with solo support when `secondPage == null` for shifted cover or wide image)
  * - [Transition]: chapter transition card between adjacent chapters
+ * - [EndComments]: chapter-end comment preview card after a chapter's last page (non-paginated index)
  */
 sealed interface ReaderDisplayItem {
     val stableKey: String
@@ -87,4 +92,18 @@ sealed interface ReaderDisplayItem {
         override val stableKey: String =
             "trans:${if (isNext) "next" else "prev"}:${fromChapterName}:${toChapterUuid.orEmpty()}"
     }
+
+    data class EndComments(
+        val session: ReaderChapterSession,
+    ) : ReaderDisplayItem {
+        override val stableKey: String = EndCommentsPolicy.endCommentsStableKey(session.uuid)
+    }
 }
+
+data class EndCommentsUiState(
+    val comments: List<RoastItemDto> = emptyList(),
+    val total: Int = 0,
+    val isLoading: Boolean = false,
+    val error: String? = null,
+    val loadedOnce: Boolean = false,
+)

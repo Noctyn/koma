@@ -18,9 +18,14 @@ import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.WebtoonLayoutManager
 import app.copymanga.core.data.prefs.TapZoneLayout
+import app.copymanga.feature.reader.ChapterEndCommentsNativeView
+import app.copymanga.feature.reader.model.EndCommentsPolicy
+import app.copymanga.feature.reader.model.EndCommentsUiState
 import app.copymanga.feature.reader.model.ReaderDisplayItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -43,6 +48,9 @@ class WebtoonViewer(
     private val onHideMenu: () -> Unit,
     private val onJumpToChapter: (uuid: String, name: String) -> Unit,
     private val onPageLongTap: (chapterUuid: String, chapterName: String, pageIndex: Int, file: File) -> Unit,
+    private val endCommentsFlow: StateFlow<Map<String, EndCommentsUiState>> = MutableStateFlow(emptyMap()),
+    private val onOpenChapterComments: (chapterUuid: String, chapterName: String, autoFocus: Boolean) -> Unit = { _, _, _ -> },
+    private val onRetryEndComments: (chapterUuid: String) -> Unit = {},
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -170,6 +178,17 @@ class WebtoonViewer(
                 val newAnchorIdx = newItems.indexOfFirst { it.stableKey == anchorKey }
                 if (newAnchorIdx >= 0) {
                     layoutManager.scrollToPositionWithOffset(newAnchorIdx, anchorTop)
+                } else {
+                    val removedItem = oldItems.getOrNull(firstVisPos)
+                    if (removedItem is ReaderDisplayItem.EndComments) {
+                        val lastPageIdx = newItems.indexOfLast {
+                            (it is ReaderDisplayItem.SinglePage && it.session.uuid == removedItem.session.uuid) ||
+                                (it is ReaderDisplayItem.DoublePage && it.session.uuid == removedItem.session.uuid)
+                        }
+                        if (lastPageIdx >= 0) {
+                            layoutManager.scrollToPositionWithOffset(lastPageIdx, 0)
+                        }
+                    }
                 }
             }
         }
@@ -298,14 +317,27 @@ class WebtoonViewer(
 
         override fun getItemViewType(position: Int): Int = when (items[position]) {
             is ReaderDisplayItem.Transition -> VIEW_TYPE_TRANSITION
+            is ReaderDisplayItem.EndComments -> VIEW_TYPE_END_COMMENTS
             else -> VIEW_TYPE_PAGE
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-            return if (viewType == VIEW_TYPE_PAGE) {
-                PageViewHolder(ReaderPageView(parent.context, isWebtoon = true))
-            } else {
-                TransitionViewHolder(createTransitionView(parent.context))
+            return when (viewType) {
+                VIEW_TYPE_PAGE -> PageViewHolder(ReaderPageView(parent.context, isWebtoon = true))
+                VIEW_TYPE_END_COMMENTS -> {
+                    EndCommentsViewHolder(
+                        ChapterEndCommentsNativeView(
+                            context = parent.context,
+                            initialUuid = "",
+                            initialName = "",
+                            maxPreviewCount = EndCommentsPolicy.PREVIEW_LIMIT_WEBTOON,
+                            endCommentsFlow = endCommentsFlow,
+                            onOpenComments = onOpenChapterComments,
+                            onRetry = onRetryEndComments,
+                        ),
+                    )
+                }
+                else -> TransitionViewHolder(createTransitionView(parent.context))
             }
         }
 
@@ -314,6 +346,7 @@ class WebtoonViewer(
             when (holder) {
                 is PageViewHolder -> if (item is ReaderDisplayItem.SinglePage) holder.bind(item)
                 is TransitionViewHolder -> if (item is ReaderDisplayItem.Transition) holder.bind(item)
+                is EndCommentsViewHolder -> if (item is ReaderDisplayItem.EndComments) holder.bind(item)
             }
         }
 
@@ -348,6 +381,24 @@ class WebtoonViewer(
             observeJob?.cancel()
             observeJob = null
             pageView.recycle()
+        }
+    }
+
+    private inner class EndCommentsViewHolder(
+        private val cardView: ChapterEndCommentsNativeView,
+    ) : RecyclerView.ViewHolder(cardView) {
+        fun bind(item: ReaderDisplayItem.EndComments) {
+            val dp = cardView.resources.displayMetrics.density
+            val lp = (cardView.layoutParams as? RecyclerView.LayoutParams)
+                ?: RecyclerView.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+            lp.width = MATCH_PARENT
+            lp.height = WRAP_CONTENT
+            lp.topMargin = (8 * dp).toInt()
+            lp.bottomMargin = (16 * dp).toInt()
+            lp.leftMargin = (12 * dp).toInt()
+            lp.rightMargin = (12 * dp).toInt()
+            cardView.layoutParams = lp
+            cardView.bind(item.session.uuid, item.session.name)
         }
     }
 
@@ -470,5 +521,6 @@ class WebtoonViewer(
     companion object {
         private const val VIEW_TYPE_PAGE = 0
         private const val VIEW_TYPE_TRANSITION = 1
+        private const val VIEW_TYPE_END_COMMENTS = 2
     }
 }

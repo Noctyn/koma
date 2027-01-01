@@ -141,6 +141,7 @@ class ReaderPreferences(private val store: PrefStore) {
     private val keepScreenOnPref = store.getBoolean("reader_keep_screen_on", true)
     private val cutoutShortEdgesPref = store.getBoolean("reader_cutout_short_edges", true)
     private val showPageNumberPref = store.getBoolean("reader_show_page_number", true)
+    private val showChapterEndCommentsPref = store.getBoolean("reader_show_chapter_end_comments", true)
     private val preloadPagesPref = store.getInt("reader_preload_pages", 3)
     private val cropBordersPref = store.getBoolean("reader_crop_borders", false)
     private val backgroundColorPref = store.getInt("reader_bg_color", ReaderBackground.BLACK.value)
@@ -151,6 +152,10 @@ class ReaderPreferences(private val store: PrefStore) {
     private val colorFilterBlendModePref = store.getInt("reader_color_filter_mode", ColorFilterBlendMode.DEFAULT.value)
     private val grayscalePref = store.getBoolean("reader_grayscale", false)
     private val invertedColorsPref = store.getBoolean("reader_inverted_colors", false)
+    private val readerChromeHintShownPref = store.getBoolean("reader_chrome_hint_shown", false)
+
+    /** One-time immersive entry hint flag (shown once for 2.5s on first reader entry). */
+    fun readerChromeHintShown() = readerChromeHintShownPref
 
     // ---- Core Reading Mode & Orientation ----
     fun defaultReadingMode() = defaultReadingModePref
@@ -203,6 +208,7 @@ class ReaderPreferences(private val store: PrefStore) {
     fun keepScreenOn() = keepScreenOnPref
     fun cutoutShortEdges() = cutoutShortEdgesPref
     fun showPageNumber() = showPageNumberPref
+    fun showChapterEndComments() = showChapterEndCommentsPref
     fun preloadPages() = preloadPagesPref
 
     // ---- Appearance, Brightness & Eye-Care Filters ----

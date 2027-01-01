@@ -8,12 +8,19 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,14 +36,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -45,27 +55,31 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed as lazyRowItemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -73,7 +87,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -93,16 +106,54 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import java.io.File
+import app.copymanga.client.ui.detail.DetailActionTile
+import app.copymanga.client.ui.detail.DetailBouncyToggleIcon
+import app.copymanga.client.ui.detail.DetailPrimaryCtaButton
+import app.copymanga.client.ui.detail.computeTopBarCollapseProgress
+import app.copymanga.client.ui.profile.CopyMangaAuthScreen
+import app.copymanga.client.util.CmScreen as Screen
+import app.copymanga.client.util.detailSidePaneWidth
+import app.copymanga.client.util.isExpandedUi
+import app.copymanga.client.util.koinGet
+import app.copymanga.client.util.pushOnce
+import app.copymanga.client.util.useTwoPaneDetailUi
+import app.copymanga.core.design.CmCoverLightboxDialog
+import app.copymanga.core.design.CmDetailGlassTopBar
+import app.copymanga.core.design.CmDetailHero
+import app.copymanga.core.design.CmGlassIconButton
+import app.copymanga.core.design.CmLoading
+import app.copymanga.core.design.CmRadius
+import app.copymanga.core.design.CmSpace
+import app.copymanga.core.design.CmSurfaceCard
+import app.copymanga.core.design.CopyMangaEmptyView
+import app.copymanga.core.design.CopyMangaErrorView
+import app.copymanga.core.design.LocalCmFeedback
+import app.copymanga.core.design.LocalCmReducedMotion
+import app.copymanga.core.design.LocalCmWindowLayout
+import app.copymanga.core.design.cardBorderColor
+import app.copymanga.core.design.cardContainerColor
+import app.copymanga.core.design.cm
+import app.copymanga.core.design.cmItemFadeSpec
+import app.copymanga.core.design.cmItemPlacementSpec
+import app.copymanga.core.design.cmPressable
+import app.copymanga.core.design.formatPopularCount
+import app.copymanga.core.network.api.CopyMangaApiService
+import app.copymanga.core.network.core.CopyMangaPreferences
+import app.copymanga.core.network.dto.PortraitDetailDto
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
@@ -114,35 +165,15 @@ import coil3.compose.SubcomposeAsyncImage
 import coil3.request.ImageRequest
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
-import app.copymanga.client.util.CmScreen as Screen
-import app.copymanga.core.network.api.CopyMangaApiService
-import app.copymanga.core.network.core.CopyMangaPreferences
-import app.copymanga.core.network.dto.PortraitDetailDto
-import app.copymanga.client.ui.components.CmCoverLightboxDialog
-import app.copymanga.client.ui.components.CmDetailGlassTopBar
-import app.copymanga.client.ui.components.CmDetailHero
-import app.copymanga.client.ui.components.CmDetailLoadingSkeleton
-import app.copymanga.client.ui.components.CmGlassIconButton
-import app.copymanga.client.ui.components.CmLoading
-import app.copymanga.client.ui.components.CopyMangaEmptyView
-import app.copymanga.client.ui.components.CopyMangaErrorView
-import app.copymanga.client.ui.components.formatPopularCount
-import app.copymanga.client.ui.design.CmRadius
-import app.copymanga.client.ui.design.CmSpace
-import app.copymanga.client.ui.design.cm
-import app.copymanga.client.ui.design.cmPressable
-import app.copymanga.client.ui.design.LocalCmWindowLayout
-import app.copymanga.client.util.detailSidePaneWidth
-import app.copymanga.client.util.isExpandedUi
-import app.copymanga.client.util.useTwoPaneDetailUi
-import app.copymanga.client.util.toast
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Request
-import app.copymanga.client.util.koinGet
+import java.io.File
 import kotlin.math.abs
+import app.copymanga.core.design.CmPortraitDetailSkeleton
 
 class PortraitDetailScreen(
     private val pathWord: String,
@@ -150,28 +181,30 @@ class PortraitDetailScreen(
     private val fallbackCover: String = "",
 ) : Screen() {
 
+    @OptIn(ExperimentalFoundationApi::class)
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
-        val context = LocalContext.current
+        val feedback = LocalCmFeedback.current
+        val reducedMotion = LocalCmReducedMotion.current
+        val prefs: CopyMangaPreferences = remember { koinGet() }
         val screenModel = rememberScreenModel(tag = pathWord) { PortraitDetailScreenModel(pathWord) }
         val state by screenModel.state.collectAsState()
         val detailHazeState = remember { HazeState() }
         val listState = rememberLazyListState()
+        val leftPaneScrollState = rememberScrollState()
         val cm = MaterialTheme.cm
         val windowLayout = LocalCmWindowLayout.current
         val useTwoPane = useTwoPaneDetailUi()
-        val isTablet = windowLayout.isTablet
         val isExpanded = isExpandedUi()
+        val density = LocalDensity.current
         var showCoverLightbox by remember { mutableStateOf(false) }
+        var moreMenuExpanded by remember { mutableStateOf(false) }
+        var topBarHeightPx by remember { mutableIntStateOf(0) }
 
-        val scrolledPastHero by remember(isTablet) {
+        val collapseProgress by remember {
             derivedStateOf {
-                if (isTablet) {
-                    listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 40
-                } else {
-                    listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 280
-                }
+                computeTopBarCollapseProgress(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
             }
         }
 
@@ -182,260 +215,389 @@ class PortraitDetailScreen(
         val title = post?.name?.ifBlank { fallbackTitle } ?: fallbackTitle
         val coverUrl = post?.cover?.ifBlank { fallbackCover } ?: fallbackCover
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background),
-        ) {
-            when {
-                state.isLoading && post == null -> {
-                    CmDetailLoadingSkeleton()
-                }
-                state.error != null && post == null -> {
-                    CopyMangaErrorView(
-                        message = state.error.orEmpty(),
-                        onRetry = { screenModel.load() },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-                else -> {
-                    val imgCols = if (isExpanded) 4 else 3
-                    val imageRows = remember(images, imgCols) { images.chunked(imgCols) }
+        val statusBarDp = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
+        val measuredTopBarDp = with(density) { topBarHeightPx.toDp() }
+        val rightListTopPadding = if (topBarHeightPx > 0) measuredTopBarDp + 8.dp else 108.dp
+        val heroTopPaddingInTwoPane = (measuredTopBarDp - statusBarDp + 12.dp).coerceAtLeast(60.dp)
 
-                    val heroContent: @Composable () -> Unit = {
-                        CmDetailHero(
-                            title = title,
-                            coverUrl = coverUrl,
-                            coverAspectRatio = 0.75f,
-                            onCoverClick = if (coverUrl.isNotBlank()) ({ showCoverLightbox = true }) else null,
-                            metaContent = {
-                                val models = post?.mannequins?.joinToString(" / ") { it.name }.orEmpty()
-                                if (models.isNotBlank()) {
-                                    Text(
-                                        text = "模特：$models",
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
+        if (state.isLoading && post == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
+            ) {
+                CmPortraitDetailSkeleton(
+                    columns = if (isExpanded) 4 else 3,
+                    useTwoPane = useTwoPane,
+                    leftPaneWidth = detailSidePaneWidth(),
+                    rightTopPadding = rightListTopPadding,
+                )
+                CmDetailGlassTopBar(
+                    title = title.ifBlank { pathWord },
+                    scrolledPastHero = false,
+                    collapseProgress = 0f,
+                    hazeState = detailHazeState,
+                    onBack = { navigator.pop() },
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+            }
+        } else if (state.error != null && post == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
+            ) {
+                CopyMangaErrorView(
+                    message = state.error.orEmpty(),
+                    onRetry = { screenModel.load() },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                CmDetailGlassTopBar(
+                    title = title.ifBlank { pathWord },
+                    scrolledPastHero = false,
+                    collapseProgress = 0f,
+                    hazeState = detailHazeState,
+                    onBack = { navigator.pop() },
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+            }
+        } else {
+            val imgCols = if (isExpanded) 4 else 3
+            val imageRows = remember(images, imgCols) { images.chunked(imgCols) }
+
+            val heroContent: @Composable (Dp) -> Unit = { topPad ->
+                CmDetailHero(
+                    title = title.ifBlank { pathWord },
+                    coverUrl = coverUrl,
+                    coverAspectRatio = 0.75f,
+                    topPadding = topPad,
+                    coverWidth = if (!useTwoPane && LocalCmWindowLayout.current.isTablet) 148.dp else 122.dp,
+                    onCoverClick = if (coverUrl.isNotBlank()) ({ showCoverLightbox = true }) else null,
+                    metaContent = {
+                        val models = post?.mannequins?.joinToString(" / ") { it.name }.orEmpty()
+                        if (models.isNotBlank()) {
+                            Text(
+                                text = "模特：$models",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "共 ${images.size} 张",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            val pop = post?.popular ?: 0
+                            if (pop > 0) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
-                                    Text(
-                                        text = "共 ${images.size} 张",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    Icon(
+                                        imageVector = Icons.Rounded.LocalFireDepartment,
+                                        contentDescription = null,
+                                        tint = cm.flame,
+                                        modifier = Modifier.size(14.dp),
                                     )
-                                    val pop = post?.popular ?: 0
-                                    if (pop > 0) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.LocalFireDepartment,
-                                                contentDescription = null,
-                                                tint = cm.flame,
-                                                modifier = Modifier.size(14.dp),
-                                            )
-                                            Text(
-                                                text = formatPopularCount(pop),
-                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                                color = cm.flame,
-                                            )
-                                        }
-                                    }
-                                }
-                                if (state.isLock && !state.isBuy) {
                                     Text(
-                                        text = "需登录拷贝账号并解锁完整高清图集",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.tertiary,
+                                        text = formatPopularCount(pop.toLong()),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = cm.flame,
                                     )
                                 }
-                            },
-                            footerContent = {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    Button(
-                                        onClick = {
-                                            navigator.push(PortraitViewerScreen(title = title, images = images, initialIndex = 0))
-                                        },
-                                        enabled = images.isNotEmpty(),
-                                        shape = CircleShape,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(48.dp),
-                                    ) {
-                                        Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(19.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("沉浸看图", fontWeight = FontWeight.Bold)
-                                    }
-                                    FilledTonalButton(
-                                        onClick = { screenModel.toggleCollect { msg -> context.toast(msg) } },
-                                        shape = CircleShape,
-                                        modifier = Modifier.height(48.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = if (state.isCollected) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(19.dp),
-                                        )
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(if (state.isCollected) "已收藏" else "收藏")
-                                    }
+                            }
+                        }
+                    },
+                )
+            }
+
+            val actionDockSection: @Composable () -> Unit = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = windowLayout.horizontalPadding, vertical = CmSpace.xs),
+                    verticalArrangement = Arrangement.spacedBy(CmSpace.sm),
+                ) {
+                    DetailPrimaryCtaButton(
+                        label = if (images.isEmpty()) "暂无图片" else "沉浸看图（共 ${images.size} 张）",
+                        icon = Icons.Rounded.PhotoLibrary,
+                        enabled = images.isNotEmpty(),
+                        onClick = {
+                            navigator.pushOnce(PortraitViewerScreen(title = title, images = images, initialIndex = 0))
+                        },
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        DetailActionTile(
+                            label = if (state.isCollected) "已收藏" else "收藏",
+                            highlighted = state.isCollected,
+                            onClick = {
+                                if (!prefs.isLoggedIn()) {
+                                    feedback.show(
+                                        message = "登录后可收藏写真图集",
+                                        actionLabel = "去登录",
+                                        onAction = { navigator.pushOnce(CopyMangaAuthScreen()) },
+                                    )
+                                } else {
+                                    screenModel.toggleCollect { msg -> feedback.show(msg) }
                                 }
                             },
+                            iconContent = { tint ->
+                                DetailBouncyToggleIcon(
+                                    active = state.isCollected,
+                                    activeIcon = Icons.Rounded.Bookmark,
+                                    inactiveIcon = Icons.Outlined.BookmarkBorder,
+                                    tint = tint,
+                                )
+                            },
+                            modifier = Modifier.weight(1f),
                         )
                     }
+                }
+            }
 
-                    val galleryItems: LazyListScope.() -> Unit = {
-                        item(key = "gallery_header") {
+            val lockAndGalleryItems: LazyListScope.() -> Unit = {
+                if (state.isLock && !state.isBuy) {
+                    item(key = "lock_card", contentType = "lock_card") {
+                        CmSurfaceCard(
+                            containerColor = cardContainerColor(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = windowLayout.horizontalPadding, vertical = 4.dp),
+                        ) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = CmSpace.md, vertical = 2.dp),
+                                modifier = Modifier.padding(CmSpace.md),
+                                horizontalArrangement = Arrangement.spacedBy(CmSpace.sm),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Text(
-                                    text = "图集预览",
-                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                Icon(
+                                    Icons.Rounded.Lock,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(24.dp),
                                 )
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                                ) {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "${images.size} 张",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        text = "高清图集包含锁定内容",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = "需登录拷贝账号并解锁完整高清图集后查看完整原图，当前展示服务端返回的可预览内容。",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 2.dp),
                                     )
                                 }
                             }
-                        }
-
-                        if (imageRows.isEmpty()) {
-                            item(key = "empty_gallery") {
-                                CopyMangaEmptyView("暂无可预览的写真图片")
-                            }
-                        } else {
-                            lazyRowItemsIndexed(imageRows, key = { rowIdx, row -> "img_row_${rowIdx}_${row.first()}" }) { rowIdx, row ->
-                                Row(
+                            if (!prefs.isLoggedIn()) {
+                                Button(
+                                    onClick = { navigator.pushOnce(CopyMangaAuthScreen()) },
+                                    shape = CircleShape,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = CmSpace.md),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        .padding(horizontal = CmSpace.md)
+                                        .padding(bottom = CmSpace.md)
+                                        .heightIn(min = 48.dp),
                                 ) {
-                                    row.forEachIndexed { colIdx, imgUrl ->
-                                        val globalIdx = rowIdx * imgCols + colIdx
-                                        val imgShape = RoundedCornerShape(CmRadius.sm)
-                                        AsyncImage(
-                                            model = imgUrl,
-                                            contentDescription = null,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .aspectRatio(0.75f)
-                                                .clip(imgShape)
-                                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                                .border(0.5.dp, cm.cardBorder, imgShape)
-                                                .cmPressable {
-                                                    navigator.push(
-                                                        PortraitViewerScreen(
-                                                            title = title,
-                                                            images = images,
-                                                            initialIndex = globalIdx,
-                                                        ),
-                                                    )
-                                                },
-                                        )
-                                    }
-                                    repeat((imgCols - row.size).coerceAtLeast(0)) {
-                                        Spacer(Modifier.weight(1f))
-                                    }
+                                    Text("登录拷贝账号", fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
                     }
+                }
 
-                    if (useTwoPane) {
+                item(key = "gallery_header", contentType = "list_header") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = windowLayout.horizontalPadding, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "图集预览",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                        ) {
+                            Text(
+                                text = "${images.size} 张",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                }
+
+                if (imageRows.isEmpty()) {
+                    item(key = "empty_gallery", contentType = "empty") {
+                        CopyMangaEmptyView("暂无可预览的写真图片")
+                    }
+                } else {
+                    lazyRowItemsIndexed(
+                        items = imageRows,
+                        key = { _, row -> "img_row_${row.first()}" },
+                        contentType = { _, _ -> "portrait_img_row" },
+                    ) { rowIdx, row ->
                         Row(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .navigationBarsPadding()
-                                .hazeSource(state = detailHazeState),
+                                .fillMaxWidth()
+                                .padding(horizontal = windowLayout.horizontalPadding)
+                                .animateItem(
+                                    cmItemFadeSpec(reducedMotion),
+                                    cmItemPlacementSpec(reducedMotion),
+                                    cmItemFadeSpec(reducedMotion),
+                                ),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .width(detailSidePaneWidth())
-                                    .fillMaxHeight()
-                                    .verticalScroll(rememberScrollState())
-                                    .padding(bottom = 32.dp),
-                            ) {
-                                heroContent()
-                            }
-                            if (windowLayout.isBookPosture && windowLayout.verticalHingeWidthDp > 0.dp) {
-                                Spacer(Modifier.width(windowLayout.verticalHingeWidthDp))
-                            } else {
-                                VerticalDivider(
-                                    thickness = 0.5.dp,
-                                    color = cm.cardBorder,
+                            row.forEachIndexed { colIdx, imgUrl ->
+                                val globalIdx = rowIdx * imgCols + colIdx
+                                val imgShape = RoundedCornerShape(CmRadius.sm)
+                                AsyncImage(
+                                    model = imgUrl,
+                                    contentDescription = "第 ${globalIdx + 1} 张预览，点击进入沉浸看图",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .aspectRatio(0.75f)
+                                        .clip(imgShape)
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                        .border(0.5.dp, cardBorderColor(), imgShape)
+                                        .cmPressable {
+                                            navigator.pushOnce(
+                                                PortraitViewerScreen(
+                                                    title = title,
+                                                    images = images,
+                                                    initialIndex = globalIdx,
+                                                ),
+                                            )
+                                        },
                                 )
                             }
-                            LazyColumn(
-                                state = listState,
-                                contentPadding = PaddingValues(top = 68.dp, bottom = 32.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .statusBarsPadding(),
-                            ) {
-                                galleryItems()
+                            repeat((imgCols - row.size).coerceAtLeast(0)) {
+                                Spacer(Modifier.weight(1f))
                             }
-                        }
-                    } else {
-                        LazyColumn(
-                            state = listState,
-                            contentPadding = PaddingValues(bottom = 32.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .navigationBarsPadding()
-                                .hazeSource(state = detailHazeState),
-                        ) {
-                            item(key = "header") { heroContent() }
-                            galleryItems()
                         }
                     }
                 }
             }
 
-            // Scroll-aware Haze Glass Top Bar
-            CmDetailGlassTopBar(
-                title = title,
-                scrolledPastHero = scrolledPastHero,
-                hazeState = detailHazeState,
-                onBack = { navigator.pop() },
-                modifier = Modifier.align(Alignment.TopCenter),
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
             ) {
-                CmGlassIconButton(
-                    onClick = { screenModel.load() },
-                    hazeState = detailHazeState,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "刷新",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(19.dp),
-                    )
+                if (useTwoPane) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .hazeSource(state = detailHazeState),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .width(detailSidePaneWidth())
+                                .fillMaxHeight()
+                                .verticalScroll(leftPaneScrollState)
+                                .padding(bottom = 32.dp),
+                        ) {
+                            heroContent(heroTopPaddingInTwoPane)
+                            actionDockSection()
+                        }
+                        if (windowLayout.isBookPosture && windowLayout.verticalHingeWidthDp > 0.dp) {
+                            Spacer(Modifier.width(windowLayout.verticalHingeWidthDp))
+                        } else {
+                            VerticalDivider(thickness = 0.5.dp, color = cardBorderColor())
+                        }
+                        PullToRefreshBox(
+                            isRefreshing = state.isRefreshing,
+                            onRefresh = { screenModel.load(refreshing = true) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                        ) {
+                            LazyColumn(
+                                state = listState,
+                                contentPadding = PaddingValues(top = rightListTopPadding, bottom = 96.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                lockAndGalleryItems()
+                            }
+                        }
+                    }
+                } else {
+                    PullToRefreshBox(
+                        isRefreshing = state.isRefreshing,
+                        onRefresh = { screenModel.load(refreshing = true) },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .hazeSource(state = detailHazeState),
+                    ) {
+                        LazyColumn(
+                            state = listState,
+                            contentPadding = PaddingValues(bottom = 96.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            item(key = "header", contentType = "hero") { heroContent(58.dp) }
+                            item(key = "actions", contentType = "actions") { actionDockSection() }
+                            lockAndGalleryItems()
+                        }
+                    }
                 }
+
+                CmDetailGlassTopBar(
+                    title = title.ifBlank { pathWord },
+                    scrolledPastHero = useTwoPane || collapseProgress > 0.01f,
+                    collapseProgress = if (useTwoPane) 1f else collapseProgress,
+                    hazeState = detailHazeState,
+                    onBack = { navigator.pop() },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .onSizeChanged { topBarHeightPx = it.height },
+                    actions = {
+                        Box {
+                            CmGlassIconButton(
+                                onClick = { moreMenuExpanded = true },
+                                hazeState = null,
+                                size = 38.dp,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.MoreVert,
+                                    contentDescription = "更多选项",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = moreMenuExpanded,
+                                onDismissRequest = { moreMenuExpanded = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("刷新图集信息") },
+                                    leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
+                                    onClick = {
+                                        moreMenuExpanded = false
+                                        screenModel.load(refreshing = true)
+                                    },
+                                )
+                            }
+                        }
+                    },
+                )
             }
         }
 
@@ -459,23 +621,38 @@ class PortraitDetailScreenModel(
         load()
     }
 
-    fun load() {
+    fun load(refreshing: Boolean = false) {
+        if (state.value.isLoading && refreshing) return
         screenModelScope.launch {
-            mutableState.update { it.copy(isLoading = true, error = null) }
+            mutableState.update {
+                it.copy(
+                    isLoading = !refreshing || it.post == null,
+                    isRefreshing = refreshing && it.post != null,
+                    error = if (it.post == null) null else it.error,
+                )
+            }
             runCatching { apiService.getPortraitDetail(pathWord) }
                 .onSuccess { res ->
                     mutableState.update {
                         it.copy(
                             isLoading = false,
+                            isRefreshing = false,
                             post = res.post,
                             isCollected = (res.collect ?: 0) > 0,
                             isLock = res.isLock,
                             isBuy = res.isBuy,
+                            error = null,
                         )
                     }
                 }
                 .onFailure { err ->
-                    mutableState.update { it.copy(isLoading = false, error = err.message) }
+                    mutableState.update {
+                        it.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            error = if (it.post == null) (err.message ?: "加载失败") else it.error,
+                        )
+                    }
                 }
         }
     }
@@ -499,6 +676,7 @@ class PortraitDetailScreenModel(
 
     data class State(
         val isLoading: Boolean = true,
+        val isRefreshing: Boolean = false,
         val post: PortraitDetailDto? = null,
         val isCollected: Boolean = false,
         val isLock: Boolean = false,
@@ -513,10 +691,13 @@ class PortraitViewerScreen(
     private val initialIndex: Int = 0,
 ) : Screen() {
 
+    @OptIn(ExperimentalFoundationApi::class)
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
+        val feedback = LocalCmFeedback.current
+        val reducedMotion = LocalCmReducedMotion.current
         val view = LocalView.current
         val scope = rememberCoroutineScope()
         val apiService: CopyMangaApiService = remember { koinGet() }
@@ -527,21 +708,44 @@ class PortraitViewerScreen(
         var saving by remember { mutableStateOf(false) }
         var sharing by remember { mutableStateOf(false) }
         var showChrome by remember { mutableStateOf(true) }
-        var dismissDragY by remember { mutableFloatStateOf(0f) }
+        var isClosing by remember { mutableStateOf(false) }
 
+        // Viewer-level transform state for active page
+        val scaleAnim = remember { Animatable(1f) }
+        val offsetAnim = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+        val dismissDragYAnim = remember { Animatable(0f) }
+        var containerSize by remember { mutableStateOf(IntSize.Zero) }
+
+        val dismissProgress = (dismissDragYAnim.value / 600f).coerceIn(0f, 1f)
         val backdropAlpha by animateFloatAsState(
-            targetValue = (1f - (dismissDragY / 850f)).coerceIn(0.30f, 1f),
+            targetValue = (1f - dismissProgress).coerceIn(0f, 1f),
+            animationSpec = tween(80),
             label = "portraitBackdropAlpha",
         )
 
-        // True immersive system bars synced with showChrome
-        DisposableEffect(view, showChrome) {
+        // Capture & restore system bar appearance ONLY once per composition entry/exit (no showChrome key!)
+        DisposableEffect(view) {
             val window = (context as? Activity)?.window
             val controller = window?.let { WindowCompat.getInsetsController(it, view) }
             val prevLightStatus = controller?.isAppearanceLightStatusBars
             val prevLightNav = controller?.isAppearanceLightNavigationBars
             if (controller != null) {
                 controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+            onDispose {
+                if (controller != null) {
+                    controller.show(WindowInsetsCompat.Type.systemBars())
+                    if (prevLightStatus != null) controller.isAppearanceLightStatusBars = prevLightStatus
+                    if (prevLightNav != null) controller.isAppearanceLightNavigationBars = prevLightNav
+                }
+            }
+        }
+
+        // Sync visibility & dark-bar icon mode for current showChrome state only
+        LaunchedEffect(view, showChrome) {
+            val window = (context as? Activity)?.window
+            val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+            if (controller != null) {
                 controller.isAppearanceLightStatusBars = false
                 controller.isAppearanceLightNavigationBars = false
                 if (showChrome) {
@@ -550,12 +754,22 @@ class PortraitViewerScreen(
                     controller.hide(WindowInsetsCompat.Type.systemBars())
                 }
             }
-            onDispose {
-                if (controller != null) {
-                    controller.show(WindowInsetsCompat.Type.systemBars())
-                    if (prevLightStatus != null) controller.isAppearanceLightStatusBars = prevLightStatus
-                    if (prevLightNav != null) controller.isAppearanceLightNavigationBars = prevLightNav
+        }
+
+        fun resetZoomSmooth() {
+            scope.launch {
+                coroutineScope {
+                    launch { scaleAnim.animateTo(1f, tween(220)) }
+                    launch { offsetAnim.animateTo(Offset.Zero, tween(220)) }
                 }
+            }
+        }
+
+        BackHandler(enabled = !isClosing) {
+            if (scaleAnim.value > 1.01f) {
+                resetZoomSmooth()
+            } else {
+                navigator.pop()
             }
         }
 
@@ -571,7 +785,17 @@ class PortraitViewerScreen(
                     loader.enqueue(request)
                 }
             if (images.size > 1) {
-                filmstripState.animateScrollToItem((pagerState.currentPage - 2).coerceAtLeast(0))
+                val targetStripIdx = (pagerState.currentPage - 2).coerceAtLeast(0)
+                if (reducedMotion) filmstripState.scrollToItem(targetStripIdx)
+                else filmstripState.animateScrollToItem(targetStripIdx)
+            }
+        }
+
+        // Reset transform when settled page changes (page leave/enter resets to 1x)
+        LaunchedEffect(pagerState.settledPage) {
+            if (scaleAnim.value != 1f || offsetAnim.value != Offset.Zero) {
+                scaleAnim.snapTo(1f)
+                offsetAnim.snapTo(Offset.Zero)
             }
         }
 
@@ -583,22 +807,17 @@ class PortraitViewerScreen(
             HorizontalPager(
                 state = pagerState,
                 beyondViewportPageCount = 1,
+                userScrollEnabled = scaleAnim.value <= 1.05f,
                 modifier = Modifier.fillMaxSize(),
             ) { page ->
-                var scale by remember(page) { mutableFloatStateOf(1f) }
-                var offset by remember(page) { mutableStateOf(Offset.Zero) }
-                var containerSize by remember(page) { mutableStateOf(IntSize.Zero) }
                 var reloadKey by remember(page) { mutableIntStateOf(0) }
+                val isActivePage = pagerState.currentPage == page
 
-                LaunchedEffect(pagerState.settledPage) {
-                    if (pagerState.settledPage != page && scale != 1f) {
-                        scale = 1f
-                        offset = Offset.Zero
-                    }
-                }
-
-                val dragScale = if (scale <= 1.01f && dismissDragY > 0f) {
-                    (1f - (dismissDragY / 1600f)).coerceIn(0.76f, 1f)
+                val scale = if (isActivePage) scaleAnim.value else 1f
+                val offset = if (isActivePage) offsetAnim.value else Offset.Zero
+                val activeDismissY = if (isActivePage) dismissDragYAnim.value else 0f
+                val dragScale = if (scale <= 1.01f && activeDismissY > 0f) {
+                    (1f - (activeDismissY / 1600f)).coerceIn(0.76f, 1f)
                 } else {
                     1f
                 }
@@ -606,25 +825,34 @@ class PortraitViewerScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .onSizeChanged { containerSize = it }
+                        .onSizeChanged { size ->
+                            if (isActivePage) containerSize = size
+                        }
                         .pointerInput(page) {
                             detectTapGestures(
                                 onTap = { showChrome = !showChrome },
                                 onDoubleTap = { tapOffset ->
-                                    if (scale > 1.01f) {
-                                        scale = 1f
-                                        offset = Offset.Zero
+                                    if (isClosing) return@detectTapGestures
+                                    val curScale = scaleAnim.value
+                                    if (curScale > 1.01f) {
+                                        resetZoomSmooth()
                                     } else {
                                         val targetScale = 2.5f
-                                        scale = targetScale
-                                        offset = if (containerSize != IntSize.Zero) {
-                                            val desired = Offset(
-                                                x = (containerSize.width / 2f - tapOffset.x) * (targetScale - 1f),
-                                                y = (containerSize.height / 2f - tapOffset.y) * (targetScale - 1f),
+                                        val desired = if (containerSize != IntSize.Zero) {
+                                            clampViewerOffset(
+                                                Offset(
+                                                    x = (containerSize.width / 2f - tapOffset.x) * (targetScale - 1f),
+                                                    y = (containerSize.height / 2f - tapOffset.y) * (targetScale - 1f),
+                                                ),
+                                                targetScale,
+                                                containerSize,
                                             )
-                                            clampViewerOffset(desired, targetScale, containerSize)
                                         } else {
                                             Offset.Zero
+                                        }
+                                        scope.launch {
+                                            launch { scaleAnim.animateTo(targetScale, tween(240)) }
+                                            launch { offsetAnim.animateTo(desired, tween(240)) }
                                         }
                                     }
                                 },
@@ -639,10 +867,19 @@ class PortraitViewerScreen(
                                 val touchSlop = viewConfiguration.touchSlop
 
                                 awaitFirstDown(requireUnconsumed = false)
+                                if (isClosing) return@awaitEachGesture
+                                scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                                    scaleAnim.stop()
+                                    offsetAnim.stop()
+                                    dismissDragYAnim.stop()
+                                }
+                                var lastScale = scaleAnim.value
+                                var lastOffset = offsetAnim.value
+
                                 do {
                                     val event = awaitPointerEvent()
                                     val canceled = event.changes.any { it.isConsumed }
-                                    if (!canceled) {
+                                    if (!canceled && !isClosing) {
                                         val zoomChange = event.calculateZoom()
                                         val panChange = event.calculatePan()
                                         val pointerCount = event.changes.count { it.pressed }
@@ -655,7 +892,7 @@ class PortraitViewerScreen(
                                             val panMotion = pan.getDistance()
                                             if (zoomMotion > touchSlop || panMotion > touchSlop || pointerCount > 1) {
                                                 pastTouchSlop = true
-                                                if (pointerCount == 1 && scale <= 1.01f && pan.y > touchSlop && abs(pan.y) > abs(pan.x) * 1.4f) {
+                                                if (pointerCount == 1 && scaleAnim.value <= 1.01f && pan.y > touchSlop && abs(pan.y) > abs(pan.x) * 1.4f) {
                                                     isPullingToDismiss = true
                                                 }
                                             }
@@ -663,26 +900,31 @@ class PortraitViewerScreen(
 
                                         if (pastTouchSlop) {
                                             if (isPullingToDismiss) {
-                                                dismissDragY = (dismissDragY + panChange.y).coerceAtLeast(0f)
+                                                val nextDrag = (dismissDragYAnim.value + panChange.y).coerceAtLeast(0f)
+                                                scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { dismissDragYAnim.snapTo(nextDrag) }
                                                 event.changes.forEach { change ->
                                                     if (change.positionChanged()) change.consume()
                                                 }
                                             } else if (pointerCount > 1 || zoomChange != 1f) {
-                                                val nextScale = (scale * zoomChange).coerceIn(1f, 4f)
-                                                scale = nextScale
-                                                offset = clampViewerOffset(offset + panChange, nextScale, containerSize)
+                                                val nextScale = (lastScale * zoomChange).coerceIn(1f, 4f)
+                                                lastScale = nextScale
+                                                lastOffset = clampViewerOffset(lastOffset + panChange, nextScale, containerSize)
+                                                scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                                                    scaleAnim.snapTo(nextScale)
+                                                    offsetAnim.snapTo(lastOffset)
+                                                }
                                                 event.changes.forEach { change ->
                                                     if (change.positionChanged()) change.consume()
                                                 }
-                                            } else if (scale > 1.01f && panChange != Offset.Zero) {
-                                                val maxX = ((containerSize.width * (scale - 1f)) / 2f).coerceAtLeast(0f)
-                                                val atLeftEdge = offset.x >= maxX - 1f && panChange.x > 0f
-                                                val atRightEdge = offset.x <= -maxX + 1f && panChange.x < 0f
+                                            } else if (scaleAnim.value > 1.01f && panChange != Offset.Zero) {
+                                                val curScale = scaleAnim.value
+                                                val maxX = ((containerSize.width * (curScale - 1f)) / 2f).coerceAtLeast(0f)
+                                                val atLeftEdge = offsetAnim.value.x >= maxX - 1f && panChange.x > 0f
+                                                val atRightEdge = offsetAnim.value.x <= -maxX + 1f && panChange.x < 0f
                                                 val horizontalDominant = abs(panChange.x) > abs(panChange.y)
-                                                if ((atLeftEdge || atRightEdge) && horizontalDominant) {
-                                                    // Pass edge horizontal swipes to HorizontalPager
-                                                } else {
-                                                    offset = clampViewerOffset(offset + panChange, scale, containerSize)
+                                                if (!((atLeftEdge || atRightEdge) && horizontalDominant)) {
+                                                    lastOffset = clampViewerOffset(offsetAnim.value + panChange, curScale, containerSize)
+                                                    scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { offsetAnim.snapTo(lastOffset) }
                                                     event.changes.forEach { change ->
                                                         if (change.positionChanged()) change.consume()
                                                     }
@@ -692,12 +934,26 @@ class PortraitViewerScreen(
                                     }
                                 } while (!canceled && event.changes.any { it.pressed })
 
-                                if (isPullingToDismiss) {
-                                    if (dismissDragY > 210f) {
-                                        dismissDragY = 0f
-                                        navigator.pop()
-                                    } else {
-                                        dismissDragY = 0f
+                                if (isPullingToDismiss && !isClosing) {
+                                    val shouldClose = dismissDragYAnim.value > 210f
+                                    val fromY = dismissDragYAnim.value
+                                    scope.launch {
+                                        if (shouldClose) {
+                                            isClosing = true
+                                            dismissDragYAnim.animateTo(
+                                                targetValue = (fromY + 320f).coerceAtMost(1200f),
+                                                animationSpec = tween(durationMillis = 200),
+                                            )
+                                            navigator.pop()
+                                        } else if (fromY > 0f) {
+                                            dismissDragYAnim.animateTo(
+                                                targetValue = 0f,
+                                                animationSpec = spring(
+                                                    dampingRatio = 0.78f,
+                                                    stiffness = Spring.StiffnessMediumLow,
+                                                ),
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -720,7 +976,7 @@ class PortraitViewerScreen(
                                         message = "图片加载失败",
                                         onRetry = { reloadKey++ },
                                         onSurfaceColor = Color.White,
-                                        onSurfaceVariantColor = Color.White.copy(alpha = 0.72f),
+                                        onSurfaceVariantColor = Color.White.copy(alpha = 0.78f),
                                     )
                                 }
                             },
@@ -729,8 +985,13 @@ class PortraitViewerScreen(
                                 .graphicsLayer(
                                     scaleX = scale * dragScale,
                                     scaleY = scale * dragScale,
+                                    alpha = if (isActivePage && scale <= 1.01f && dismissProgress > 0f) {
+                                        (1f - dismissProgress * 0.85f).coerceIn(0f, 1f)
+                                    } else {
+                                        1f
+                                    },
                                     translationX = offset.x,
-                                    translationY = offset.y + if (scale <= 1.01f) dismissDragY else 0f,
+                                    translationY = offset.y + if (scale <= 1.01f) activeDismissY else 0f,
                                 ),
                         )
                     }
@@ -738,7 +999,7 @@ class PortraitViewerScreen(
             }
 
             // Subtle immersive page pill when chrome is hidden
-            if (!showChrome && images.size > 1 && dismissDragY <= 1f) {
+            if (!showChrome && images.size > 1 && dismissDragYAnim.value <= 1f) {
                 Surface(
                     shape = CircleShape,
                     color = Color(0xB80A0E13),
@@ -750,8 +1011,8 @@ class PortraitViewerScreen(
                 ) {
                     Text(
                         text = "${pagerState.currentPage + 1} / ${images.size}",
-                        color = Color.White.copy(alpha = 0.92f),
-                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
                     )
@@ -760,7 +1021,7 @@ class PortraitViewerScreen(
 
             // Top frosted gradient bar
             AnimatedVisibility(
-                visible = showChrome && dismissDragY <= 1f,
+                visible = showChrome && dismissDragYAnim.value <= 1f && !isClosing,
                 enter = fadeIn() + slideInVertically { -it },
                 exit = fadeOut() + slideOutVertically { -it },
                 modifier = Modifier.align(Alignment.TopCenter),
@@ -791,52 +1052,59 @@ class PortraitViewerScreen(
                             text = title,
                             color = Color.White,
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = "第 ${pagerState.currentPage + 1} / ${images.size} 张 · 下拉可关闭",
-                            color = Color.White.copy(alpha = 0.72f),
-                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.8f),
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         )
                     }
                     PortraitGlassButton(
                         icon = Icons.Rounded.Share,
-                        contentDescription = "分享图片",
+                        contentDescription = "分享当前图片",
                         loading = sharing,
                         enabled = !sharing && images.isNotEmpty(),
                         onClick = {
                             val url = images[pagerState.currentPage]
+                            val currentIdx = pagerState.currentPage + 1
                             scope.launch {
-                                sharing = true
-                                val ok = shareImage(context, apiService, url, "$title (${pagerState.currentPage + 1}/${images.size})")
-                                sharing = false
-                                if (!ok) context.toast("分享失败")
+                                try {
+                                    sharing = true
+                                    val ok = shareImage(context, apiService, url, "$title ($currentIdx/${images.size})")
+                                    if (!ok) feedback.show("分享图片失败，请检查网络后重试")
+                                } finally {
+                                    sharing = false
+                                }
                             }
                         },
                     )
                     PortraitGlassButton(
                         icon = Icons.Rounded.Download,
-                        contentDescription = "保存到相册",
+                        contentDescription = "保存当前图片到相册",
                         loading = saving,
                         enabled = !saving && images.isNotEmpty(),
                         onClick = {
                             val url = images[pagerState.currentPage]
                             scope.launch {
-                                saving = true
-                                val ok = saveImageToGallery(context, apiService, url)
-                                saving = false
-                                context.toast(if (ok) "已保存到系统相册" else "保存失败")
+                                try {
+                                    saving = true
+                                    val ok = saveImageToGallery(context, apiService, url)
+                                    feedback.show(if (ok) "已保存到系统相册" else "保存失败，请稍后重试")
+                                } finally {
+                                    saving = false
+                                }
                             }
                         },
                     )
                 }
             }
 
-            // Bottom floating glass Thumbnail Filmstrip
+            // Bottom floating thumbnail Filmstrip
             AnimatedVisibility(
-                visible = showChrome && images.size > 1 && dismissDragY <= 1f,
+                visible = showChrome && images.size > 1 && dismissDragYAnim.value <= 1f && !isClosing,
                 enter = fadeIn() + slideInVertically { it },
                 exit = fadeOut() + slideOutVertically { it },
                 modifier = Modifier.align(Alignment.BottomCenter),
@@ -852,32 +1120,38 @@ class PortraitViewerScreen(
                         .navigationBarsPadding()
                         .padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 12.dp),
                 ) {
-                    val stripShape = RoundedCornerShape(20.dp)
+                    val stripShape = RoundedCornerShape(CmRadius.lg)
                     LazyRow(
                         state = filmstripState,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(stripShape)
                             .background(Color(0xE6111821))
                             .border(0.6.dp, Color.White.copy(alpha = 0.14f), stripShape),
                     ) {
-                        lazyRowItemsIndexed(images, key = { idx, url -> "thumb_${idx}_$url" }) { idx, thumbUrl ->
+                        lazyRowItemsIndexed(
+                            items = images,
+                            key = { idx, url -> "thumb_${idx}_$url" },
+                            contentType = { _, _ -> "portrait_thumb" },
+                        ) { idx, thumbUrl ->
                             val isSelected = pagerState.currentPage == idx
                             val thumbShape = RoundedCornerShape(10.dp)
                             Box(
+                                contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .size(width = 46.dp, height = 62.dp)
+                                    .size(width = 56.dp, height = 68.dp)
                                     .clip(thumbShape)
-                                    .background(Color(0xFF1A222D))
-                                    .border(
-                                        width = if (isSelected) 2.dp else 0.5.dp,
-                                        color = if (isSelected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.14f),
-                                        shape = thumbShape,
-                                    )
                                     .clickable {
-                                        scope.launch { pagerState.scrollToPage(idx) }
+                                        scope.launch {
+                                            if (reducedMotion) pagerState.scrollToPage(idx)
+                                            else pagerState.animateScrollToPage(idx)
+                                        }
+                                    }
+                                    .semantics(mergeDescendants = true) {
+                                        selected = isSelected
+                                        contentDescription = "第 ${idx + 1} 张，共 ${images.size} 张"
                                     },
                             ) {
                                 AsyncImage(
@@ -885,8 +1159,15 @@ class PortraitViewerScreen(
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
-                                        .fillMaxSize()
-                                        .alpha(if (isSelected) 1f else 0.58f),
+                                        .size(width = 46.dp, height = 62.dp)
+                                        .clip(thumbShape)
+                                        .background(Color(0xFF1A222D))
+                                        .border(
+                                            width = if (isSelected) 2.dp else 0.5.dp,
+                                            color = if (isSelected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.16f),
+                                            shape = thumbShape,
+                                        )
+                                        .alpha(if (isSelected) 1f else 0.62f),
                                 )
                             }
                         }
@@ -906,25 +1187,32 @@ class PortraitViewerScreen(
     ) {
         Box(
             modifier = Modifier
-                .size(38.dp)
+                .size(48.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.12f))
-                .border(0.6.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-                .clickable(enabled = enabled, onClick = onClick),
+                .clickable(enabled = enabled, onClick = onClick)
+                .semantics(mergeDescendants = true) {
+                    this.contentDescription = contentDescription
+                },
             contentAlignment = Alignment.Center,
         ) {
-            if (loading) {
-                CmLoading(
-                    color = Color.White,
-                    size = 18.dp,
-                )
-            } else {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = contentDescription,
-                    tint = Color.White,
-                    modifier = Modifier.size(19.dp),
-                )
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = if (enabled) 0.12f else 0.06f))
+                    .border(0.6.dp, Color.White.copy(alpha = 0.2f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (loading) {
+                    CmLoading(color = Color.White, size = 18.dp)
+                } else {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = if (enabled) 1f else 0.5f),
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
             }
         }
     }

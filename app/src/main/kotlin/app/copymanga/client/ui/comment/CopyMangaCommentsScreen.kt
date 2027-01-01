@@ -1,27 +1,22 @@
 package app.copymanga.client.ui.comment
 
-import app.copymanga.client.util.CmCenteredPane
-
-import android.graphics.Color as AndroidColor
-import android.os.Build
+import androidx.compose.runtime.collectAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -29,28 +24,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Reply
-import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,43 +47,50 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
-import app.copymanga.client.ui.design.cmIsDark
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.copymanga.client.ui.profile.CopyMangaAuthScreen
+import app.copymanga.client.util.CmCenteredPane
+import app.copymanga.client.util.CmScreen as Screen
+import app.copymanga.client.util.koinGet
+import app.copymanga.client.util.pushOnce
+import app.copymanga.core.design.CmAdaptiveSheet
+import app.copymanga.core.design.CmChip
+import app.copymanga.core.design.CmCommentComposerBar
+import app.copymanga.core.design.CmIconButton
+import app.copymanga.core.design.CmLargeTopBar
+import app.copymanga.core.design.CmLazyListPaginationEffect
+import app.copymanga.core.design.CmOptionPickerSheet
+import app.copymanga.core.design.CmPaginationFooter
+import app.copymanga.core.design.CmRadius
+import app.copymanga.core.design.CmSheetOption
+import app.copymanga.core.design.CmSpace
+import app.copymanga.core.design.CopyMangaEmptyView
+import app.copymanga.core.design.CopyMangaErrorView
+import app.copymanga.core.design.LocalCmFeedback
+import app.copymanga.core.design.LocalCmReducedMotion
+import app.copymanga.core.design.LocalCmWindowLayout
+import app.copymanga.core.design.cardBorderColor
+import app.copymanga.core.design.cardContainerColor
+import app.copymanga.core.design.cmItemFadeSpec
+import app.copymanga.core.design.cmItemPlacementSpec
+import app.copymanga.core.network.api.CopyMangaApiService
+import app.copymanga.core.network.core.CopyMangaPreferences
+import app.copymanga.core.network.dto.CommentItemDto
+import app.copymanga.core.network.dto.RoastItemDto
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
-import app.copymanga.client.util.CmScreen as Screen
-import app.copymanga.core.network.api.CopyMangaApiService
-import app.copymanga.core.network.core.CopyMangaConstants
-import app.copymanga.core.network.core.CopyMangaPreferences
-import app.copymanga.core.network.dto.CommentItemDto
-import app.copymanga.core.network.dto.RoastItemDto
-import app.copymanga.client.ui.components.CmChip
-import app.copymanga.client.ui.components.CmLargeTopBar
-import app.copymanga.client.ui.components.CmLazyListPaginationEffect
-import app.copymanga.client.ui.components.CmLoading
-import app.copymanga.client.ui.components.CmPaginationFooter
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
-import app.copymanga.client.ui.components.CopyMangaEmptyView
-import app.copymanga.client.ui.components.CopyMangaErrorView
-import app.copymanga.client.ui.design.CmRadius
-import app.copymanga.client.ui.design.CmSpace
-import app.copymanga.client.ui.design.cm
-import app.copymanga.client.ui.profile.CopyMangaAuthScreen
-import app.copymanga.client.util.toast
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import app.copymanga.client.util.koinGet
+import app.copymanga.core.design.CmCommentListSkeleton
 
 enum class CommentTargetType {
     COMIC,
@@ -111,11 +104,13 @@ class CopyMangaCommentsScreen(
     private val pathWordForLookup: String = "",
 ) : Screen() {
 
-    @OptIn(ExperimentalMaterial3Api::class)
+    @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
-        val context = LocalContext.current
+        val feedback = LocalCmFeedback.current
+        val reducedMotion = LocalCmReducedMotion.current
+        val windowLayout = LocalCmWindowLayout.current
         val screenModel = rememberScreenModel(tag = "${targetType.name}-$targetId-$pathWordForLookup") {
             CopyMangaCommentsScreenModel(
                 targetType = targetType,
@@ -127,7 +122,6 @@ class CopyMangaCommentsScreen(
         val state by screenModel.state.collectAsState()
         var reportTargetId by remember { mutableStateOf<Long?>(null) }
         val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-        val cm = MaterialTheme.cm
 
         Scaffold(
             modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -136,95 +130,52 @@ class CopyMangaCommentsScreen(
                     title = if (state.total > 0) "$title (${state.total})" else title,
                     onBack = { navigator.pop() },
                     scrollBehavior = scrollBehavior,
+                    contentMaxWidth = 840.dp,
                     actions = {
-                        IconButton(onClick = { screenModel.load(reset = true) }) {
+                        IconButton(onClick = { screenModel.load(reset = true, refreshing = true) }) {
                             Icon(Icons.Rounded.Refresh, contentDescription = "刷新评论")
                         }
                     },
                 )
             },
             bottomBar = {
-                val barShape = RoundedCornerShape(topStart = CmRadius.lg, topEnd = CmRadius.lg)
-                Surface(
-                    shape = barShape,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(0.5.dp, cm.cardBorder, barShape),
+                        .navigationBarsPadding(),
                 ) {
                     CmCenteredPane(maxWidth = 840.dp) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .imePadding()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                    ) {
-                        val replyTo = state.replyingTo
-                        if (replyTo != null) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 4.dp),
-                            ) {
-                                Text(
-                                    text = "回复 @${replyTo.userName}",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.primary,
+                        when {
+                            !state.isLoggedIn -> {
+                                CmCommentComposerBar(
+                                    value = "",
+                                    onValueChange = {},
+                                    onSubmit = { navigator.pushOnce(CopyMangaAuthScreen()) },
+                                    enabled = false,
+                                    hintBanner = "登录拷贝漫画账号即可发表评论与回复",
+                                    hintActionLabel = "去登录",
+                                    onHintAction = { navigator.pushOnce(CopyMangaAuthScreen()) },
                                 )
-                                IconButton(
-                                    onClick = { screenModel.setReplyingTo(null) },
-                                    modifier = Modifier.size(24.dp),
-                                ) {
-                                    Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-                                }
                             }
-                        }
-                        if (!state.isLoggedIn) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = "登录拷贝漫画账号即可发表评论与回复",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                TextButton(onClick = { navigator.push(CopyMangaAuthScreen()) }) {
-                                    Text("去登录", fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        } else {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                OutlinedTextField(
+                            else -> {
+                                CmCommentComposerBar(
                                     value = state.inputText,
-                                    onValueChange = { if (it.length <= 500) screenModel.onInputChange(it) },
-                                    placeholder = { Text("发表友善评论… (${state.inputText.length}/500)") },
-                                    singleLine = true,
-                                    shape = CircleShape,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                IconButton(
-                                    onClick = {
-                                        screenModel.submitComment { msg -> context.toast(msg) }
+                                    onValueChange = screenModel::onInputChange,
+                                    onSubmit = {
+                                        screenModel.submitComment { msg -> feedback.show(msg) }
                                     },
-                                    enabled = !state.isSubmitting && state.inputText.isNotBlank(),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.Send,
-                                        contentDescription = "发送",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
+                                    placeholder = "发表友善评论…",
+                                    maxLength = 500,
+                                    isSubmitting = state.isSubmitting,
+                                    hintBanner = state.replyingTo?.let { "回复 @${it.userName.ifBlank { "读者" }}" },
+                                    onClearHint = if (state.replyingTo != null) {
+                                        { screenModel.setReplyingTo(null) }
+                                    } else {
+                                        null
+                                    },
+                                )
                             }
                         }
-                    }
                     }
                 }
             },
@@ -235,157 +186,195 @@ class CopyMangaCommentsScreen(
                     .fillMaxSize()
                     .padding(padding),
             ) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                if (targetType == CommentTargetType.COMIC) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = CmSpace.md, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        CmChip(
-                            label = "最新",
-                            selected = state.ordering == "-datetime_created",
-                            onClick = { screenModel.setOrdering("-datetime_created") },
-                        )
-                        CmChip(
-                            label = "最热",
-                            selected = state.ordering == "-count",
-                            onClick = { screenModel.setOrdering("-count") },
-                        )
-                    }
-                }
-                when {
-                    state.isLoading && state.comments.isEmpty() -> {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CmLoading()
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    if (targetType == CommentTargetType.COMIC) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = windowLayout.horizontalPadding, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            CmChip(
+                                label = "最新",
+                                selected = state.ordering == "-datetime_created",
+                                onClick = { screenModel.setOrdering("-datetime_created") },
+                            )
+                            CmChip(
+                                label = "最热",
+                                selected = state.ordering == "-count",
+                                onClick = { screenModel.setOrdering("-count") },
+                            )
                         }
                     }
-                    state.error != null && state.comments.isEmpty() -> {
-                        CopyMangaErrorView(
-                            message = state.error.orEmpty(),
-                            onRetry = { screenModel.load(reset = true) },
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                    state.comments.isEmpty() -> {
-                        CopyMangaEmptyView("还没有评论，快来抢沙发吧", modifier = Modifier.fillMaxSize())
-                    }
-                    else -> {
-                        val listState = rememberLazyListState()
-                        CmLazyListPaginationEffect(
-                            listState = listState,
-                            hasMore = state.hasMore,
-                            isLoading = state.isLoading,
-                            hasError = state.paginationError != null,
-                            buffer = 3,
-                            onLoadMore = { screenModel.load(reset = false) },
-                        )
-                        LazyColumn(
-                            state = listState,
-                            contentPadding = PaddingValues(CmSpace.md),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
-                            itemsIndexed(state.comments, key = { _, item -> item.id }) { _, item ->
-                                val cardShape = RoundedCornerShape(CmRadius.md)
-                                Surface(
-                                    shape = cardShape,
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .border(0.5.dp, cm.cardBorder, cardShape),
+                    PullToRefreshBox(
+                        isRefreshing = state.isRefreshing,
+                        onRefresh = { screenModel.load(reset = true, refreshing = true) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    ) {
+                        when {
+                            state.isLoading && state.comments.isEmpty() -> {
+                                CmCommentListSkeleton(
+                                    horizontalPadding = windowLayout.horizontalPadding,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                            state.error != null && state.comments.isEmpty() -> {
+                                CopyMangaErrorView(
+                                    message = state.error.orEmpty(),
+                                    onRetry = { screenModel.load(reset = true) },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                            state.comments.isEmpty() -> {
+                                CopyMangaEmptyView(
+                                    "还没有评论，快来抢沙发吧",
+                                    actionLabel = null,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                            else -> {
+                                val listState = rememberLazyListState()
+                                CmLazyListPaginationEffect(
+                                    listState = listState,
+                                    hasMore = state.hasMore,
+                                    isLoading = state.isLoading,
+                                    hasError = state.paginationError != null,
+                                    buffer = 3,
+                                    onLoadMore = { screenModel.load(reset = false) },
+                                )
+                                LazyColumn(
+                                    state = listState,
+                                    contentPadding = PaddingValues(windowLayout.horizontalPadding),
+                                    verticalArrangement = Arrangement.spacedBy(CmSpace.sm),
+                                    modifier = Modifier.fillMaxSize(),
                                 ) {
-                                    Column(modifier = Modifier.padding(14.dp)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            AsyncImage(
-                                                model = item.userAvatar,
-                                                contentDescription = null,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier
-                                                    .size(36.dp)
-                                                    .clip(CircleShape)
-                                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                                            )
-                                            Spacer(Modifier.width(10.dp))
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = item.userName.ifBlank { "匿名读者" },
-                                                    style = MaterialTheme.typography.labelLarge.copy(
-                                                        fontWeight = FontWeight.SemiBold,
-                                                    ),
-                                                )
-                                                Text(
-                                                    text = item.createAt,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
-                                            IconButton(
-                                                onClick = { screenModel.setReplyingTo(item) },
-                                                modifier = Modifier.size(32.dp),
-                                            ) {
-                                                Icon(
-                                                    Icons.AutoMirrored.Rounded.Reply,
-                                                    contentDescription = "回复",
-                                                    modifier = Modifier.size(18.dp),
-                                                )
-                                            }
-                                            if (targetType == CommentTargetType.COMIC) {
-                                                IconButton(
-                                                    onClick = { reportTargetId = item.id },
-                                                    modifier = Modifier.size(32.dp),
-                                                ) {
-                                                    Icon(
-                                                        Icons.Outlined.Flag,
-                                                        contentDescription = "举报",
-                                                        modifier = Modifier.size(18.dp),
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        Spacer(Modifier.height(8.dp))
-                                        if (!item.parentUserName.isNullOrBlank()) {
-                                            Text(
-                                                text = "回复 @${item.parentUserName}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary,
-                                            )
-                                        }
-                                        Text(
-                                            text = item.comment,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurface,
+                                    itemsIndexed(
+                                        items = state.comments,
+                                        key = { _, item -> item.id },
+                                        contentType = { _, _ -> "comment_card" },
+                                    ) { _, item ->
+                                        CommentCardItem(
+                                            item = item,
+                                            targetType = targetType,
+                                            onReply = {
+                                                screenModel.setReplyingTo(item)
+                                            },
+                                            onReport = { reportTargetId = item.id },
+                                            modifier = Modifier.animateItem(
+                                                cmItemFadeSpec(reducedMotion),
+                                                cmItemPlacementSpec(reducedMotion),
+                                                cmItemFadeSpec(reducedMotion),
+                                            ),
                                         )
+                                    }
+                                    if (state.isLoading || state.paginationError != null) {
+                                        item(key = "comments_footer", contentType = "footer") {
+                                            CmPaginationFooter(
+                                                isLoading = state.isLoading,
+                                                error = state.paginationError,
+                                                onRetry = { screenModel.load(reset = false) },
+                                            )
+                                        }
                                     }
                                 }
                             }
-                            if (state.isLoading || state.paginationError != null) {
-                                item(key = "comments_footer") {
-                                    CmPaginationFooter(
-                                        isLoading = state.isLoading,
-                                        error = state.paginationError,
-                                        onRetry = { screenModel.load(reset = false) },
-                                    )
-                                }
-                            }
                         }
                     }
                 }
-            }
             }
         }
 
         if (reportTargetId != null) {
-            ReportReasonDialog(
+            ReportReasonPicker(
                 onDismiss = { reportTargetId = null },
                 onConfirm = { reason ->
-                    val id = reportTargetId ?: return@ReportReasonDialog
-                    reportTargetId = null
-                    screenModel.report(id, reason) { msg -> context.toast(msg) }
+                    val id = reportTargetId ?: return@ReportReasonPicker
+                    screenModel.report(id, reason) { msg -> feedback.show(msg) }
                 },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CommentCardItem(
+    item: CommentItemDto,
+    targetType: CommentTargetType,
+    onReply: () -> Unit,
+    onReport: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(CmRadius.md),
+        color = cardContainerColor(),
+        border = androidx.compose.foundation.BorderStroke(0.5.dp, cardBorderColor()),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AsyncImage(
+                    model = item.userAvatar,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = item.userName.ifBlank { "匿名读者" },
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = item.createAt,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+                CmIconButton(
+                    icon = Icons.AutoMirrored.Rounded.Reply,
+                    contentDescription = "回复 ${item.userName.ifBlank { "读者" }}",
+                    onClick = onReply,
+                    visualSize = 34.dp,
+                    iconSize = 18.dp,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                )
+                if (targetType == CommentTargetType.COMIC) {
+                    CmIconButton(
+                        icon = Icons.Outlined.Flag,
+                        contentDescription = "举报该评论",
+                        onClick = onReport,
+                        visualSize = 34.dp,
+                        iconSize = 18.dp,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            if (!item.parentUserName.isNullOrBlank()) {
+                Text(
+                    text = "回复 @${item.parentUserName}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(bottom = 2.dp),
+                )
+            }
+            Text(
+                text = item.comment,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
             )
         }
     }
@@ -406,6 +395,7 @@ class CopyMangaCommentsScreenModel(
 ) {
 
     private var loadJob: Job? = null
+    private var loadGeneration = 0
 
     init {
         preferences.token().changes()
@@ -418,8 +408,9 @@ class CopyMangaCommentsScreenModel(
 
     fun setOrdering(ordering: String) {
         if (state.value.ordering == ordering) return
-        mutableState.update { it.copy(ordering = ordering, comments = emptyList(), paginationError = null) }
-        load(reset = true)
+        val hadComments = state.value.comments.isNotEmpty()
+        mutableState.update { it.copy(ordering = ordering, paginationError = null, error = null) }
+        load(reset = true, refreshing = hadComments)
     }
 
     fun onInputChange(text: String) {
@@ -430,12 +421,16 @@ class CopyMangaCommentsScreenModel(
         mutableState.update { it.copy(replyingTo = item) }
     }
 
-    fun load(reset: Boolean) {
+    fun load(reset: Boolean, refreshing: Boolean = false) {
         if (!reset && loadJob?.isActive == true) return
-        loadJob?.cancel()
+        if (reset) {
+            loadJob?.cancel()
+        }
+        val generation = if (reset) ++loadGeneration else loadGeneration
         mutableState.update {
             it.copy(
                 isLoading = true,
+                isRefreshing = if (refreshing && reset) true else it.isRefreshing,
                 error = if (reset) null else it.error,
                 paginationError = null,
             )
@@ -473,7 +468,7 @@ class CopyMangaCommentsScreenModel(
             if (id.isBlank()) {
                 val msg = lookupError?.takeIf(String::isNotBlank)
                     ?: "无法获取作品 ID，请检查网络或切换线路后重试"
-                mutableState.update { it.copy(isLoading = false, error = msg) }
+                mutableState.update { it.copy(isLoading = false, isRefreshing = false, error = msg) }
                 return@launch
             }
             val offset = if (reset) 0 else state.value.comments.size
@@ -493,6 +488,7 @@ class CopyMangaCommentsScreenModel(
                     prev.copy(
                         isLoggedIn = preferences.isLoggedIn(),
                         isLoading = false,
+                        isRefreshing = false,
                         comments = merged,
                         total = res.total,
                         hasMore = merged.size < res.total && res.list.isNotEmpty(),
@@ -502,23 +498,40 @@ class CopyMangaCommentsScreenModel(
             }.onFailure { err ->
                 mutableState.update { prev ->
                     if (reset || prev.comments.isEmpty()) {
-                        prev.copy(isLoading = false, error = err.message)
+                        prev.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            error = err.message,
+                            paginationError = if (prev.comments.isNotEmpty()) (err.message ?: "刷新失败") else null,
+                        )
                     } else {
-                        prev.copy(isLoading = false, paginationError = err.message ?: "加载更多失败")
+                        prev.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            paginationError = err.message ?: "加载更多失败",
+                        )
                     }
                 }
+            }
+            if (generation == loadGeneration && state.value.isRefreshing) {
+                mutableState.update { it.copy(isRefreshing = false) }
             }
         }
     }
 
     fun submitComment(onToast: (String) -> Unit) {
         if (!preferences.isLoggedIn()) {
-            onToast("请先在「我的」中登录拷贝漫画账号")
+            onToast("请先登录拷贝漫画账号")
             return
         }
+        if (state.value.isSubmitting) return
         val text = state.value.inputText.trim()
         val id = state.value.resolvedId
-        if (text.isBlank() || id.isBlank()) return
+        if (text.isBlank()) return
+        if (id.isBlank()) {
+            onToast("正在获取作品信息，请稍后再试")
+            return
+        }
         screenModelScope.launch {
             mutableState.update { it.copy(isSubmitting = true) }
             runCatching {
@@ -558,6 +571,7 @@ class CopyMangaCommentsScreenModel(
         val isLoggedIn: Boolean = false,
         val ordering: String = "-datetime_created",
         val isLoading: Boolean = true,
+        val isRefreshing: Boolean = false,
         val isSubmitting: Boolean = false,
         val comments: List<CommentItemDto> = emptyList(),
         val total: Int = 0,
@@ -569,38 +583,44 @@ class CopyMangaCommentsScreenModel(
     )
 }
 
+/**
+ * Chapter roast bottom sheet (app-level visual twin; reader uses the shared CmCommentComposerBar too).
+ */
 @Composable
 fun ChapterRoastBottomSheet(
     chapterUuid: String,
     chapterName: String,
     onDismiss: () -> Unit,
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val feedback = LocalCmFeedback.current
+    val reducedMotion = LocalCmReducedMotion.current
     val apiService: CopyMangaApiService = remember { koinGet() }
     val preferences: CopyMangaPreferences = remember { koinGet() }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var roasts by remember { mutableStateOf<List<RoastItemDto>>(emptyList()) }
     var total by remember { mutableStateOf(0) }
     var isLoading by remember { mutableStateOf(true) }
+    var isRefreshing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var input by remember { mutableStateOf("") }
-    var submitting by remember { mutableStateOf(false) }
+    var isRoastSubmitting by remember { mutableStateOf(false) }
 
-    fun reload() {
+    fun reload(refreshing: Boolean = false) {
         scope.launch {
-            isLoading = true
+            if (refreshing) isRefreshing = true else isLoading = true
             error = null
             runCatching { apiService.getChapterRoasts(chapterUuid, limit = 50, offset = 0) }
                 .onSuccess {
                     roasts = it.list
                     total = it.total
                     isLoading = false
+                    isRefreshing = false
                 }
                 .onFailure {
-                    error = it.message
+                    if (roasts.isEmpty()) error = it.message ?: "加载失败" else feedback.show(it.message ?: "刷新失败")
                     isLoading = false
+                    isRefreshing = false
                 }
         }
     }
@@ -609,103 +629,106 @@ fun ChapterRoastBottomSheet(
         reload()
     }
 
-    ModalBottomSheet(
+    CmAdaptiveSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(topStart = CmRadius.xl, topEnd = CmRadius.xl),
+        imePadding = true,
     ) {
-        val cm = MaterialTheme.cm
-        val isDark = MaterialTheme.cmIsDark
-        val view = LocalView.current
-        SideEffect {
-            val dialogWindow = (view.parent as? DialogWindowProvider)?.window
-            if (dialogWindow != null) {
-                @Suppress("DEPRECATION")
-                dialogWindow.navigationBarColor = AndroidColor.TRANSPARENT
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    dialogWindow.isNavigationBarContrastEnforced = false
-                }
-                WindowCompat.getInsetsController(dialogWindow, view).isAppearanceLightNavigationBars = !isDark
-            }
-        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(480.dp)
-                .imePadding()
-                .navigationBarsPadding(),
+                .heightIn(max = 560.dp),
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .padding(horizontal = CmSpace.lg, vertical = CmSpace.xs),
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "章节吐槽 ($total)",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    )
-                    Text(
-                        text = chapterName,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
+                Text(
+                    text = "章节吐槽 ($total)",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = chapterName,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            HorizontalDivider(color = cm.cardBorder)
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                when {
-                    isLoading -> CmLoading(modifier = Modifier.align(Alignment.Center))
-                    error != null -> CopyMangaErrorView(
-                        message = error.orEmpty(),
-                        onRetry = ::reload,
-                        modifier = Modifier.align(Alignment.Center),
-                    )
-                    roasts.isEmpty() -> CopyMangaEmptyView(
-                        "这一话还没有吐槽，来发第一条吧",
-                        modifier = Modifier.align(Alignment.Center),
-                    )
-                    else -> {
-                        LazyColumn(
-                            contentPadding = PaddingValues(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            itemsIndexed(roasts) { _, roast ->
-                                val roastShape = RoundedCornerShape(CmRadius.md)
-                                Surface(
-                                    shape = roastShape,
-                                    color = MaterialTheme.colorScheme.surfaceContainer,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .border(0.5.dp, cm.cardBorder, roastShape),
-                                ) {
-                                    Column(modifier = Modifier.padding(12.dp)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                PullToRefreshBox(
+                    isRefreshing = isRefreshing,
+                    onRefresh = { reload(refreshing = true) },
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    when {
+                        isLoading -> CmCommentListSkeleton(
+                            itemCount = 7,
+                            horizontalPadding = CmSpace.md,
+                            verticalSpacing = 10.dp,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        error != null -> CopyMangaErrorView(
+                            message = error.orEmpty(),
+                            onRetry = { reload() },
+                            modifier = Modifier.align(Alignment.Center),
+                        )
+                        roasts.isEmpty() -> CopyMangaEmptyView(
+                            "这一话还没有吐槽，来发第一条吧",
+                            modifier = Modifier.align(Alignment.Center),
+                        )
+                        else -> {
+                            LazyColumn(
+                                contentPadding = PaddingValues(CmSpace.md),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                itemsIndexed(
+                                    items = roasts,
+                                    key = { _, r -> r.id },
+                                    contentType = { _, _ -> "roast_item" },
+                                ) { _, roast ->
+                                    Surface(
+                                        shape = RoundedCornerShape(CmRadius.md),
+                                        color = cardContainerColor(),
+                                        border = androidx.compose.foundation.BorderStroke(0.5.dp, cardBorderColor()),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .animateItem(
+                                                cmItemFadeSpec(reducedMotion),
+                                                cmItemPlacementSpec(reducedMotion),
+                                                cmItemFadeSpec(reducedMotion),
+                                            ),
+                                    ) {
+                                        Column(modifier = Modifier.padding(12.dp)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                            ) {
+                                                Text(
+                                                    text = roast.userName.ifBlank { "读者" },
+                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                )
+                                                Text(
+                                                    text = roast.createAt,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                            Spacer(Modifier.height(4.dp))
                                             Text(
-                                                text = roast.userName.ifBlank { "读者" },
-                                                style = MaterialTheme.typography.labelMedium.copy(
-                                                    fontWeight = FontWeight.Bold,
-                                                ),
-                                                color = MaterialTheme.colorScheme.primary,
-                                            )
-                                            Text(
-                                                text = roast.createAt,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                text = roast.comment,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface,
                                             )
                                         }
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(
-                                            text = roast.comment,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                        )
                                     }
                                 }
                             }
@@ -713,84 +736,57 @@ fun ChapterRoastBottomSheet(
                     }
                 }
             }
-            HorizontalDivider(color = cm.cardBorder)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    placeholder = { Text("发一条章节吐槽…") },
-                    singleLine = true,
-                    shape = CircleShape,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(
-                    enabled = !submitting && input.isNotBlank(),
-                    onClick = {
-                        if (!preferences.isLoggedIn()) {
-                            context.toast("请先登录拷贝漫画账号")
-                            return@IconButton
-                        }
-                        val content = input.trim()
-                        scope.launch {
-                            submitting = true
+            val loggedIn = preferences.isLoggedIn()
+            CmCommentComposerBar(
+                value = input,
+                onValueChange = { if (it.length <= 500) input = it },
+                onSubmit = {
+                    if (!preferences.isLoggedIn()) {
+                        feedback.show("请先登录拷贝漫画账号")
+                        return@CmCommentComposerBar
+                    }
+                    if (isRoastSubmitting) return@CmCommentComposerBar
+                    val content = input.trim()
+                    if (content.isEmpty()) return@CmCommentComposerBar
+                    scope.launch {
+                        isRoastSubmitting = true
+                        try {
                             runCatching { apiService.postChapterRoast(chapterUuid, content) }
                                 .onSuccess {
                                     input = ""
-                                    submitting = false
-                                    context.toast("吐槽发送成功")
-                                    reload()
+                                    feedback.show("吐槽发送成功")
+                                    reload(refreshing = true)
                                 }
-                                .onFailure {
-                                    submitting = false
-                                    context.toast(it.message ?: "发送失败")
+                                .onFailure { err ->
+                                    feedback.show(err.message ?: "发送失败")
                                 }
+                        } finally {
+                            isRoastSubmitting = false
                         }
-                    },
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Send,
-                        contentDescription = "发送",
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
+                    }
+                },
+                placeholder = if (loggedIn) "发一条章节吐槽…" else "登录后可发表吐槽…",
+                maxLength = 500,
+                isSubmitting = isRoastSubmitting,
+                hintBanner = if (!loggedIn) "登录后可发送章节吐槽" else null,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            )
         }
     }
 }
 
 @Composable
-private fun ReportReasonDialog(
+private fun ReportReasonPicker(
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
-    var reason by remember { mutableStateOf("广告或垃圾信息") }
     val presets = listOf("广告或垃圾信息", "剧透/引战内容", "违法违规内容", "人身攻击")
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(CmRadius.lg),
-        title = { Text("举报原因", fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                presets.forEach { preset ->
-                    CmChip(
-                        label = preset,
-                        selected = reason == preset,
-                        onClick = { reason = preset },
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(reason) }) { Text("提交举报", fontWeight = FontWeight.Bold) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
-        },
+    CmOptionPickerSheet(
+        title = "选择举报原因",
+        subtitle = "举报将提交至平台审核，请如实选择",
+        options = presets.map { CmSheetOption(value = it, label = it) },
+        selected = presets.first(),
+        onSelect = { reason -> onConfirm(reason) },
+        onDismiss = onDismiss,
     )
 }

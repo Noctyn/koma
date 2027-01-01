@@ -21,6 +21,7 @@ enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 rootProject.name = "CopyMangaV2"
 
 include(":app")
+include(":core:design")
 include(":core:network")
 include(":core:data")
 include(":feature:reader")

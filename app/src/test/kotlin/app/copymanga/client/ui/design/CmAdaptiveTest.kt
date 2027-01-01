@@ -1,4 +1,4 @@
-package app.copymanga.client.ui.design
+package app.copymanga.core.design
 
 import androidx.compose.ui.unit.dp
 import app.copymanga.core.data.prefs.DoublePageMode

@@ -15,18 +15,22 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
-import androidx.core.view.isVisible
 import androidx.viewpager.widget.DirectionalViewPager
 import androidx.viewpager.widget.PagerAdapter
 import androidx.viewpager.widget.ViewPager
 import app.copymanga.core.data.prefs.ReadingMode
 import app.copymanga.core.data.prefs.TapZoneLayout
+import app.copymanga.feature.reader.ChapterEndCommentsNativeView
+import app.copymanga.feature.reader.model.EndCommentsPolicy
+import app.copymanga.feature.reader.model.EndCommentsUiState
 import app.copymanga.feature.reader.model.ReaderDisplayItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -48,6 +52,9 @@ class PagerViewer(
     private val onJumpToChapter: (uuid: String, name: String) -> Unit,
     private val onWidePageDetected: (chapterUuid: String, pageIndex: Int) -> Unit,
     private val onPageLongTap: (chapterUuid: String, chapterName: String, pageIndex: Int, file: File) -> Unit,
+    private val endCommentsFlow: StateFlow<Map<String, EndCommentsUiState>> = MutableStateFlow(emptyMap()),
+    private val onOpenChapterComments: (chapterUuid: String, chapterName: String, autoFocus: Boolean) -> Unit = { _, _, _ -> },
+    private val onRetryEndComments: (chapterUuid: String) -> Unit = {},
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val isRtl = mode == ReadingMode.RIGHT_TO_LEFT
@@ -101,6 +108,7 @@ class PagerViewer(
                             item.secondPage?.let { item.session.loader.loadPage(it.index, preloadFollowing = false) }
                         }
                         is ReaderDisplayItem.Transition -> Unit
+                        is ReaderDisplayItem.EndComments -> Unit
                     }
                     onDisplayItemVisible(item)
                 }
@@ -140,9 +148,34 @@ class PagerViewer(
                             it is ReaderDisplayItem.SinglePage &&
                                 it.session.uuid == currentItem.session.uuid &&
                                 it.page.index == currentItem.page.index
-                        }.takeIf { it >= 0 } ?: 0
+                        }.takeIf { it >= 0 } ?: adapterToDisplayIndex(pager.currentItem).coerceIn(0, newItems.lastIndex)
                     } else {
-                        0
+                        val nearestFallback = when (currentItem) {
+                            is ReaderDisplayItem.EndComments -> {
+                                newItems.indexOfLast {
+                                    it is ReaderDisplayItem.SinglePage && it.session.uuid == currentItem.session.uuid
+                                }.takeIf { it >= 0 } ?: newItems.indexOfLast {
+                                    it is ReaderDisplayItem.DoublePage && it.session.uuid == currentItem.session.uuid
+                                }.takeIf { it >= 0 } ?: -1
+                            }
+                            is ReaderDisplayItem.Transition -> {
+                                val targetUuid = currentItem.toChapterUuid
+                                if (targetUuid != null) {
+                                    newItems.indexOfFirst {
+                                        (it is ReaderDisplayItem.SinglePage && it.session.uuid == targetUuid) ||
+                                            (it is ReaderDisplayItem.DoublePage && it.session.uuid == targetUuid)
+                                    }
+                                } else {
+                                    -1
+                                }
+                            }
+                            else -> -1
+                        }
+                        if (nearestFallback >= 0) {
+                            nearestFallback
+                        } else {
+                            adapterToDisplayIndex(pager.currentItem).coerceIn(0, newItems.lastIndex)
+                        }
                     }
             }
             else -> 0
@@ -158,6 +191,7 @@ class PagerViewer(
                 item.secondPage?.let { item.session.loader.loadPage(it.index, preloadFollowing = false) }
             }
             is ReaderDisplayItem.Transition -> Unit
+            is ReaderDisplayItem.EndComments -> Unit
         }
         onDisplayItemVisible(item)
     }
@@ -280,6 +314,7 @@ class PagerViewer(
             is ReaderDisplayItem.SinglePage -> "${item.stableKey}|${pageConfig.hashCode()}"
             is ReaderDisplayItem.DoublePage -> "${item.stableKey}|${pageConfig.hashCode()}"
             is ReaderDisplayItem.Transition -> "${item.stableKey}|${item.isLoaded}|${item.isPreloading}|${item.toChapterUuid}"
+            is ReaderDisplayItem.EndComments -> "${item.stableKey}|end|${pageConfig.fallbackBgColor}"
         }
 
         override fun instantiateItem(container: ViewGroup, position: Int): Any {
@@ -341,6 +376,21 @@ class PagerViewer(
                 }
                 is ReaderDisplayItem.Transition -> {
                     createPagerTransitionView(container.context, item)
+                }
+                is ReaderDisplayItem.EndComments -> {
+                    FrameLayout(container.context).apply {
+                        setBackgroundColor(pageConfig.fallbackBgColor)
+                        val card = ChapterEndCommentsNativeView(
+                            context = container.context,
+                            initialUuid = item.session.uuid,
+                            initialName = item.session.name,
+                            maxPreviewCount = EndCommentsPolicy.PREVIEW_LIMIT_PAGER,
+                            endCommentsFlow = endCommentsFlow,
+                            onOpenComments = onOpenChapterComments,
+                            onRetry = onRetryEndComments,
+                        )
+                        addView(card, MATCH_PARENT, MATCH_PARENT)
+                    }
                 }
             }
 

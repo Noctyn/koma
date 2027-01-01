@@ -1,7 +1,6 @@
 package app.copymanga.client.ui.portrait
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,7 +15,8 @@ import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.EmojiEvents
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -31,33 +31,44 @@ import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import app.copymanga.client.util.isTabletUi
+import app.copymanga.client.util.koinGet
+import app.copymanga.client.util.pushOnce
+import app.copymanga.core.design.CmChip
+import app.copymanga.core.design.CmCoverGridSkeleton
+import app.copymanga.core.design.CmPaginationFooter
+import app.copymanga.core.design.CmSpace
+import app.copymanga.core.design.CopyMangaCoverCard
+import app.copymanga.core.design.CopyMangaEmptyView
+import app.copymanga.core.design.CopyMangaErrorView
+import app.copymanga.core.design.LocalCmFeedback
+import app.copymanga.core.design.LocalCmWindowLayout
 import app.copymanga.core.network.api.CopyMangaApiService
 import app.copymanga.core.network.dto.NamedPathDto
 import app.copymanga.core.network.dto.PortraitSummaryDto
-import app.copymanga.client.ui.components.CmChip
-import app.copymanga.client.ui.components.CmLoading
-import app.copymanga.client.ui.components.CmPaginationFooter
-import app.copymanga.client.ui.components.CopyMangaCoverCard
-import app.copymanga.client.ui.components.CopyMangaEmptyView
-import app.copymanga.client.ui.components.CopyMangaErrorView
-import app.copymanga.client.ui.design.CmSpace
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import app.copymanga.client.util.koinGet
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PortraitHomeContent(
     screenModel: PortraitHomeScreenModel,
     topPadding: Dp = 0.dp,
     bottomPadding: Dp = 0.dp,
+    externalStaggeredState: LazyStaggeredGridState? = null,
 ) {
     val navigator = LocalNavigator.currentOrThrow
+    val feedback = LocalCmFeedback.current
+    val windowLayout = LocalCmWindowLayout.current
     val state by screenModel.state.collectAsState()
+
+    LaunchedEffect(state.error) {
+        val err = state.error
+        if (err != null && state.portraits.isNotEmpty()) feedback.show("刷新失败：$err")
+    }
 
     Column(
         modifier = Modifier
@@ -65,21 +76,19 @@ fun PortraitHomeContent(
             .padding(top = topPadding),
     ) {
         LazyRow(
-            contentPadding = PaddingValues(horizontal = CmSpace.md, vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = CmSpace.md, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            item {
+            item(key = "mannequin_rank_action") {
                 CmChip(
                     label = "模特打赏榜",
-                    selected = true,
+                    selected = false,
                     leadingIcon = Icons.Rounded.EmojiEvents,
-                    selectedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                    selectedContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                    onClick = { navigator.push(RewardRankingScreen()) },
+                    onClick = { navigator.pushOnce(RewardRankingScreen()) },
                 )
             }
-            item {
+            item(key = "all_tags") {
                 CmChip(
                     label = "全部写真",
                     selected = state.selectedTag == null,
@@ -95,72 +104,82 @@ fun PortraitHomeContent(
             }
         }
 
-        when {
-            state.isLoading && state.portraits.isEmpty() -> {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(bottom = bottomPadding),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CmLoading()
-                }
-            }
-            state.error != null && state.portraits.isEmpty() -> {
-                CopyMangaErrorView(
+        PullToRefreshBox(
+            isRefreshing = state.isRefreshing,
+            onRefresh = { screenModel.load(reset = true, refreshing = true) },
+            modifier = Modifier.weight(1f),
+        ) {
+            when {
+                state.isLoading && state.portraits.isEmpty() -> CmCoverGridSkeleton(
+                    columns = if (windowLayout.isTablet) null else 2,
+                    minCellWidth = if (windowLayout.isTablet) 175.dp else null,
+                    topPadding = 8.dp,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                state.error != null && state.portraits.isEmpty() -> CopyMangaErrorView(
                     message = state.error.orEmpty(),
                     onRetry = { screenModel.load(reset = true) },
-                    modifier = Modifier.padding(bottom = bottomPadding),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = bottomPadding),
                 )
-            }
-            state.portraits.isEmpty() -> {
-                CopyMangaEmptyView(
-                    "暂无写真画集",
-                    modifier = Modifier.padding(bottom = bottomPadding),
+                state.portraits.isEmpty() -> CopyMangaEmptyView(
+                    message = "暂无写真画集",
+                    actionLabel = "刷新",
+                    onAction = { screenModel.load(reset = true, refreshing = true) },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = bottomPadding),
                 )
-            }
-            else -> {
-                val isTablet = isTabletUi()
-                val gridState = rememberLazyStaggeredGridState()
-                StaggeredGridPaginationEffect(
-                    gridState = gridState,
-                    hasMore = state.hasMore,
-                    isLoading = state.isLoading,
-                    hasError = state.paginationError != null,
-                    onLoadMore = { screenModel.load(reset = false) },
-                )
-                LazyVerticalStaggeredGrid(
-                    state = gridState,
-                    columns = if (isTablet) StaggeredGridCells.Adaptive(175.dp) else StaggeredGridCells.Fixed(2),
-                    contentPadding = PaddingValues(
-                        start = CmSpace.md,
-                        end = CmSpace.md,
-                        top = 6.dp,
-                        bottom = bottomPadding + 16.dp,
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalItemSpacing = 14.dp,
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    itemsIndexed(state.portraits, key = { _, post -> post.resolvedPathWord() }) { idx, post ->
-                        CopyMangaCoverCard(
-                            title = post.name,
-                            coverUrl = post.cover,
-                            subtitle = post.mannequins.firstOrNull()?.name,
-                            badge = if (post.count > 0) "${post.count}P" else "人气 ${post.popular}",
-                            aspectRatio = if (idx % 3 == 0) 0.68f else 0.80f,
-                            onClick = {
-                                navigator.push(PortraitDetailScreen(post.resolvedPathWord(), post.name, post.cover))
-                            },
-                        )
-                    }
+                else -> {
+                    val gridState = externalStaggeredState ?: rememberLazyStaggeredGridState()
+                    StaggeredGridPaginationEffect(
+                        gridState = gridState,
+                        hasMore = state.hasMore,
+                        isLoading = state.isLoading,
+                        hasError = state.paginationError != null,
+                        onLoadMore = { screenModel.load(reset = false) },
+                    )
+                    LazyVerticalStaggeredGrid(
+                        state = gridState,
+                        columns = if (windowLayout.isTablet) StaggeredGridCells.Adaptive(175.dp) else StaggeredGridCells.Fixed(2),
+                        contentPadding = PaddingValues(
+                            start = windowLayout.horizontalPadding,
+                            end = windowLayout.horizontalPadding,
+                            top = 8.dp,
+                            bottom = bottomPadding + 16.dp,
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(windowLayout.gridSpacing),
+                        verticalItemSpacing = 14.dp,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        itemsIndexed(
+                            state.portraits,
+                            key = { _, post -> post.resolvedPathWord() },
+                            contentType = { _, _ -> "portrait_cover_card" },
+                        ) { _, post ->
+                            CopyMangaCoverCard(
+                                title = post.name,
+                                coverUrl = post.cover,
+                                subtitle = post.mannequins.firstOrNull()?.name,
+                                badge = if (post.count > 0) "${post.count}P" else null,
+                                aspectRatio = 0.72f,
+                                onClick = {
+                                    val pw = post.resolvedPathWord()
+                                    navigator.pushOnce(PortraitDetailScreen(pw, post.name, post.cover))
+                                },
+                            )
+                        }
 
-                    item(key = "pagination_footer", span = StaggeredGridItemSpan.FullLine) {
-                        CmPaginationFooter(
-                            isLoading = state.isLoading && state.portraits.isNotEmpty(),
-                            error = state.paginationError,
-                            onRetry = { screenModel.load(reset = false) },
-                        )
+                        item(key = "pagination_footer", span = StaggeredGridItemSpan.FullLine) {
+                            if (state.isLoading || state.paginationError != null) {
+                                CmPaginationFooter(
+                                    isLoading = state.isLoading,
+                                    error = state.paginationError,
+                                    onRetry = { screenModel.load(reset = false) },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -225,7 +244,7 @@ class PortraitHomeScreenModel(
         load(reset = true)
     }
 
-    fun load(reset: Boolean) {
+    fun load(reset: Boolean, refreshing: Boolean = false) {
         if (reset) {
             loadJob?.cancel()
         } else if (loadJob?.isActive == true) {
@@ -236,11 +255,12 @@ class PortraitHomeScreenModel(
         loadJob = screenModelScope.launch {
             mutableState.update {
                 it.copy(
-                    isLoading = true,
+                    isLoading = !refreshing,
+                    isRefreshing = refreshing,
                     error = if (reset) null else it.error,
                     paginationError = null,
-                    portraits = if (reset) emptyList() else it.portraits,
-                    nextOffset = if (reset) 0 else it.nextOffset,
+                    portraits = if (reset && !refreshing) emptyList() else it.portraits,
+                    nextOffset = if (reset && !refreshing) 0 else it.nextOffset,
                 )
             }
             try {
@@ -252,7 +272,6 @@ class PortraitHomeScreenModel(
                             idx.rankMonthPosts.list.mapNotNull { it.post }
                         ).distinctBy { it.resolvedPathWord() }
                     if (combined.isNotEmpty()) {
-                        // Allow subsequent pagination to continue loading via getPortraits() from offset 0
                         Triple(combined, true, 0)
                     } else {
                         val newest = apiService.getNewestPortraits(limit = 30, offset = 0)
@@ -276,6 +295,7 @@ class PortraitHomeScreenModel(
                         .distinctBy { it.resolvedPathWord() }
                     prev.copy(
                         isLoading = false,
+                        isRefreshing = false,
                         portraits = merged,
                         nextOffset = newOffset,
                         hasMore = more,
@@ -285,10 +305,15 @@ class PortraitHomeScreenModel(
                 throw ce
             } catch (err: Throwable) {
                 mutableState.update { prev ->
-                    if (reset || prev.portraits.isEmpty()) {
-                        prev.copy(isLoading = false, error = err.message ?: "加载失败")
+                    if ((reset && !refreshing) || prev.portraits.isEmpty()) {
+                        prev.copy(isLoading = false, isRefreshing = false, error = err.message ?: "加载失败")
                     } else {
-                        prev.copy(isLoading = false, paginationError = err.message ?: "加载更多失败")
+                        prev.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            error = if (refreshing) (err.message ?: "刷新失败") else prev.error,
+                            paginationError = if (refreshing) prev.paginationError else (err.message ?: "加载更多失败"),
+                        )
                     }
                 }
             }
@@ -301,6 +326,7 @@ class PortraitHomeScreenModel(
         val portraits: List<PortraitSummaryDto> = emptyList(),
         val nextOffset: Int = 0,
         val isLoading: Boolean = true,
+        val isRefreshing: Boolean = false,
         val hasMore: Boolean = true,
         val error: String? = null,
         val paginationError: String? = null,

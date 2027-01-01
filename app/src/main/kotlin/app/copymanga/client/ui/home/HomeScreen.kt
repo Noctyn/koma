@@ -1,5 +1,12 @@
 package app.copymanga.client.ui.home
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -14,12 +21,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -31,14 +40,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import app.copymanga.client.ui.bookshelf.BookshelfTab
-import app.copymanga.client.ui.components.CmAdaptiveNavigationRail
-import app.copymanga.client.ui.components.CmFloatingNavBar
-import app.copymanga.client.ui.components.CmNavItem
-import app.copymanga.client.ui.components.LocalCmBottomBarPadding
-import app.copymanga.client.ui.design.CmNavigationType
-import app.copymanga.client.ui.design.LocalCmHazeState
-import app.copymanga.client.ui.design.LocalCmWindowLayout
-import app.copymanga.client.ui.design.cm
 import app.copymanga.client.ui.discover.CopyMangaDiscoverTab
 import app.copymanga.client.ui.discover.CopyMangaSearchScreen
 import app.copymanga.client.ui.media.CopyMangaMediaHubTab
@@ -46,10 +47,20 @@ import app.copymanga.client.ui.profile.CopyMangaProfileTab
 import app.copymanga.client.util.CmScreen
 import app.copymanga.client.util.CmTab
 import app.copymanga.client.util.collectAsState
+import app.copymanga.client.util.pushOnce
+import app.copymanga.core.design.CmAdaptiveNavigationRail
+import app.copymanga.core.design.CmFloatingNavBar
+import app.copymanga.core.design.CmNavItem
+import app.copymanga.core.design.CmNavigationType
+import app.copymanga.core.design.LocalCmBottomBarPadding
+import app.copymanga.core.design.LocalCmFeedback
+import app.copymanga.core.design.LocalCmHazeState
+import app.copymanga.core.design.LocalCmReducedMotion
+import app.copymanga.core.design.LocalCmWindowLayout
+import app.copymanga.core.design.cm
 import app.copymanga.core.network.core.CopyMangaPreferences
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import cafe.adriel.voyager.navigator.tab.CurrentTab
 import cafe.adriel.voyager.navigator.tab.TabNavigator
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -57,6 +68,7 @@ import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
 object HomeScreen : CmScreen() {
+    private val sessionRailExpanded = mutableStateOf<Boolean?>(null)
 
     @Composable
     override fun Content() {
@@ -64,12 +76,12 @@ object HomeScreen : CmScreen() {
         val scope = rememberCoroutineScope()
         val prefs = koinInject<CopyMangaPreferences>()
         val hideMediaHub by prefs.hideMediaHub().collectAsState()
+        val autoHideBottomBar by prefs.autoHideBottomBar().collectAsState()
         val windowLayout = LocalCmWindowLayout.current
         val navType = windowLayout.navigationType
         val useRail = navType != CmNavigationType.BOTTOM_BAR
 
-        // Remember user rail preference; default expanded on Large (>=1200dp) tablets
-        var userExpandedRail by rememberSaveable { mutableStateOf<Boolean?>(null) }
+        var userExpandedRail by sessionRailExpanded
         val railExpanded = userExpandedRail ?: windowLayout.defaultExpandedRail
 
         val tabs: List<CmTab> = remember(hideMediaHub) {
@@ -86,26 +98,39 @@ object HomeScreen : CmScreen() {
         val hazeState = remember { HazeState() }
         var navBarVisible by remember { mutableStateOf(true) }
         val density = LocalDensity.current
-        val hideThresholdPx = with(density) { 10.dp.toPx() }
-        val showThresholdPx = with(density) { 6.dp.toPx() }
+        val hideThresholdPx = with(density) { 48.dp.toPx() }
+        val showThresholdPx = with(density) { 24.dp.toPx() }
+        val accumulator = remember { floatArrayOf(0f) }
+        val currentVisibleState = rememberUpdatedState(navBarVisible)
 
-        val nestedScrollConnection = remember(hideThresholdPx, showThresholdPx) {
+        val nestedScrollConnection = remember(autoHideBottomBar, hideThresholdPx, showThresholdPx) {
             object : NestedScrollConnection {
                 override fun onPostScroll(
                     consumed: Offset,
                     available: Offset,
                     source: NestedScrollSource,
                 ): Offset {
-                    val dy = consumed.y
-                    if (dy < -hideThresholdPx) {
-                        navBarVisible = false
-                    } else if (dy > showThresholdPx) {
-                        navBarVisible = true
+                    val next = reduceBottomBarVisibility(
+                        current = BottomBarVisibilityState(
+                            visible = currentVisibleState.value,
+                            accumulatedY = accumulator[0],
+                        ),
+                        autoHideEnabled = autoHideBottomBar,
+                        dy = consumed.y,
+                        hideThresholdPx = hideThresholdPx,
+                        showThresholdPx = showThresholdPx,
+                        isAtTop = available.y > 0f,
+                    )
+                    accumulator[0] = next.accumulatedY
+                    if (next.visible != currentVisibleState.value) {
+                        navBarVisible = next.visible
                     }
                     return Offset.Zero
                 }
             }
         }
+
+        val feedback = LocalCmFeedback.current
 
         TabNavigator(CopyMangaDiscoverTab) { tabNavigator ->
             LaunchedEffect(tabs) {
@@ -116,6 +141,20 @@ object HomeScreen : CmScreen() {
 
             val currentIndex = tabs.indexOfFirst { it.key == tabNavigator.current.key }.coerceAtLeast(0)
 
+            LaunchedEffect(currentIndex, autoHideBottomBar, useRail) {
+                navBarVisible = true
+                accumulator[0] = 0f
+            }
+
+            LaunchedEffect(useRail, navBarVisible, autoHideBottomBar) {
+                feedback.bottomInset = if (!useRail && navBarVisible) 84.dp else 8.dp
+            }
+            DisposableEffect(feedback) {
+                onDispose {
+                    feedback.bottomInset = 0.dp
+                }
+            }
+
             val navItems = tabs.map { tab ->
                 val opts = tab.options
                 CmNavItem(
@@ -125,7 +164,7 @@ object HomeScreen : CmScreen() {
                         opts.icon?.let { painter ->
                             Icon(
                                 painter = painter,
-                                contentDescription = opts.title,
+                                contentDescription = null,
                                 modifier = Modifier.size(22.dp),
                             )
                         }
@@ -136,26 +175,57 @@ object HomeScreen : CmScreen() {
             fun selectTab(index: Int) {
                 val target = tabs.getOrNull(index) ?: return
                 if (tabNavigator.current.key == target.key) {
+                    navBarVisible = true
                     scope.launch { target.onReselect(rootNavigator) }
                 } else {
                     tabNavigator.current = target
                     navBarVisible = true
+                    accumulator[0] = 0f
                 }
             }
 
             val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val targetBottomPadding = when {
+                useRail -> navBarBottom + 24.dp
+                navBarVisible -> navBarBottom + 94.dp
+                else -> navBarBottom + 24.dp
+            }
+            val reservedBottomPadding by animateDpAsState(
+                targetValue = targetBottomPadding,
+                animationSpec = tween(durationMillis = 220),
+                label = "cmReservedBottomPadding",
+            )
 
             // Single-slot movable content preserves active tab scroll & UI state across
             // split-screen / foldable / rotation transitions across the 600dp breakpoint.
-            val tabContentSlot = remember(rootNavigator, hazeState) {
+            // Tab switching uses explicit targetTab.Content() inside saveableState (never bare CurrentTab()).
+            val tabContentSlot = remember(rootNavigator, tabNavigator, hazeState) {
                 movableContentOf {
+                    val reducedMotion = LocalCmReducedMotion.current
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .hazeSource(state = hazeState),
                     ) {
-                        CompositionLocalProvider(LocalNavigator provides rootNavigator) {
-                            CurrentTab()
+                        AnimatedContent(
+                            targetState = tabNavigator.current,
+                            contentKey = { tab -> tab.key },
+                            transitionSpec = {
+                                ContentTransform(
+                                    targetContentEnter = fadeIn(tween(if (reducedMotion) 90 else 180)),
+                                    initialContentExit = fadeOut(tween(if (reducedMotion) 90 else 140)),
+                                    targetContentZIndex = 0f,
+                                    sizeTransform = SizeTransform(clip = false),
+                                )
+                            },
+                            label = "cmMainTabCrossfade",
+                            modifier = Modifier.fillMaxSize(),
+                        ) { targetTab ->
+                            tabNavigator.saveableState("animatedTab", targetTab) {
+                                CompositionLocalProvider(LocalNavigator provides rootNavigator) {
+                                    targetTab.Content()
+                                }
+                            }
                         }
                     }
                 }
@@ -163,7 +233,7 @@ object HomeScreen : CmScreen() {
 
             CompositionLocalProvider(
                 LocalCmHazeState provides hazeState,
-                LocalCmBottomBarPadding provides if (useRail) navBarBottom + 24.dp else navBarBottom + 94.dp,
+                LocalCmBottomBarPadding provides reservedBottomPadding,
             ) {
                 if (useRail) {
                     Row(
@@ -178,7 +248,7 @@ object HomeScreen : CmScreen() {
                             expanded = railExpanded,
                             canExpand = navType == CmNavigationType.EXPANDABLE_NAV_RAIL,
                             onToggleExpand = { userExpandedRail = !railExpanded },
-                            onSearchClick = { rootNavigator.push(CopyMangaSearchScreen()) },
+                            onSearchClick = { rootNavigator.pushOnce(CopyMangaSearchScreen()) },
                         )
                         VerticalDivider(
                             thickness = 0.5.dp,

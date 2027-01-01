@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="reader_window_bg">#0A0E13</color>
+    <color name="reader_status_bar_color">#00000000</color>
+    <color name="reader_nav_bar_color">#00000000</color>
+</resources>

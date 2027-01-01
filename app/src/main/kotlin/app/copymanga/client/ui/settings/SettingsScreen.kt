@@ -1,10 +1,15 @@
 package app.copymanga.client.ui.settings
 
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,24 +17,37 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CleaningServices
-import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.ScreenLockPortrait
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -37,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,29 +70,40 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.copymanga.client.BuildConfig
-import app.copymanga.client.ui.components.CmLargeTopBar
-import app.copymanga.client.ui.components.CmListGroup
-import app.copymanga.client.ui.components.ReaderQualityQuickDialog
-import app.copymanga.client.ui.design.CmRadius
-import app.copymanga.client.ui.design.CmSpace
-import app.copymanga.client.ui.design.LocalCmWindowLayout
-import app.copymanga.client.ui.design.cm
+import app.copymanga.client.ui.download.DownloadQueueScreen
+import app.copymanga.client.ui.history.HistoryScreen
+import app.copymanga.client.ui.profile.CloudBookshelfScreen
+import app.copymanga.client.ui.profile.CopyMangaAuthScreen
+import app.copymanga.client.ui.profile.FeedbackScreen
 import app.copymanga.client.ui.profile.LineSettingsScreen
+import app.copymanga.client.ui.profile.ProfileEditScreen
 import app.copymanga.client.util.CmCenteredPane
 import app.copymanga.client.util.CmScreen
-import app.copymanga.client.util.asState
+import app.copymanga.client.util.collectAsState
 import app.copymanga.client.util.koinGet
-import app.copymanga.client.util.toast
+import app.copymanga.client.util.pushOnce
 import app.copymanga.core.data.download.ChapterStorage
-import app.copymanga.core.data.prefs.ImageScaleType
-import app.copymanga.core.data.prefs.ReaderBackground
-import app.copymanga.core.data.prefs.ReaderOrientation
 import app.copymanga.core.data.prefs.ReaderPreferences
-import app.copymanga.core.data.prefs.ReadingMode
+import app.copymanga.core.design.CmAdaptiveSheet
+import app.copymanga.core.design.CmLargeTopBar
+import app.copymanga.core.design.CmListGroup
+import app.copymanga.core.design.CmLoading
+import app.copymanga.core.design.CmOptionPickerSheet
+import app.copymanga.core.design.CmRadius
+import app.copymanga.core.design.CmSheetOption
+import app.copymanga.core.design.CmSpace
+import app.copymanga.core.design.LocalCmFeedback
+import app.copymanga.core.design.LocalCmReducedMotion
+import app.copymanga.core.design.LocalCmSheetClose
+import app.copymanga.core.design.LocalCmWindowLayout
+import app.copymanga.core.design.cm
 import app.copymanga.core.network.core.CopyMangaPreferences
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -82,24 +112,30 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class SettingsCategory(
-    val title: String,
-    val subtitle: String,
-    val icon: ImageVector,
-) {
-    APPEARANCE("外观与界面", "毛玻璃、影音中心", Icons.Rounded.Palette),
-    NETWORK("网络与线路", "API 测速、画质与区域", Icons.Rounded.Speed),
-    READER("漫画阅读器", "阅读模式、方向与高级选项", Icons.Rounded.MenuBook),
-    STORAGE("存储与关于", "清理缓存、版本信息", Icons.Rounded.Storage),
+private fun settingsCategoryIcon(category: SettingsCategory): ImageVector = when (category) {
+    SettingsCategory.APPEARANCE -> Icons.Rounded.Palette
+    SettingsCategory.READER -> Icons.Rounded.MenuBook
+    SettingsCategory.NETWORK -> Icons.Rounded.Speed
+    SettingsCategory.SYNC -> Icons.Rounded.Sync
+    SettingsCategory.STORAGE -> Icons.Rounded.Storage
+    SettingsCategory.ABOUT -> Icons.Rounded.Info
 }
 
-class SettingsScreen : CmScreen() {
+/**
+ * Mature two-level settings on phones (category home -> focused category subpage with live value summaries),
+ * two-pane settings on tablets / wide windows, plus deep links via [initialCategoryKey].
+ */
+class SettingsScreen(
+    private val initialCategoryKey: String? = null,
+) : CmScreen() {
 
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
+        val feedback = LocalCmFeedback.current
+        val reducedMotion = LocalCmReducedMotion.current
         val prefs: CopyMangaPreferences = remember { koinGet() }
         val readerPrefs: ReaderPreferences = remember { koinGet() }
         val chapterStorage: ChapterStorage = remember { koinGet() }
@@ -107,128 +143,317 @@ class SettingsScreen : CmScreen() {
         val windowLayout = LocalCmWindowLayout.current
         val useTwoPane = windowLayout.useTwoPaneDetail
 
-        val glassEnabled by remember { prefs.glassEffects().asState(scope) }
-        val hideMediaHub by remember { prefs.hideMediaHub().asState(scope) }
-        val activeHost by remember { prefs.apiHost().asState(scope) }
-        val imageQuality by remember { prefs.imageQuality().asState(scope) }
+        val glassEnabled by prefs.glassEffects().collectAsState()
+        val themeMode by prefs.themeMode().collectAsState()
+        val dynamicColor by prefs.dynamicColor().collectAsState()
+        val reduceMotionPref by prefs.reduceMotion().collectAsState()
+        val autoHideBottomBar by prefs.autoHideBottomBar().collectAsState()
+        val hideMediaHub by prefs.hideMediaHub().collectAsState()
+        val autoSync by prefs.autoSyncCloudBookshelf().collectAsState()
+        val activeHost by prefs.apiHost().collectAsState()
+        val imageQuality by prefs.imageQuality().collectAsState()
+        val useWebp by prefs.useWebp().collectAsState()
+        val regionVal by prefs.region().collectAsState()
+        val tokenVal by prefs.token().collectAsState()
+        val nickname by prefs.nickname().collectAsState()
+        val username by prefs.username().collectAsState()
 
-        val readingModeVal by remember { readerPrefs.defaultReadingMode().asState(scope) }
-        val orientationVal by remember { readerPrefs.defaultOrientation().asState(scope) }
-        val scaleTypeVal by remember { readerPrefs.imageScaleType().asState(scope) }
-        val bgVal by remember { readerPrefs.backgroundColor().asState(scope) }
-        val preloadPages by remember { readerPrefs.preloadPages().asState(scope) }
+        val readingModeVal by readerPrefs.defaultReadingMode().collectAsState()
+        val orientationVal by readerPrefs.defaultOrientation().collectAsState()
+        val showChapterEndComments by readerPrefs.showChapterEndComments().collectAsState()
 
-        var selectedCategoryIdx by rememberSaveable { mutableIntStateOf(0) }
-        var showQualityDialog by remember { mutableStateOf(false) }
+        var selectedCategoryIdx by rememberSaveable {
+            mutableIntStateOf(
+                settingsCategoryFromKey(initialCategoryKey)?.let { SettingsCategory.entries.indexOf(it) } ?: 0,
+            )
+        }
+        var openCategoryName by rememberSaveable {
+            mutableStateOf(settingsCategoryFromKey(initialCategoryKey)?.name)
+        }
+        var showThemeSheet by remember { mutableStateOf(false) }
         var showModeDialog by remember { mutableStateOf(false) }
         var showOrientationDialog by remember { mutableStateOf(false) }
+        var showPrivacySheet by remember { mutableStateOf(false) }
+        var isClearingCache by remember { mutableStateOf(false) }
+        var offlineSummary by remember { mutableStateOf<Pair<Int, Long>?>(null) }
 
-        val readerSummary = listOf(
-            ImageScaleType.fromValue(scaleTypeVal).label,
-            "${ReaderBackground.fromValue(bgVal).label}背景",
-            "预加载 ${preloadPages.coerceIn(1, 6)} 页",
-        ).joinToString(" · ")
+        LaunchedEffect(Unit) {
+            offlineSummary = withContext(Dispatchers.IO) {
+                runCatching { chapterStorage.getOfflineStorageSummary() }.getOrDefault(0 to 0L)
+            }
+        }
 
-        val appearanceSection: @Composable () -> Unit = {
-            CmListGroup(title = "外观与界面") {
+        BackHandler(enabled = !useTwoPane && openCategoryName != null) {
+            openCategoryName = null
+        }
+
+        val themeShortLabel = themeModeShortLabel(themeMode)
+        val themeDialogLabel = when (themeMode) {
+            "light" -> "浅色模式"
+            "dark" -> "深色模式"
+            else -> "跟随系统"
+        }
+        val hostShort = activeHost.removePrefix("https://").removeSuffix("/").ifBlank { "默认线路" }
+        val isLoggedIn = tokenVal.isNotBlank()
+
+        val categoryTrailingValue: (SettingsCategory) -> String? = { cat ->
+            when (cat) {
+                SettingsCategory.APPEARANCE -> themeShortLabel
+                SettingsCategory.READER -> readingModeShortLabel(readingModeVal)
+                SettingsCategory.NETWORK -> imageQualityShortLabel(imageQuality, useWebp)
+                SettingsCategory.SYNC -> if (isLoggedIn) "已登录" else "未登录"
+                SettingsCategory.STORAGE -> offlineSummary?.let { formatStorageBytes(it.second) } ?: "管理"
+                SettingsCategory.ABOUT -> "v${BuildConfig.VERSION_NAME}"
+            }
+        }
+
+        val appearanceSection: @Composable (String?) -> Unit = { groupTitle ->
+            CmListGroup(title = groupTitle) {
+                item(
+                    icon = Icons.Rounded.DarkMode,
+                    title = "主题模式",
+                    subtitle = "浅色、深色或跟随系统",
+                    trailingValue = themeShortLabel,
+                    onClick = { showThemeSheet = true },
+                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    switchItem(
+                        icon = Icons.Rounded.Palette,
+                        title = "Material You 动态取色",
+                        subtitle = "使用系统壁纸配色",
+                        checked = dynamicColor,
+                        onCheckedChange = { prefs.dynamicColor().set(it) },
+                    )
+                }
                 switchItem(
                     icon = Icons.Rounded.AutoAwesome,
                     title = "毛玻璃视觉效果",
-                    subtitle = "悬浮底栏与顶栏启用 Haze 实时模糊",
+                    subtitle = "顶栏与底栏背景模糊效果",
                     checked = glassEnabled,
                     onCheckedChange = { prefs.glassEffects().set(it) },
                 )
                 switchItem(
+                    icon = Icons.Rounded.Animation,
+                    title = "减弱动态效果",
+                    subtitle = "减少动画、轮播与过渡效果",
+                    checked = reduceMotionPref,
+                    onCheckedChange = { prefs.reduceMotion().set(it) },
+                )
+                switchItem(
+                    icon = Icons.Rounded.Tune,
+                    title = "滚动时自动隐藏底栏",
+                    subtitle = "向下浏览时收起底部导航",
+                    checked = autoHideBottomBar,
+                    onCheckedChange = { prefs.autoHideBottomBar().set(it) },
+                )
+                switchItem(
                     icon = Icons.Rounded.VideoLibrary,
                     title = "隐藏影音中心",
-                    subtitle = "专注纯漫画体验，隐藏轻小说/动画/写真入口",
+                    subtitle = "首页与详情仅展示漫画内容",
                     checked = hideMediaHub,
                     onCheckedChange = { prefs.hideMediaHub().set(it) },
                 )
             }
         }
 
-        val networkSection: @Composable () -> Unit = {
-            CmListGroup(title = "网络与图片线路") {
-                item(
-                    icon = Icons.Rounded.Speed,
-                    title = "API 线路与测速",
-                    subtitle = activeHost.ifBlank { "默认线路" },
-                    onClick = { navigator.push(LineSettingsScreen()) },
-                )
-                item(
-                    icon = Icons.Rounded.HighQuality,
-                    title = "画质、WebP 与区域",
-                    subtitle = "当前清晰度：${if (imageQuality == "raw") "原图" else "${imageQuality}px"}",
-                    onClick = { showQualityDialog = true },
-                )
-            }
-        }
-
-        val readerSection: @Composable () -> Unit = {
-            CmListGroup(title = "漫画阅读器") {
+        val readerSection: @Composable (String?) -> Unit = { groupTitle ->
+            CmListGroup(title = groupTitle) {
                 item(
                     icon = Icons.Rounded.MenuBook,
                     title = "默认阅读模式",
-                    subtitle = ReadingMode.fromValue(readingModeVal).label,
+                    subtitle = "新打开章节时使用的阅读模式",
+                    trailingValue = readingModeShortLabel(readingModeVal),
                     onClick = { showModeDialog = true },
                 )
                 item(
                     icon = Icons.Rounded.ScreenLockPortrait,
                     title = "默认屏幕方向",
-                    subtitle = ReaderOrientation.fromValue(orientationVal).label,
+                    subtitle = "阅读器的横竖屏锁定方式",
+                    trailingValue = orientationShortLabel(orientationVal),
                     onClick = { showOrientationDialog = true },
+                )
+                switchItem(
+                    icon = Icons.AutoMirrored.Rounded.Chat,
+                    title = "章末显示本话评论",
+                    subtitle = "章末展示带头像的本话吐槽",
+                    checked = showChapterEndComments,
+                    onCheckedChange = { readerPrefs.showChapterEndComments().set(it) },
                 )
                 item(
                     icon = Icons.Rounded.Tune,
                     title = "阅读器高级设置",
-                    subtitle = readerSummary,
-                    onClick = { navigator.push(ReaderSettingsScreen()) },
+                    subtitle = "双页缩放、留白、热区与护眼滤镜",
+                    onClick = { navigator.pushOnce(ReaderSettingsScreen()) },
                 )
             }
         }
 
-        val storageSection: @Composable () -> Unit = {
-            CmListGroup(title = "存储与关于") {
+        val networkSection: @Composable (String?) -> Unit = { groupTitle ->
+            CmListGroup(title = groupTitle) {
+                item(
+                    icon = Icons.Rounded.Speed,
+                    title = "线路、画质与 CDN",
+                    subtitle = "API 测速与图片格式",
+                    trailingValue = imageQualityFullLabel(imageQuality, useWebp),
+                    onClick = { navigator.pushOnce(LineSettingsScreen()) },
+                )
+                item(
+                    icon = Icons.Rounded.CloudDone,
+                    title = "当前 API 节点",
+                    subtitle = hostShort,
+                    trailingValue = if (regionVal == "1") "大陆" else "海外",
+                    onClick = { navigator.pushOnce(LineSettingsScreen()) },
+                )
+            }
+        }
+
+        val syncSection: @Composable (String?) -> Unit = {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                CmListGroup(title = "账号与登录") {
+                    item(
+                        icon = Icons.Rounded.AccountCircle,
+                        title = if (isLoggedIn) {
+                            nickname.ifBlank { username }.ifBlank { "已登录账号" }
+                        } else {
+                            "登录 / 注册账号"
+                        },
+                        subtitle = if (isLoggedIn) "管理个人资料与登录状态" else "支持账号密码与 Token 登录",
+                        trailingValue = if (isLoggedIn) "已登录" else "未登录",
+                        onClick = {
+                            if (isLoggedIn) {
+                                navigator.pushOnce(ProfileEditScreen())
+                            } else {
+                                navigator.pushOnce(CopyMangaAuthScreen(AUTH_MODE_PASSWORD_ENTRY))
+                            }
+                        },
+                    )
+                    item(
+                        icon = Icons.Rounded.Lock,
+                        title = if (isLoggedIn) "Token 切换账号" else "Token 免密登录",
+                        subtitle = "粘贴已有 Token 登录，无需密码",
+                        onClick = { navigator.pushOnce(CopyMangaAuthScreen(initialMode = 1)) },
+                    )
+                }
+                CmListGroup(title = "云端同步") {
+                    switchItem(
+                        icon = Icons.Rounded.CloudDone,
+                        title = "自动同步云书架",
+                        subtitle = "本地收藏变动自动同步到云端",
+                        checked = autoSync,
+                        onCheckedChange = { prefs.autoSyncCloudBookshelf().set(it) },
+                    )
+                    item(
+                        icon = Icons.Rounded.CloudDone,
+                        title = "云端书架",
+                        subtitle = "查看与管理云端漫画收藏",
+                        onClick = { navigator.pushOnce(CloudBookshelfScreen(isHistoryMode = false)) },
+                    )
+                    item(
+                        icon = Icons.Rounded.History,
+                        title = "云端阅读历史",
+                        subtitle = "跨设备同步最近阅读进度",
+                        onClick = { navigator.pushOnce(CloudBookshelfScreen(isHistoryMode = true)) },
+                    )
+                }
+            }
+        }
+
+        val storageSection: @Composable (String?) -> Unit = { groupTitle ->
+            CmListGroup(title = groupTitle) {
+                item(
+                    icon = Icons.Rounded.Storage,
+                    title = "离线下载占用",
+                    subtitle = offlineSummary?.let { "已离线 ${it.first} 个章节可用" } ?: "正在统计离线章节…",
+                    trailingValue = offlineSummary?.let { formatStorageBytes(it.second) },
+                    onClick = { navigator.pushOnce(DownloadQueueScreen) },
+                )
+                item(
+                    icon = Icons.Rounded.History,
+                    title = "本地阅读历史",
+                    subtitle = "浏览与管理本地阅读记录",
+                    onClick = { navigator.pushOnce(HistoryScreen()) },
+                )
                 item(
                     icon = Icons.Rounded.CleaningServices,
-                    title = "清理图片缓存",
-                    subtitle = "清空 Coil 内存与磁盘图片缓存",
+                    title = if (isClearingCache) "正在清理缓存…" else "清理临时图片缓存",
+                    subtitle = "不影响书架与已下载章节",
+                    enabled = !isClearingCache,
+                    trailing = if (isClearingCache) {
+                        { CmLoading(size = 20.dp) }
+                    } else {
+                        null
+                    },
                     onClick = {
+                        if (isClearingCache) return@item
+                        isClearingCache = true
                         scope.launch {
-                            withContext(Dispatchers.IO) {
-                                val loader = SingletonImageLoader.get(context)
-                                loader.memoryCache?.clear()
-                                loader.diskCache?.clear()
-                                chapterStorage.clearAllReaderCache()
+                            runCatching {
+                                withContext(Dispatchers.IO) {
+                                    val loader = SingletonImageLoader.get(context)
+                                    loader.diskCache?.clear()
+                                    chapterStorage.clearAllReaderCache()
+                                }
+                                SingletonImageLoader.get(context).memoryCache?.clear()
                             }
-                            context.toast("已清理图片与阅读缓存")
+                            isClearingCache = false
+                            feedback.show("已清理临时图片与阅读缓存，不影响已下载离线章节")
                         }
                     },
                 )
+            }
+        }
+
+        val aboutSection: @Composable (String?) -> Unit = { groupTitle ->
+            CmListGroup(title = groupTitle) {
                 item(
                     icon = Icons.Rounded.Info,
-                    title = "格间 Koma · CopyManga V2",
-                    subtitle = "版本 v${BuildConfig.VERSION_NAME} · 独立 4 模块客户端",
-                    onClick = { context.toast("格间 Koma (${BuildConfig.VERSION_NAME})") },
+                    title = "当前版本",
+                    subtitle = "格间 Koma · CopyManga V2",
+                    trailingValue = "v${BuildConfig.VERSION_NAME}",
+                    onClick = { feedback.show("格间 Koma v${BuildConfig.VERSION_NAME}") },
+                )
+                item(
+                    icon = Icons.Rounded.Person,
+                    title = "意见反馈",
+                    subtitle = "提交问题反馈与功能建议",
+                    onClick = { navigator.pushOnce(FeedbackScreen()) },
+                )
+                item(
+                    icon = Icons.Rounded.Lock,
+                    title = "数据与隐私说明",
+                    subtitle = "账号 Token 与本地数据存储说明",
+                    onClick = { showPrivacySheet = true },
                 )
             }
         }
 
-        Scaffold(
-            modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-            topBar = {
-                CmLargeTopBar(
-                    title = "应用设置",
-                    onBack = { navigator.pop() },
-                    scrollBehavior = scrollBehavior,
-                )
-            },
-        ) { padding ->
-            if (useTwoPane) {
+        @Composable
+        fun renderSection(cat: SettingsCategory, groupTitle: String?) {
+            when (cat) {
+                SettingsCategory.APPEARANCE -> appearanceSection(groupTitle)
+                SettingsCategory.READER -> readerSection(groupTitle)
+                SettingsCategory.NETWORK -> networkSection(groupTitle)
+                SettingsCategory.SYNC -> syncSection(groupTitle)
+                SettingsCategory.STORAGE -> storageSection(groupTitle)
+                SettingsCategory.ABOUT -> aboutSection(groupTitle)
+            }
+        }
+
+        if (useTwoPane) {
+            Scaffold(
+                modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+                topBar = {
+                    CmLargeTopBar(
+                        title = "应用设置",
+                        onBack = { navigator.pop() },
+                        scrollBehavior = scrollBehavior,
+                    )
+                },
+            ) { padding ->
                 val cm = MaterialTheme.cm
                 val categories = SettingsCategory.entries
-                val activeCategory = categories[selectedCategoryIdx.coerceIn(0, categories.lastIndex)]
+                val safeIdx = selectedCategoryIdx.coerceIn(0, categories.lastIndex)
+                val activeCategory = categories[safeIdx]
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
@@ -243,35 +468,24 @@ class SettingsScreen : CmScreen() {
                     ) {
                         items(categories.size) { index ->
                             val category = categories[index]
-                            val selected = index == selectedCategoryIdx
+                            val selected = index == safeIdx
                             val shape = RoundedCornerShape(CmRadius.md)
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .heightIn(min = 60.dp)
+                                    .semantics { this.selected = selected }
                                     .clip(shape)
                                     .background(
-                                        if (selected) {
-                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
-                                        } else {
-                                            Color.Transparent
-                                        },
+                                        if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
                                     )
-                                    .border(
-                                        width = 0.6.dp,
-                                        color = if (selected) {
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                                        } else {
-                                            Color.Transparent
-                                        },
-                                        shape = shape,
-                                    )
-                                    .clickable { selectedCategoryIdx = index }
-                                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                                    .selectable(selected = selected, role = Role.Tab, onClick = { selectedCategoryIdx = index })
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
                             ) {
                                 Icon(
-                                    imageVector = category.icon,
+                                    imageVector = settingsCategoryIcon(category),
                                     contentDescription = null,
                                     tint = if (selected) {
                                         MaterialTheme.colorScheme.onPrimaryContainer
@@ -284,7 +498,7 @@ class SettingsScreen : CmScreen() {
                                     Text(
                                         text = category.title,
                                         style = MaterialTheme.typography.titleSmall.copy(
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                         ),
                                         color = if (selected) {
                                             MaterialTheme.colorScheme.onPrimaryContainer
@@ -295,10 +509,10 @@ class SettingsScreen : CmScreen() {
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        text = category.subtitle,
-                                        style = MaterialTheme.typography.bodySmall,
+                                        text = categoryTrailingValue(category).orEmpty(),
+                                        style = MaterialTheme.typography.labelMedium,
                                         color = if (selected) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                                            MaterialTheme.colorScheme.onPrimaryContainer
                                         } else {
                                             MaterialTheme.colorScheme.onSurfaceVariant
                                         },
@@ -316,70 +530,146 @@ class SettingsScreen : CmScreen() {
                         VerticalDivider(thickness = 0.5.dp, color = cm.cardBorder)
                     }
 
-                    Box(
-                        contentAlignment = Alignment.TopCenter,
+                    Column(
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxHeight(),
+                            .fillMaxHeight()
+                            .padding(horizontal = windowLayout.horizontalPadding, vertical = CmSpace.md),
                     ) {
-                        LazyColumn(
-                            contentPadding = PaddingValues(
-                                horizontal = windowLayout.horizontalPadding,
-                                vertical = CmSpace.md,
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(18.dp),
+                        AnimatedContent(
+                            targetState = activeCategory,
+                            transitionSpec = {
+                                fadeIn(tween(if (reducedMotion) 1 else 160)) togetherWith
+                                    fadeOut(tween(if (reducedMotion) 1 else 120))
+                            },
+                            label = "settingsTwoPaneContent",
                             modifier = Modifier
                                 .widthIn(max = 760.dp)
                                 .fillMaxSize(),
+                        ) { cat ->
+                            LazyColumn(
+                                contentPadding = PaddingValues(bottom = CmSpace.md),
+                                verticalArrangement = Arrangement.spacedBy(18.dp),
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                item(key = cat.name) { renderSection(cat, null) }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            AnimatedContent(
+                targetState = openCategoryName,
+                transitionSpec = {
+                    val animMs = if (reducedMotion) 1 else 180
+                    (fadeIn(tween(animMs)) + slideInHorizontally(tween(if (reducedMotion) 1 else 200)) { w ->
+                        if (targetState != null) w / 8 else -w / 8
+                    }) togetherWith fadeOut(tween(if (reducedMotion) 1 else 140))
+                },
+                label = "settingsMobileNav",
+            ) { targetOpen ->
+                val currentCat = settingsCategoryFromKey(targetOpen)
+                Scaffold(
+                    modifier = if (currentCat == null) {
+                        Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
+                    } else {
+                        Modifier
+                    },
+                    topBar = {
+                        CmLargeTopBar(
+                            title = currentCat?.title ?: "应用设置",
+                            onBack = {
+                                if (currentCat != null) openCategoryName = null else navigator.pop()
+                            },
+                            scrollBehavior = if (currentCat == null) scrollBehavior else null,
+                        )
+                    },
+                ) { padding ->
+                    CmCenteredPane(
+                        maxWidth = 760.dp,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(padding),
+                    ) {
+                        LazyColumn(
+                            contentPadding = PaddingValues(CmSpace.md),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                            modifier = Modifier.fillMaxSize(),
                         ) {
-                            item(key = activeCategory.name) {
-                                when (activeCategory) {
-                                    SettingsCategory.APPEARANCE -> appearanceSection()
-                                    SettingsCategory.NETWORK -> networkSection()
-                                    SettingsCategory.READER -> readerSection()
-                                    SettingsCategory.STORAGE -> storageSection()
+                            if (currentCat == null) {
+                                item(key = "settings_group_prefs") {
+                                    CmListGroup(title = "偏好与显示") {
+                                        val group1 = listOf(
+                                            SettingsCategory.APPEARANCE,
+                                            SettingsCategory.READER,
+                                            SettingsCategory.NETWORK,
+                                        )
+                                        group1.forEach { cat ->
+                                            item(
+                                                icon = settingsCategoryIcon(cat),
+                                                title = cat.title,
+                                                subtitle = cat.subtitle,
+                                                trailingValue = categoryTrailingValue(cat),
+                                                onClick = { openCategoryName = cat.name },
+                                            )
+                                        }
+                                    }
+                                }
+                                item(key = "settings_group_account") {
+                                    CmListGroup(title = "账号与设备") {
+                                        val group2 = listOf(
+                                            SettingsCategory.SYNC,
+                                            SettingsCategory.STORAGE,
+                                            SettingsCategory.ABOUT,
+                                        )
+                                        group2.forEach { cat ->
+                                            item(
+                                                icon = settingsCategoryIcon(cat),
+                                                title = cat.title,
+                                                subtitle = cat.subtitle,
+                                                trailingValue = categoryTrailingValue(cat),
+                                                onClick = { openCategoryName = cat.name },
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                item(key = currentCat.name) {
+                                    renderSection(currentCat, null)
                                 }
                             }
                         }
                     }
                 }
-            } else {
-                CmCenteredPane(
-                    maxWidth = 760.dp,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding),
-                ) {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(CmSpace.md),
-                        verticalArrangement = Arrangement.spacedBy(18.dp),
-                    ) {
-                        item { appearanceSection() }
-                        item { networkSection() }
-                        item { readerSection() }
-                        item { storageSection() }
-                    }
-                }
             }
         }
 
-        if (showQualityDialog) {
-            ReaderQualityQuickDialog(
-                onDismiss = { showQualityDialog = false },
-                onApplied = { context.toast("画质与线路设置已更新") },
+        if (showThemeSheet) {
+            CmOptionPickerSheet(
+                title = "主题模式",
+                options = listOf(
+                    CmSheetOption(value = "system", label = "跟随系统"),
+                    CmSheetOption(value = "light", label = "浅色模式"),
+                    CmSheetOption(value = "dark", label = "深色模式"),
+                ),
+                selected = themeMode,
+                onSelect = { prefs.themeMode().set(it) },
+                onDismiss = { showThemeSheet = false },
             )
         }
 
         if (showModeDialog) {
             ReaderOptionPickerDialog(
                 title = "默认阅读模式",
-                options = ReadingMode.entries.map { it.value to it.label },
+                options = listOf(
+                    0 to "条漫（连续下拉）",
+                    1 to "从左到右翻页",
+                    2 to "从右到左翻页",
+                    3 to "垂直翻页",
+                ),
                 selected = readingModeVal,
-                onSelect = {
-                    readerPrefs.defaultReadingMode().set(it)
-                    showModeDialog = false
-                },
+                onSelect = { readerPrefs.defaultReadingMode().set(it) },
                 onDismiss = { showModeDialog = false },
             )
         }
@@ -387,14 +677,52 @@ class SettingsScreen : CmScreen() {
         if (showOrientationDialog) {
             ReaderOptionPickerDialog(
                 title = "默认屏幕方向",
-                options = ReaderOrientation.entries.map { it.value to it.label },
+                options = listOf(
+                    0 to "跟随系统",
+                    1 to "锁定竖屏",
+                    2 to "锁定横屏",
+                ),
                 selected = orientationVal,
-                onSelect = {
-                    readerPrefs.defaultOrientation().set(it)
-                    showOrientationDialog = false
-                },
+                onSelect = { readerPrefs.defaultOrientation().set(it) },
                 onDismiss = { showOrientationDialog = false },
             )
         }
+
+        if (showPrivacySheet) {
+            CmAdaptiveSheet(onDismissRequest = { showPrivacySheet = false }) {
+                val closeSheet = LocalCmSheetClose.current
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(CmSpace.lg),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = "数据与隐私说明",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "• 账号 Token 仅保存在本机私有偏好存储中，用于向拷贝漫画服务器验证登录身份。\n\n" +
+                            "• 阅读历史、书架与下载文件保存在本机；开启云同步后仅在登录状态下与官方云端同步。\n\n" +
+                            "• Token 登录验证失败会自动恢复此前的本地登录状态，不会注销原账号或顶掉其他设备登录。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Button(
+                        onClick = closeSheet,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                    ) {
+                        Text("知道了")
+                    }
+                }
+            }
+        }
+    }
+
+    companion object {
+        private const val AUTH_MODE_PASSWORD_ENTRY = 0
     }
 }

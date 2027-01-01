@@ -1,5 +1,6 @@
 package app.copymanga.client.util
 
+import android.os.Build
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -13,7 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.copymanga.client.ui.design.LocalCmWindowLayout
+import app.copymanga.core.design.LocalCmWindowLayout
 
 fun Context.toast(message: String, duration: Int = Toast.LENGTH_SHORT) {
     Toast.makeText(this, message, duration).show()
@@ -22,7 +23,8 @@ fun Context.toast(message: String, duration: Int = Toast.LENGTH_SHORT) {
 fun Context.copyToClipboard(label: String, content: String, showToast: Boolean = true) {
     val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
     clipboard.setPrimaryClip(ClipData.newPlainText(label, content))
-    if (showToast) {
+    // Android 13+ already shows a system clipboard confirmation overlay; avoid double prompts.
+    if (showToast && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         toast("已复制：$label")
     }
 }
@@ -49,7 +51,7 @@ fun detailSidePaneWidth(): Dp = LocalCmWindowLayout.current.detailSidePaneWidth
 /** Adaptive card minimum width for LazyVerticalGrid across Compact / Medium / Expanded / Large tiers. */
 @Composable
 fun adaptiveCardMinWidth(
-    compact: Dp = 110.dp,
+    compact: Dp = 100.dp,
     medium: Dp = 144.dp,
     expanded: Dp = 158.dp,
     large: Dp = 172.dp,

@@ -1,21 +1,26 @@
 package app.copymanga.client.ui.settings
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import app.copymanga.core.design.cmPressable
+import app.copymanga.core.design.LocalCmSheetClose
+import app.copymanga.core.design.CmConfirmDialog
+import app.copymanga.core.design.CmAdaptiveSheet
+import app.copymanga.core.design.CmAdaptiveFormSheet
+import app.copymanga.core.design.CmSheetOption
+import app.copymanga.core.design.CmOptionPickerSheet
+import app.copymanga.client.util.collectAsState
 import app.copymanga.client.util.CmCenteredPane
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -50,7 +55,6 @@ import androidx.compose.material.icons.rounded.ViewColumn
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material.icons.rounded.ZoomOutMap
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -74,15 +78,12 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import app.copymanga.client.ui.components.CmChip
-import app.copymanga.client.ui.components.CmLargeTopBar
-import app.copymanga.client.ui.components.CmListGroup
-import app.copymanga.client.ui.design.CmRadius
-import app.copymanga.client.ui.design.CmSpace
+import app.copymanga.core.design.CmLargeTopBar
+import app.copymanga.core.design.CmListGroup
+import app.copymanga.core.design.CmRadius
+import app.copymanga.core.design.CmSpace
 import app.copymanga.client.util.CmScreen
-import app.copymanga.client.util.asState
 import app.copymanga.client.util.koinGet
-import app.copymanga.client.util.toast
 import app.copymanga.core.data.prefs.ColorFilterBlendMode
 import app.copymanga.core.data.prefs.DoublePageMode
 import app.copymanga.core.data.prefs.ImageScaleType
@@ -112,53 +113,55 @@ class ReaderSettingsScreen : CmScreen() {
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
         val readerPrefs: ReaderPreferences = remember { koinGet() }
+        val feedback = app.copymanga.core.design.LocalCmFeedback.current
         val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
         // General & Display
-        val readingModeVal by remember { readerPrefs.defaultReadingMode().asState(scope) }
-        val orientationVal by remember { readerPrefs.defaultOrientation().asState(scope) }
-        val bgVal by remember { readerPrefs.backgroundColor().asState(scope) }
-        val preloadPages by remember { readerPrefs.preloadPages().asState(scope) }
-        val cropBorders by remember { readerPrefs.cropBorders().asState(scope) }
-        val cutoutShortEdges by remember { readerPrefs.cutoutShortEdges().asState(scope) }
-        val showPageNumber by remember { readerPrefs.showPageNumber().asState(scope) }
-        val keepScreenOn by remember { readerPrefs.keepScreenOn().asState(scope) }
+        val readingModeVal by readerPrefs.defaultReadingMode().collectAsState()
+        val orientationVal by readerPrefs.defaultOrientation().collectAsState()
+        val bgVal by readerPrefs.backgroundColor().collectAsState()
+        val preloadPages by readerPrefs.preloadPages().collectAsState()
+        val cropBorders by readerPrefs.cropBorders().collectAsState()
+        val cutoutShortEdges by readerPrefs.cutoutShortEdges().collectAsState()
+        val showPageNumber by readerPrefs.showPageNumber().collectAsState()
+        val showChapterEndComments by readerPrefs.showChapterEndComments().collectAsState()
+        val keepScreenOn by readerPrefs.keepScreenOn().collectAsState()
 
         // Pager, Zoom & Dual-Page / Wide Image
-        val scaleTypeVal by remember { readerPrefs.imageScaleType().asState(scope) }
-        val zoomStartVal by remember { readerPrefs.zoomStartPosition().asState(scope) }
-        val landscapeZoom by remember { readerPrefs.landscapeZoom().asState(scope) }
-        val doubleTapZoom by remember { readerPrefs.doubleTapZoom().asState(scope) }
-        val doublePages by remember { readerPrefs.doublePages().asState(scope) }
-        val doublePageModeRaw by remember { readerPrefs.doublePageMode().asState(scope) }
+        val scaleTypeVal by readerPrefs.imageScaleType().collectAsState()
+        val zoomStartVal by readerPrefs.zoomStartPosition().collectAsState()
+        val landscapeZoom by readerPrefs.landscapeZoom().collectAsState()
+        val doubleTapZoom by readerPrefs.doubleTapZoom().collectAsState()
+        val doublePages by readerPrefs.doublePages().collectAsState()
+        val doublePageModeRaw by readerPrefs.doublePageMode().collectAsState()
         val doublePageMode = remember(doublePageModeRaw, doublePages) {
             readerPrefs.resolveDoublePageMode(doublePageModeRaw, doublePages)
         }
-        val shiftDoublePage by remember { readerPrefs.shiftDoublePage().asState(scope) }
-        val dualPageSplit by remember { readerPrefs.dualPageSplit().asState(scope) }
-        val dualPageSplitInvert by remember { readerPrefs.dualPageSplitInvert().asState(scope) }
-        val dualPageRotate by remember { readerPrefs.dualPageRotateToFit().asState(scope) }
-        val dualPageRotateInvert by remember { readerPrefs.dualPageRotateInvert().asState(scope) }
+        val shiftDoublePage by readerPrefs.shiftDoublePage().collectAsState()
+        val dualPageSplit by readerPrefs.dualPageSplit().collectAsState()
+        val dualPageSplitInvert by readerPrefs.dualPageSplitInvert().collectAsState()
+        val dualPageRotate by readerPrefs.dualPageRotateToFit().collectAsState()
+        val dualPageRotateInvert by readerPrefs.dualPageRotateInvert().collectAsState()
 
         // Webtoon
-        val webtoonSidePadding by remember { readerPrefs.webtoonSidePadding().asState(scope) }
-        val webtoonGaps by remember { readerPrefs.webtoonGaps().asState(scope) }
-        val webtoonDisableZoomOut by remember { readerPrefs.webtoonDisableZoomOut().asState(scope) }
+        val webtoonSidePadding by readerPrefs.webtoonSidePadding().collectAsState()
+        val webtoonGaps by readerPrefs.webtoonGaps().collectAsState()
+        val webtoonDisableZoomOut by readerPrefs.webtoonDisableZoomOut().collectAsState()
 
         // Navigation & Hardware
-        val tapZoneVal by remember { readerPrefs.tapZoneLayout().asState(scope) }
-        val invertTapping by remember { readerPrefs.invertTapping().asState(scope) }
-        val volumeKeys by remember { readerPrefs.volumeKeysEnabled().asState(scope) }
-        val volumeKeysInverted by remember { readerPrefs.volumeKeysInverted().asState(scope) }
+        val tapZoneVal by readerPrefs.tapZoneLayout().collectAsState()
+        val invertTapping by readerPrefs.invertTapping().collectAsState()
+        val volumeKeys by readerPrefs.volumeKeysEnabled().collectAsState()
+        val volumeKeysInverted by readerPrefs.volumeKeysInverted().collectAsState()
 
         // Eye-Care & Color Filters
-        val customBrightness by remember { readerPrefs.customBrightness().asState(scope) }
-        val customBrightnessVal by remember { readerPrefs.customBrightnessValue().asState(scope) }
-        val colorFilter by remember { readerPrefs.colorFilter().asState(scope) }
-        val colorFilterVal by remember { readerPrefs.colorFilterValue().asState(scope) }
-        val colorFilterBlendVal by remember { readerPrefs.colorFilterBlendMode().asState(scope) }
-        val grayscale by remember { readerPrefs.grayscale().asState(scope) }
-        val invertedColors by remember { readerPrefs.invertedColors().asState(scope) }
+        val customBrightness by readerPrefs.customBrightness().collectAsState()
+        val customBrightnessVal by readerPrefs.customBrightnessValue().collectAsState()
+        val colorFilter by readerPrefs.colorFilter().collectAsState()
+        val colorFilterVal by readerPrefs.colorFilterValue().collectAsState()
+        val colorFilterBlendVal by readerPrefs.colorFilterBlendMode().collectAsState()
+        val grayscale by readerPrefs.grayscale().collectAsState()
+        val invertedColors by readerPrefs.invertedColors().collectAsState()
 
         // Active dialogs
         var showDoublePageDialog by remember { mutableStateOf(false) }
@@ -182,8 +185,9 @@ class ReaderSettingsScreen : CmScreen() {
                     title = "漫画阅读器设置",
                     onBack = { navigator.pop() },
                     scrollBehavior = scrollBehavior,
+                    contentMaxWidth = 760.dp,
                     actions = {
-                        TextButton(onClick = { showResetDialog = true }) {
+                        TextButton(onClick = { showResetDialog = true }, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text("恢复默认")
                         }
                     },
@@ -253,6 +257,13 @@ class ReaderSettingsScreen : CmScreen() {
                             subtitle = "在屏幕底部显示轻量化页码与细进度条",
                             checked = showPageNumber,
                             onCheckedChange = { readerPrefs.showPageNumber().set(it) },
+                        )
+                        switchItem(
+                            icon = Icons.AutoMirrored.Rounded.MenuBook,
+                            title = "章末显示本话评论",
+                            subtitle = "章末展示带头像的本话吐槽",
+                            checked = showChapterEndComments,
+                            onCheckedChange = { readerPrefs.showChapterEndComments().set(it) },
                         )
                         switchItem(
                             icon = Icons.Rounded.WbSunny,
@@ -472,7 +483,6 @@ class ReaderSettingsScreen : CmScreen() {
                 onSelect = {
                     readerPrefs.doublePageMode().set(it)
                     readerPrefs.doublePages().set(it == DoublePageMode.ON.value)
-                    showDoublePageDialog = false
                 },
                 onDismiss = { showDoublePageDialog = false },
             )
@@ -485,7 +495,6 @@ class ReaderSettingsScreen : CmScreen() {
                 selected = readingModeVal,
                 onSelect = {
                     readerPrefs.defaultReadingMode().set(it)
-                    showModeDialog = false
                 },
                 onDismiss = { showModeDialog = false },
             )
@@ -497,7 +506,6 @@ class ReaderSettingsScreen : CmScreen() {
                 selected = orientationVal,
                 onSelect = {
                     readerPrefs.defaultOrientation().set(it)
-                    showOrientationDialog = false
                 },
                 onDismiss = { showOrientationDialog = false },
             )
@@ -509,7 +517,6 @@ class ReaderSettingsScreen : CmScreen() {
                 selected = bgVal,
                 onSelect = {
                     readerPrefs.backgroundColor().set(it)
-                    showBgDialog = false
                 },
                 onDismiss = { showBgDialog = false },
             )
@@ -523,7 +530,6 @@ class ReaderSettingsScreen : CmScreen() {
                 formatLabel = { "预加载 $it 页" },
                 onConfirm = {
                     readerPrefs.preloadPages().set(it)
-                    showPreloadDialog = false
                 },
                 onDismiss = { showPreloadDialog = false },
             )
@@ -535,7 +541,6 @@ class ReaderSettingsScreen : CmScreen() {
                 selected = scaleTypeVal,
                 onSelect = {
                     readerPrefs.imageScaleType().set(it)
-                    showScaleDialog = false
                 },
                 onDismiss = { showScaleDialog = false },
             )
@@ -547,7 +552,6 @@ class ReaderSettingsScreen : CmScreen() {
                 selected = zoomStartVal,
                 onSelect = {
                     readerPrefs.zoomStartPosition().set(it)
-                    showZoomStartDialog = false
                 },
                 onDismiss = { showZoomStartDialog = false },
             )
@@ -561,7 +565,6 @@ class ReaderSettingsScreen : CmScreen() {
                 formatLabel = { if (it == 0) "无留白（0%）" else "两侧各留白 $it%" },
                 onConfirm = {
                     readerPrefs.webtoonSidePadding().set(it)
-                    showWebtoonPaddingDialog = false
                 },
                 onDismiss = { showWebtoonPaddingDialog = false },
             )
@@ -573,7 +576,6 @@ class ReaderSettingsScreen : CmScreen() {
                 selected = tapZoneVal,
                 onSelect = {
                     readerPrefs.tapZoneLayout().set(it)
-                    showTapZoneDialog = false
                 },
                 onDismiss = { showTapZoneDialog = false },
             )
@@ -587,20 +589,27 @@ class ReaderSettingsScreen : CmScreen() {
                 formatLabel = { if (it < 0) "极暗遮罩 ${it}%" else "屏幕亮度 ${it}%" },
                 onConfirm = {
                     readerPrefs.customBrightnessValue().set(it)
-                    showBrightnessDialog = false
                 },
                 onDismiss = { showBrightnessDialog = false },
             )
         }
         if (showFilterColorDialog) {
-            AlertDialog(
-                onDismissRequest = { showFilterColorDialog = false },
-                shape = RoundedCornerShape(CmRadius.lg),
-                title = { Text("护眼滤镜色调预设", fontWeight = FontWeight.Bold) },
-                text = {
+            CmAdaptiveSheet(onDismissRequest = { showFilterColorDialog = false }) {
+                val closeSheet = LocalCmSheetClose.current
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = CmSpace.lg, vertical = CmSpace.md),
+                    verticalArrangement = Arrangement.spacedBy(CmSpace.sm),
+                ) {
+                    Text(
+                        text = "护眼滤镜色调预设",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         FILTER_COLOR_PRESETS.forEach { (name, argb) ->
                             val selected = colorFilterVal == argb
@@ -609,10 +618,12 @@ class ReaderSettingsScreen : CmScreen() {
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                                 modifier = Modifier
+                                    .heightIn(min = 72.dp)
+                                    .widthIn(min = 84.dp)
                                     .clip(RoundedCornerShape(CmRadius.sm))
-                                    .clickable {
+                                    .cmPressable(pressedScale = 0.96f) {
+                                        closeSheet()
                                         readerPrefs.colorFilterValue().set(argb)
-                                        showFilterColorDialog = false
                                     }
                                     .padding(6.dp),
                             ) {
@@ -639,17 +650,15 @@ class ReaderSettingsScreen : CmScreen() {
                                 }
                                 Text(
                                     text = name,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
                         }
                     }
-                },
-                confirmButton = {
-                    TextButton(onClick = { showFilterColorDialog = false }) { Text("关闭") }
-                },
-            )
+                }
+            }
         }
         if (showBlendModeDialog) {
             ReaderOptionPickerDialog(
@@ -658,31 +667,22 @@ class ReaderSettingsScreen : CmScreen() {
                 selected = colorFilterBlendVal,
                 onSelect = {
                     readerPrefs.colorFilterBlendMode().set(it)
-                    showBlendModeDialog = false
                 },
                 onDismiss = { showBlendModeDialog = false },
             )
         }
         if (showResetDialog) {
-            AlertDialog(
-                onDismissRequest = { showResetDialog = false },
-                shape = RoundedCornerShape(CmRadius.lg),
-                title = { Text("恢复阅读器默认配置", fontWeight = FontWeight.Bold) },
-                text = { Text("将重置所有全局漫画阅读器偏好为出厂推荐值（保留单本漫画的独立模式记忆）。") },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            resetGlobalReaderPreferences(readerPrefs)
-                            showResetDialog = false
-                            context.toast("已恢复阅读器默认配置")
-                        },
-                    ) {
-                        Text("确认恢复", fontWeight = FontWeight.Bold)
-                    }
+            CmConfirmDialog(
+                title = "恢复阅读器默认配置",
+                text = "将重置所有全局漫画阅读器偏好为出厂推荐值（保留单本漫画的独立模式记忆）。",
+                confirmText = "确认恢复",
+                destructive = false,
+                onConfirm = {
+                    resetGlobalReaderPreferences(readerPrefs)
+                    feedback.show("已恢复阅读器默认配置")
+                    showResetDialog = false
                 },
-                dismissButton = {
-                    TextButton(onClick = { showResetDialog = false }) { Text("取消") }
-                },
+                onDismiss = { showResetDialog = false },
             )
         }
     }
@@ -695,6 +695,7 @@ class ReaderSettingsScreen : CmScreen() {
         prefs.cropBorders().set(false)
         prefs.cutoutShortEdges().set(true)
         prefs.showPageNumber().set(true)
+        prefs.showChapterEndComments().set(true)
         prefs.keepScreenOn().set(true)
         prefs.imageScaleType().set(ImageScaleType.FIT_SCREEN.value)
         prefs.zoomStartPosition().set(ZoomStartPosition.AUTOMATIC.value)
@@ -733,27 +734,12 @@ internal fun ReaderOptionPickerDialog(
     onSelect: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(CmRadius.lg),
-        title = { Text(title, fontWeight = FontWeight.Bold) },
-        text = {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                options.forEach { (value, label) ->
-                    CmChip(
-                        label = label,
-                        selected = value == selected,
-                        onClick = { onSelect(value) },
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("关闭") }
-        },
+    CmOptionPickerSheet(
+        title = title,
+        options = options.map { CmSheetOption(value = it.first, label = it.second) },
+        selected = selected,
+        onSelect = onSelect,
+        onDismiss = onDismiss,
     )
 }
 
@@ -768,33 +754,30 @@ private fun ReaderSliderPickerDialog(
     onDismiss: () -> Unit,
 ) {
     var current by remember { mutableFloatStateOf(initialValue.toFloat()) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(CmRadius.lg),
-        title = { Text(title, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = formatLabel(current.roundToInt()),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Slider(
-                    value = current,
-                    onValueChange = { current = it },
-                    valueRange = valueRange,
-                    steps = steps,
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(current.roundToInt()) }) {
-                Text("确定", fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
-        },
-    )
+    CmAdaptiveFormSheet(
+        title = title,
+        confirmText = "确定",
+        onConfirm = { onConfirm(current.roundToInt()) },
+        onDismiss = onDismiss,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = CmSpace.xs),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = formatLabel(current.roundToInt()),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Slider(
+                value = current,
+                onValueChange = { current = it },
+                valueRange = valueRange,
+                steps = steps,
+            )
+        }
+    }
 }

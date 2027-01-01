@@ -1,12 +1,12 @@
 package app.copymanga.client.ui.profile
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,17 +15,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -34,8 +34,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,18 +48,33 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
-import coil3.compose.AsyncImage
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.qrcode.QRCodeWriter
+import app.copymanga.client.util.CmCenteredPane
 import app.copymanga.client.util.CmScreen as Screen
+import app.copymanga.client.util.koinGet
+import app.copymanga.core.design.CmAdaptiveSheet
+import app.copymanga.core.design.CmLargeTopBar
+import app.copymanga.core.design.CmLoading
+import app.copymanga.core.design.CmRadius
+import app.copymanga.core.design.CmSegmentedTabs
+import app.copymanga.core.design.CmSpace
+import app.copymanga.core.design.CmSurfaceCard
+import app.copymanga.core.design.CopyMangaEmptyView
+import app.copymanga.core.design.CopyMangaErrorView
+import app.copymanga.core.design.LocalCmFeedback
+import app.copymanga.core.design.LocalCmReducedMotion
+import app.copymanga.core.design.LocalCmSheetClose
+import app.copymanga.core.design.LocalCmWindowLayout
+import app.copymanga.core.design.cardContainerColor
+import app.copymanga.core.design.cmItemFadeSpec
+import app.copymanga.core.design.cmItemPlacementSpec
 import app.copymanga.core.network.api.CopyMangaApiService
 import app.copymanga.core.network.core.CopyMangaConstants
 import app.copymanga.core.network.core.CopyMangaPreferences
@@ -67,55 +82,61 @@ import app.copymanga.core.network.dto.FeedbackItemDto
 import app.copymanga.core.network.dto.GameItemDto
 import app.copymanga.core.network.dto.GoodsItemDto
 import app.copymanga.core.network.dto.OrderItemDto
-import app.copymanga.client.ui.components.CmLargeTopBar
-import app.copymanga.client.ui.components.CmLoading
-import app.copymanga.client.ui.components.CmSegmentedTabs
-import app.copymanga.client.ui.components.CopyMangaEmptyView
-import app.copymanga.client.ui.components.CopyMangaErrorView
-import app.copymanga.client.ui.design.CmRadius
-import app.copymanga.client.ui.design.CmSpace
-import app.copymanga.client.ui.design.cm
-import app.copymanga.client.ui.design.cmPressable
-import app.copymanga.client.util.toast
+import cafe.adriel.voyager.navigator.LocalNavigator
+import cafe.adriel.voyager.navigator.currentOrThrow
+import coil3.compose.AsyncImage
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import app.copymanga.client.util.koinGet
+import app.copymanga.core.design.CmSimpleCardListSkeleton
+import app.copymanga.core.design.CmListSkeleton
 
 class FeedbackScreen : Screen() {
 
-    @OptIn(ExperimentalMaterial3Api::class)
+    @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
-        val context = LocalContext.current
+        val feedback = LocalCmFeedback.current
         val scope = rememberCoroutineScope()
         val apiService: CopyMangaApiService = remember { koinGet() }
         val preferences: CopyMangaPreferences = remember { koinGet() }
+        val windowLayout = LocalCmWindowLayout.current
+        val reducedMotion = LocalCmReducedMotion.current
 
         var feedbacks by remember { mutableStateOf<List<FeedbackItemDto>>(emptyList()) }
         var isLoading by remember { mutableStateOf(true) }
+        var isRefreshing by remember { mutableStateOf(false) }
         var error by remember { mutableStateOf<String?>(null) }
         var input by remember { mutableStateOf("") }
         var submitting by remember { mutableStateOf(false) }
 
-        fun reload() {
+        fun reload(refreshing: Boolean = false) {
             if (!preferences.isLoggedIn()) {
                 isLoading = false
+                isRefreshing = false
                 error = null
                 return
             }
             scope.launch {
-                isLoading = true
-                error = null
+                if (refreshing) isRefreshing = true else isLoading = true
+                if (!refreshing) error = null
                 runCatching { apiService.getFeedbacks() }
                     .onSuccess {
                         feedbacks = it.list
                         isLoading = false
+                        isRefreshing = false
                     }
                     .onFailure {
-                        error = it.message ?: "加载反馈记录失败"
+                        if (feedbacks.isEmpty()) {
+                            error = it.message ?: "加载反馈记录失败"
+                        } else {
+                            feedback.show(it.message ?: "刷新失败")
+                        }
                         isLoading = false
+                        isRefreshing = false
                     }
             }
         }
@@ -131,94 +152,171 @@ class FeedbackScreen : Screen() {
                     title = "留言板与反馈",
                     onBack = { navigator.pop() },
                     scrollBehavior = scrollBehavior,
+                    contentMaxWidth = 760.dp,
                 )
             },
         ) { padding ->
-            Column(
+            CmCenteredPane(
+                maxWidth = 760.dp,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding)
-                    .padding(CmSpace.md),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(padding),
             ) {
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    label = { Text("提交问题反馈或建议") },
-                    minLines = 3,
-                    shape = RoundedCornerShape(CmRadius.md),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Button(
-                    enabled = !submitting && input.isNotBlank(),
-                    shape = CircleShape,
-                    onClick = {
-                        if (!preferences.isLoggedIn()) {
-                            context.toast("请先登录拷贝漫画账号")
-                            return@Button
-                        }
-                        scope.launch {
-                            submitting = true
-                            runCatching { apiService.submitFeedback(type = 1, content = input.trim()) }
-                                .onSuccess {
-                                    input = ""
-                                    submitting = false
-                                    context.toast("反馈已提交")
-                                    reload()
-                                }
-                                .onFailure {
-                                    submitting = false
-                                    context.toast(it.message ?: "提交失败")
-                                }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                PullToRefreshBox(
+                    isRefreshing = isRefreshing,
+                    onRefresh = { reload(refreshing = true) },
+                    modifier = Modifier.fillMaxSize(),
                 ) {
-                    Text("提交反馈", fontWeight = FontWeight.Bold)
-                }
-
-                Text("历史反馈记录", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
-                when {
-                    isLoading -> {
-                        Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                            CmLoading()
-                        }
-                    }
-                    error != null -> {
-                        CopyMangaErrorView(
-                            message = error.orEmpty(),
-                            onRetry = { reload() },
-                        )
-                    }
-                    feedbacks.isEmpty() -> {
-                        CopyMangaEmptyView("暂无反馈记录")
-                    }
-                    else -> {
-                        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(feedbacks, key = { it.id }) { fb ->
-                                val fbShape = RoundedCornerShape(CmRadius.md)
-                                Surface(
-                                    shape = fbShape,
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                LazyColumn(
+                    contentPadding = PaddingValues(windowLayout.horizontalPadding),
+                    verticalArrangement = Arrangement.spacedBy(CmSpace.sm),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    item(key = "feedback_form") {
+                        CmSurfaceCard(
+                            containerColor = cardContainerColor(),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(CmSpace.md),
+                                verticalArrangement = Arrangement.spacedBy(CmSpace.sm),
+                            ) {
+                                Text(
+                                    "提交问题反馈或建议",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                OutlinedTextField(
+                                    value = input,
+                                    onValueChange = { if (it.length <= 500) input = it },
+                                    placeholder = { Text("请描述遇到的问题或改进建议…") },
+                                    minLines = 3,
+                                    maxLines = 6,
+                                    enabled = !submitting,
+                                    shape = RoundedCornerShape(CmRadius.md),
+                                    supportingText = { Text("${input.length}/500") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Button(
+                                    enabled = !submitting && input.isNotBlank(),
+                                    shape = CircleShape,
+                                    onClick = {
+                                        if (!preferences.isLoggedIn()) {
+                                            feedback.show("请先登录拷贝漫画账号")
+                                            return@Button
+                                        }
+                                        if (submitting) return@Button
+                                        scope.launch {
+                                            submitting = true
+                                            runCatching { apiService.submitFeedback(type = 1, content = input.trim()) }
+                                                .onSuccess {
+                                                    input = ""
+                                                    feedback.show("反馈已提交")
+                                                    reload(refreshing = true)
+                                                }
+                                                .onFailure {
+                                                    feedback.show(it.message ?: "提交失败")
+                                                }
+                                            submitting = false
+                                        }
+                                    },
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .border(0.5.dp, MaterialTheme.cm.cardBorder, fbShape),
+                                        .heightIn(min = 48.dp),
                                 ) {
-                                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text(fb.content, style = MaterialTheme.typography.bodyMedium)
-                                        Text(fb.datetimeCreated, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    if (submitting) {
+                                        CmLoading(size = 20.dp, color = MaterialTheme.colorScheme.onPrimary)
+                                    } else {
+                                        Text("提交反馈", fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    item(key = "feedback_history_header") {
+                        Text(
+                            "历史反馈记录",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                        )
+                    }
+                    when {
+                        isLoading && feedbacks.isEmpty() -> {
+                            item(key = "feedback_loading") {
+                                CmSimpleCardListSkeleton(
+                                    itemCount = 3,
+                                    horizontalPadding = 0.dp,
+                                    showTrailing = false,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                        error != null && feedbacks.isEmpty() -> {
+                            item(key = "feedback_error") {
+                                CopyMangaErrorView(
+                                    message = error.orEmpty(),
+                                    onRetry = { reload() },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                        feedbacks.isEmpty() -> {
+                            item(key = "feedback_empty") {
+                                CopyMangaEmptyView("暂无反馈记录", modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                        else -> {
+                            itemsIndexed(
+                                items = feedbacks,
+                                key = { _, fb -> fb.id },
+                                contentType = { _, _ -> "feedback_item" },
+                            ) { _, fb ->
+                                CmSurfaceCard(
+                                    containerColor = cardContainerColor(),
+                                    shape = RoundedCornerShape(CmRadius.md),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .animateItem(
+                                            cmItemFadeSpec(reducedMotion),
+                                            cmItemPlacementSpec(reducedMotion),
+                                            cmItemFadeSpec(reducedMotion),
+                                        ),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            fb.content,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        Text(
+                                            fb.datetimeCreated,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
                                         if (!fb.reply.isNullOrBlank()) {
-                                            Text(
-                                                text = "官方回复：${fb.reply}",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.primary,
-                                            )
+                                            Surface(
+                                                shape = RoundedCornerShape(CmRadius.xs),
+                                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) {
+                                                Text(
+                                                    text = "官方回复：${fb.reply}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.padding(10.dp),
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
                     }
+                }
                 }
             }
         }
@@ -232,23 +330,34 @@ class GamesScreen : Screen() {
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
+        val feedback = LocalCmFeedback.current
+        val scope = rememberCoroutineScope()
         val apiService: CopyMangaApiService = remember { koinGet() }
+        val windowLayout = LocalCmWindowLayout.current
+        val reducedMotion = LocalCmReducedMotion.current
         var games by remember { mutableStateOf<List<GameItemDto>>(emptyList()) }
         var isLoading by remember { mutableStateOf(true) }
+        var isRefreshing by remember { mutableStateOf(false) }
         var error by remember { mutableStateOf<String?>(null) }
         var retryTrigger by remember { mutableIntStateOf(0) }
 
         LaunchedEffect(retryTrigger) {
-            isLoading = true
+            if (games.isEmpty()) isLoading = true else isRefreshing = true
             error = null
             runCatching { apiService.getGames() }
                 .onSuccess {
                     games = it.list
                     isLoading = false
+                    isRefreshing = false
                 }
                 .onFailure {
-                    error = it.message ?: "加载游戏列表失败"
+                    if (games.isEmpty()) {
+                        error = it.message ?: "加载游戏列表失败"
+                    } else {
+                        feedback.show(it.message ?: "刷新失败")
+                    }
                     isLoading = false
+                    isRefreshing = false
                 }
         }
 
@@ -261,62 +370,100 @@ class GamesScreen : Screen() {
                     title = "游戏中心",
                     onBack = { navigator.pop() },
                     scrollBehavior = scrollBehavior,
+                    contentMaxWidth = 760.dp,
                 )
             },
         ) { padding ->
-            when {
-                isLoading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                    CmLoading()
-                }
-                error != null -> CopyMangaErrorView(
-                    error.orEmpty(),
-                    onRetry = { retryTrigger++ },
-                    modifier = Modifier.fillMaxSize().padding(padding),
-                )
-                games.isEmpty() -> CopyMangaEmptyView("暂无游戏列表", modifier = Modifier.fillMaxSize().padding(padding))
-                else -> LazyColumn(
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxSize().padding(padding),
+            CmCenteredPane(
+                maxWidth = 760.dp,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+            ) {
+                PullToRefreshBox(
+                    isRefreshing = isRefreshing,
+                    onRefresh = { retryTrigger++ },
+                    modifier = Modifier.fillMaxSize(),
                 ) {
-                    items(games, key = { it.uuid.ifBlank { it.name } }) { game ->
-                        val gameShape = RoundedCornerShape(CmRadius.md)
-                        Surface(
-                            shape = gameShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(gameShape)
-                                .border(0.5.dp, MaterialTheme.cm.cardBorder, gameShape)
-                                .cmPressable(pressedScale = 0.985f) {
-                                    if (game.url.isNotBlank()) {
-                                        runCatching {
-                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(game.url)))
-                                        }
-                                    }
-                                },
+                    when {
+                        isLoading && games.isEmpty() -> CmListSkeleton(
+                            itemCount = 7,
+                            horizontalPadding = windowLayout.horizontalPadding,
+                            coverAspectRatio = 1f,
+                            showBadge = false,
+                            cardPadding = CmSpace.sm,
+                            itemSpacing = CmSpace.sm,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        error != null && games.isEmpty() -> CopyMangaErrorView(
+                            error.orEmpty(),
+                            onRetry = { retryTrigger++ },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        games.isEmpty() -> CopyMangaEmptyView("暂无游戏列表", modifier = Modifier.fillMaxSize())
+                        else -> LazyColumn(
+                            contentPadding = PaddingValues(windowLayout.horizontalPadding),
+                            verticalArrangement = Arrangement.spacedBy(CmSpace.sm),
+                            modifier = Modifier.fillMaxSize(),
                         ) {
-                            Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                AsyncImage(
-                                    model = game.cover,
-                                    contentDescription = game.name,
-                                    contentScale = ContentScale.Crop,
+                            itemsIndexed(
+                                items = games,
+                                key = { _, g -> g.uuid.ifBlank { g.name } },
+                                contentType = { _, _ -> "game_item" },
+                            ) { _, game ->
+                                CmSurfaceCard(
+                                    onClick = {
+                                        if (game.url.isNotBlank()) {
+                                            runCatching {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(game.url)))
+                                            }.onFailure { feedback.show("未找到可打开该链接的应用") }
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(CmRadius.md),
+                                    containerColor = cardContainerColor(),
                                     modifier = Modifier
-                                        .size(64.dp)
-                                        .clip(RoundedCornerShape(CmRadius.sm))
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(game.name, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
-                                    val gameDesc = game.intro.ifBlank { game.brief }
-                                    if (gameDesc.isNotBlank()) {
-                                        Text(
-                                            text = gameDesc,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 2,
+                                        .fillMaxWidth()
+                                        .animateItem(
+                                            cmItemFadeSpec(reducedMotion),
+                                            cmItemPlacementSpec(reducedMotion),
+                                            cmItemFadeSpec(reducedMotion),
+                                        ),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(CmSpace.sm),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        AsyncImage(
+                                            model = game.cover,
+                                            contentDescription = game.name,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .size(64.dp)
+                                                .clip(RoundedCornerShape(CmRadius.xs))
+                                                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                                         )
+                                        Spacer(Modifier.width(CmSpace.sm))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                game.name,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            val gameDesc = game.intro.ifBlank { game.brief }
+                                            if (gameDesc.isNotBlank()) {
+                                                Text(
+                                                    text = gameDesc,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.padding(top = 2.dp),
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -334,29 +481,39 @@ class SponsorOrdersScreen : Screen() {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val feedback = LocalCmFeedback.current
         val apiService: CopyMangaApiService = remember { koinGet() }
         val preferences: CopyMangaPreferences = remember { koinGet() }
+        val windowLayout = LocalCmWindowLayout.current
+        val reducedMotion = LocalCmReducedMotion.current
 
         var tabIndex by remember { mutableIntStateOf(0) }
         var goods by remember { mutableStateOf<List<GoodsItemDto>>(emptyList()) }
         var orders by remember { mutableStateOf<List<OrderItemDto>>(emptyList()) }
         var isLoading by remember { mutableStateOf(true) }
+        var isRefreshing by remember { mutableStateOf(false) }
         var error by remember { mutableStateOf<String?>(null) }
         var retryTrigger by remember { mutableIntStateOf(0) }
 
         LaunchedEffect(tabIndex, retryTrigger) {
-            isLoading = true
+            val currentEmpty = if (tabIndex == 0) goods.isEmpty() else orders.isEmpty()
+            if (currentEmpty) isLoading = true else isRefreshing = true
             error = null
             if (tabIndex == 0) {
                 runCatching { apiService.getGoods().allGoods() }
                     .onSuccess { goods = it }
-                    .onFailure { error = it.message ?: "加载赞助方案失败" }
+                    .onFailure {
+                        if (goods.isEmpty()) error = it.message ?: "加载赞助方案失败" else feedback.show(it.message ?: "刷新失败")
+                    }
             } else if (preferences.isLoggedIn()) {
                 runCatching { apiService.getOrders().list }
                     .onSuccess { orders = it }
-                    .onFailure { error = it.message ?: "加载订单记录失败" }
+                    .onFailure {
+                        if (orders.isEmpty()) error = it.message ?: "加载订单记录失败" else feedback.show(it.message ?: "刷新失败")
+                    }
             }
             isLoading = false
+            isRefreshing = false
         }
 
         val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -368,93 +525,151 @@ class SponsorOrdersScreen : Screen() {
                     title = "赞助权益与订单",
                     onBack = { navigator.pop() },
                     scrollBehavior = scrollBehavior,
+                    contentMaxWidth = 760.dp,
                 )
             },
         ) { padding ->
-            Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-                CmSegmentedTabs(
-                    tabs = listOf("官方赞助方案", "我的订单"),
-                    selectedIndex = tabIndex,
-                    onSelect = { tabIndex = it },
-                    modifier = Modifier.padding(horizontal = CmSpace.md, vertical = 8.dp),
-                )
-                if (isLoading) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CmLoading() }
-                } else if (error != null) {
-                    CopyMangaErrorView(
-                        message = error.orEmpty(),
-                        onRetry = { retryTrigger++ },
-                        modifier = Modifier.fillMaxSize(),
+            CmCenteredPane(
+                maxWidth = 760.dp,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    CmSegmentedTabs(
+                        tabs = listOf("官方赞助方案", "我的订单"),
+                        selectedIndex = tabIndex,
+                        onSelect = { tabIndex = it },
+                        modifier = Modifier.padding(horizontal = windowLayout.horizontalPadding, vertical = 8.dp),
                     )
-                } else if (tabIndex == 0) {
-                    if (goods.isEmpty()) {
-                        CopyMangaEmptyView("当前无可用赞助方案展示", modifier = Modifier.fillMaxSize())
-                    } else {
-                        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(goods, key = { it.uuid.ifBlank { "${it.vipType}-${it.name}-${it.price}" } }) { item ->
-                                val itemShape = RoundedCornerShape(CmRadius.md)
-                                Surface(
-                                    shape = itemShape,
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .border(0.5.dp, MaterialTheme.cm.cardBorder, itemShape),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(14.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
+                    PullToRefreshBox(
+                        isRefreshing = isRefreshing,
+                        onRefresh = { retryTrigger++ },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    ) {
+                        when {
+                            isLoading -> CmSimpleCardListSkeleton(
+                                itemCount = 6,
+                                horizontalPadding = windowLayout.horizontalPadding,
+                                itemSpacing = CmSpace.sm,
+                                showTrailing = true,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            error != null -> CopyMangaErrorView(
+                                message = error.orEmpty(),
+                                onRetry = { retryTrigger++ },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            tabIndex == 0 -> {
+                                if (goods.isEmpty()) {
+                                    CopyMangaEmptyView("当前无可用赞助方案展示", modifier = Modifier.fillMaxSize())
+                                } else {
+                                    LazyColumn(
+                                        contentPadding = PaddingValues(windowLayout.horizontalPadding),
+                                        verticalArrangement = Arrangement.spacedBy(CmSpace.sm),
+                                        modifier = Modifier.fillMaxSize(),
                                     ) {
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(3.dp),
-                                        ) {
-                                            Text(item.name, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
-                                            val subtitle = item.ticketStr?.takeIf(String::isNotBlank)
-                                                ?: item.brief?.takeIf(String::isNotBlank)
-                                                ?: ""
-                                            if (subtitle.isNotBlank()) {
-                                                Text(
-                                                    text = subtitle,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
+                                        itemsIndexed(
+                                            items = goods,
+                                            key = { _, item -> item.uuid.ifBlank { "${item.vipType}-${item.name}-${item.price}" } },
+                                            contentType = { _, _ -> "goods_item" },
+                                        ) { _, item ->
+                                            CmSurfaceCard(
+                                                containerColor = cardContainerColor(),
+                                                shape = RoundedCornerShape(CmRadius.md),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .animateItem(
+                                                        cmItemFadeSpec(reducedMotion),
+                                                        cmItemPlacementSpec(reducedMotion),
+                                                        cmItemFadeSpec(reducedMotion),
+                                                    ),
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .heightIn(min = 48.dp)
+                                                        .padding(CmSpace.md),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier.weight(1f),
+                                                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                                                    ) {
+                                                        Text(
+                                                            item.name,
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                        )
+                                                        val subtitle = item.ticketStr?.takeIf(String::isNotBlank)
+                                                            ?: item.brief?.takeIf(String::isNotBlank)
+                                                            ?: ""
+                                                        if (subtitle.isNotBlank()) {
+                                                            Text(
+                                                                text = subtitle,
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            )
+                                                        }
+                                                    }
+                                                    Text(
+                                                        text = "¥${item.price}",
+                                                        style = MaterialTheme.typography.titleMedium.copy(
+                                                            fontWeight = FontWeight.Bold,
+                                                            fontFeatureSettings = "tnum",
+                                                        ),
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                    )
+                                                }
                                             }
                                         }
-                                        Text(
-                                            text = "¥${item.price}",
-                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
                                     }
                                 }
                             }
-                        }
-                    }
-                } else {
-                    if (orders.isEmpty()) {
-                        CopyMangaEmptyView(
-                            if (preferences.isLoggedIn()) "暂无订单记录" else "登录后可查看历史订单",
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(orders, key = { it.id }) { order ->
-                                val orderShape = RoundedCornerShape(CmRadius.md)
-                                Surface(
-                                    shape = orderShape,
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .border(0.5.dp, MaterialTheme.cm.cardBorder, orderShape),
-                                ) {
-                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text(order.name, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
-                                        Text(
-                                            text = "实付 ¥${order.pricePay} · ${order.status?.display.orEmpty()} · ${order.datetimeCreated}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
+                            else -> {
+                                if (orders.isEmpty()) {
+                                    CopyMangaEmptyView(
+                                        if (preferences.isLoggedIn()) "暂无订单记录" else "登录后可查看历史订单",
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                } else {
+                                    LazyColumn(
+                                        contentPadding = PaddingValues(windowLayout.horizontalPadding),
+                                        verticalArrangement = Arrangement.spacedBy(CmSpace.sm),
+                                        modifier = Modifier.fillMaxSize(),
+                                    ) {
+                                        itemsIndexed(
+                                            items = orders,
+                                            key = { _, order -> order.id },
+                                            contentType = { _, _ -> "order_item" },
+                                        ) { _, order ->
+                                            CmSurfaceCard(
+                                                containerColor = cardContainerColor(),
+                                                shape = RoundedCornerShape(CmRadius.md),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .animateItem(
+                                                        cmItemFadeSpec(reducedMotion),
+                                                        cmItemPlacementSpec(reducedMotion),
+                                                        cmItemFadeSpec(reducedMotion),
+                                                    ),
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(14.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                ) {
+                                                    Text(order.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                                    Text(
+                                                        text = "实付 ¥${order.pricePay} · ${order.status?.display.orEmpty()} · ${order.datetimeCreated}",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -471,6 +686,7 @@ fun ShareAppQrDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val feedback = LocalCmFeedback.current
     val shareUrl = CopyMangaConstants.SHARE_BASE_URL
     val qrBitmap by produceState<Bitmap?>(initialValue = null, key1 = shareUrl) {
         value = withContext(Dispatchers.Default) {
@@ -489,58 +705,68 @@ fun ShareAppQrDialog(
         }
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(CmRadius.lg),
-        title = { Text("分享拷贝漫画", fontWeight = FontWeight.Bold) },
-        text = {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth(),
+    CmAdaptiveSheet(onDismissRequest = onDismiss, showDragHandle = true) {
+        val closeSheet = LocalCmSheetClose.current
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(CmSpace.md),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = CmSpace.xl)
+                .padding(bottom = CmSpace.lg),
+        ) {
+            Text(
+                text = "分享拷贝漫画",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+            val bmp = qrBitmap
+            Surface(
+                shape = RoundedCornerShape(CmRadius.md),
+                color = Color.White,
+                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.widthIn(max = 240.dp),
             ) {
-                val bmp = qrBitmap
-                if (bmp != null) {
-                    Image(
-                        bitmap = bmp.asImageBitmap(),
-                        contentDescription = "分享二维码",
-                        modifier = Modifier
-                            .size(200.dp)
-                            .clip(RoundedCornerShape(CmRadius.sm)),
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier.size(200.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                Box(
+                    modifier = Modifier.padding(16.dp).size(200.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (bmp != null) {
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = "分享二维码",
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
                         CmLoading(size = 32.dp)
                     }
                 }
-                Text(
-                    text = shareUrl,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
             }
-        },
-        confirmButton = {
-            TextButton(
+            Text(
+                text = shareUrl,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Button(
                 onClick = {
-                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, "推荐一款现代化无广告拷贝漫画客户端：$shareUrl")
-                    }
-                    context.startActivity(Intent.createChooser(shareIntent, "分享应用"))
-                    onDismiss()
+                    runCatching {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, "推荐一款现代化无广告拷贝漫画客户端：$shareUrl")
+                        }
+                        context.startActivity(Intent.createChooser(shareIntent, "分享应用"))
+                        closeSheet()
+                    }.onFailure { feedback.show("未找到可用的分享应用") }
                 },
+                shape = CircleShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
             ) {
-                Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("系统分享")
+                Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("系统分享", fontWeight = FontWeight.SemiBold)
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("关闭") }
-        },
-    )
+        }
+    }
 }

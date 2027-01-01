@@ -16,6 +16,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -39,15 +41,19 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -68,7 +74,6 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -77,7 +82,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -96,10 +100,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -122,9 +130,11 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import app.copymanga.client.ui.components.CmChip
-import app.copymanga.client.ui.components.CmLoading
-import app.copymanga.client.ui.components.CopyMangaErrorView
+import app.copymanga.core.design.CmChip
+import app.copymanga.core.design.CmLoading
+import app.copymanga.core.design.CmSwitchRow
+import app.copymanga.core.design.LocalCmReducedMotion
+import app.copymanga.core.design.CopyMangaErrorView
 import app.copymanga.client.ui.theme.CopyMangaTheme
 import app.copymanga.client.util.koinGet
 import app.copymanga.core.data.repository.CopyMangaProgressStore
@@ -146,6 +156,7 @@ private enum class PlayerDrawerTab {
     SPEED,
 }
 
+@OptIn(UnstableApi::class)
 private enum class VideoResizeOption(val label: String, val media3Mode: Int) {
     FIT("适应", AspectRatioFrameLayout.RESIZE_MODE_FIT),
     ZOOM("铺满", AspectRatioFrameLayout.RESIZE_MODE_ZOOM),
@@ -233,6 +244,7 @@ class CartoonPlayerActivity : ComponentActivity() {
         val scope = rememberCoroutineScope()
         val lifecycleOwner = LocalLifecycleOwner.current
         val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val reducedMotion = LocalCmReducedMotion.current
 
         var currentUuid by remember { mutableStateOf(initialChapterUuid) }
         var currentName by remember { mutableStateOf(initialChapterName) }
@@ -739,10 +751,8 @@ class CartoonPlayerActivity : ComponentActivity() {
                         .then(if (!isLandscape) Modifier.statusBarsPadding() else Modifier.padding(top = 18.dp))
                         .padding(top = 14.dp),
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = Color(0xE6111821),
-                        modifier = Modifier.border(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f), CircleShape),
+                    Box(
+                        modifier = Modifier.playerPanelSurface(CircleShape, borderAlpha = 0.5f),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -768,14 +778,17 @@ class CartoonPlayerActivity : ComponentActivity() {
                 // Gesture Feedback Pill (Seek / Brightness / Volume)
                 androidx.compose.animation.AnimatedVisibility(
                     visible = activeGesture != GestureType.NONE,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
+                    enter = fadeIn(tween(if (reducedMotion) 60 else 140)),
+                    exit = fadeOut(tween(if (reducedMotion) 60 else 120)),
                     modifier = Modifier.align(Alignment.Center),
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = Color(0xEB10161D),
-                        modifier = Modifier.border(0.6.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(18.dp)),
+                    val smoothHudProgress by animateFloatAsState(
+                        targetValue = gestureProgress,
+                        animationSpec = tween(90),
+                        label = "gestureHudProgress",
+                    )
+                    Box(
+                        modifier = Modifier.playerPanelSurface(RoundedCornerShape(18.dp)),
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -788,13 +801,13 @@ class CartoonPlayerActivity : ComponentActivity() {
                                     Text(
                                         text = "${formatDurationMs(gestureSeekTargetMs)} / ${formatDurationMs(durationMs)}",
                                         color = Color.White,
-                                        style = MaterialTheme.typography.titleMedium,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                                         fontWeight = FontWeight.Bold,
                                     )
                                     Text(
                                         text = "$sign${formatDurationMs(abs(gestureSeekDeltaMs))}",
                                         color = MaterialTheme.colorScheme.primary,
-                                        style = MaterialTheme.typography.labelMedium,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                 }
@@ -812,12 +825,12 @@ class CartoonPlayerActivity : ComponentActivity() {
                                         Text(
                                             text = "亮度 ${(gestureProgress * 100).roundToInt()}%",
                                             color = Color.White,
-                                            style = MaterialTheme.typography.labelLarge,
+                                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                                             fontWeight = FontWeight.Bold,
                                         )
                                     }
                                     LinearProgressIndicator(
-                                        progress = { gestureProgress },
+                                        progress = { smoothHudProgress },
                                         modifier = Modifier
                                             .width(136.dp)
                                             .height(4.dp)
@@ -838,12 +851,12 @@ class CartoonPlayerActivity : ComponentActivity() {
                                         Text(
                                             text = "音量 ${(gestureProgress * 100).roundToInt()}%",
                                             color = Color.White,
-                                            style = MaterialTheme.typography.labelLarge,
+                                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                                             fontWeight = FontWeight.Bold,
                                         )
                                     }
                                     LinearProgressIndicator(
-                                        progress = { gestureProgress },
+                                        progress = { smoothHudProgress },
                                         modifier = Modifier
                                             .width(136.dp)
                                             .height(4.dp)
@@ -863,10 +876,8 @@ class CartoonPlayerActivity : ComponentActivity() {
                     exit = fadeOut(),
                     modifier = Modifier.align(Alignment.Center),
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = Color(0xE010161D),
-                        modifier = Modifier.border(0.6.dp, Color.White.copy(alpha = 0.16f), CircleShape),
+                    Box(
+                        modifier = Modifier.playerPanelSurface(CircleShape),
                     ) {
                         Text(
                             text = quickToastLabel.orEmpty(),
@@ -884,9 +895,8 @@ class CartoonPlayerActivity : ComponentActivity() {
                         modifier = Modifier.align(Alignment.Center),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = Color(0xC810161D),
+                        Box(
+                            modifier = Modifier.playerPanelSurface(RoundedCornerShape(18.dp), borderAlpha = 0.12f),
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -920,6 +930,8 @@ class CartoonPlayerActivity : ComponentActivity() {
                                     preservePosition = false,
                                 )
                             },
+                            onSurfaceColor = Color.White,
+                            onSurfaceVariantColor = Color.White.copy(alpha = 0.82f),
                         )
                     }
                 }
@@ -927,28 +939,34 @@ class CartoonPlayerActivity : ComponentActivity() {
                 // Auto-next Episode Countdown Banner
                 androidx.compose.animation.AnimatedVisibility(
                     visible = autoNextCountdown > 0 && hasNextEpisode,
-                    enter = fadeIn() + slideInVertically { it },
-                    exit = fadeOut() + slideOutVertically { it },
+                    enter = if (reducedMotion) fadeIn(tween(80))
+                    else fadeIn(tween(160)) + slideInVertically(tween(180)) { it },
+                    exit = if (reducedMotion) fadeOut(tween(80))
+                    else fadeOut(tween(140)) + slideOutVertically(tween(160)) { it },
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 20.dp, bottom = 92.dp),
+                        .align(Alignment.TopEnd)
+                        .then(if (isLandscape) Modifier.displayCutoutPadding() else Modifier.statusBarsPadding())
+                        .padding(
+                            top = if (controlsVisible) (if (isLandscape) 78.dp else 96.dp) else 16.dp,
+                            end = 14.dp,
+                        ),
                 ) {
                     val nextEpName = allChapterNames.getOrElse(currentEpIndex + 1) { "下一集" }
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = Color(0xF0111821),
-                        modifier = Modifier.border(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), RoundedCornerShape(18.dp)),
+                    Box(
+                        modifier = Modifier
+                            .widthIn(max = if (isLandscape) 310.dp else 300.dp)
+                            .playerPanelSurface(RoundedCornerShape(18.dp), borderAlpha = 0.4f),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "${autoNextCountdown} 秒后自动连播",
                                     color = MaterialTheme.colorScheme.primary,
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                     fontWeight = FontWeight.Bold,
                                 )
                                 Text(
@@ -960,26 +978,33 @@ class CartoonPlayerActivity : ComponentActivity() {
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            TextButton(onClick = { autoNextCountdown = 0 }) {
-                                Text("取消", color = Color.White.copy(alpha = 0.72f))
+                            TextButton(
+                                onClick = { autoNextCountdown = 0 },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
+                                Text("取消", color = Color.White)
                             }
                             Surface(
+                                onClick = {
+                                    autoNextCountdown = 0
+                                    playNextEpisode()
+                                },
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        autoNextCountdown = 0
-                                        playNextEpisode()
-                                    },
                             ) {
-                                Text(
-                                    text = "立即播",
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .padding(horizontal = 14.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = "立即播",
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
                             }
                         }
                     }
@@ -1017,8 +1042,10 @@ class CartoonPlayerActivity : ComponentActivity() {
                 // Top Floating Gradient HUD (auto-hides in BOTH portrait & landscape!)
                 androidx.compose.animation.AnimatedVisibility(
                     visible = controlsVisible && !isLocked && activeDrawer == PlayerDrawerTab.NONE,
-                    enter = fadeIn() + slideInVertically { -it },
-                    exit = fadeOut() + slideOutVertically { -it },
+                    enter = if (reducedMotion) fadeIn(tween(80))
+                    else fadeIn(tween(160)) + slideInVertically(tween(180)) { -it },
+                    exit = if (reducedMotion) fadeOut(tween(80))
+                    else fadeOut(tween(140)) + slideOutVertically(tween(160)) { -it },
                     modifier = Modifier.align(Alignment.TopCenter),
                 ) {
                     val currentLineLabel = availableLineNames.getOrElse(selectedLineIdx) { "默认线路" }
@@ -1076,21 +1103,27 @@ class CartoonPlayerActivity : ComponentActivity() {
                                     modifier = Modifier.weight(1f, fill = false),
                                 )
                                 if (availableLinePaths.isNotEmpty()) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = Color.White.copy(alpha = 0.12f),
+                                    Box(
                                         modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .widthIn(min = 48.dp)
                                             .clip(CircleShape)
-                                            .clickable { activeDrawer = PlayerDrawerTab.LINES },
+                                            .clickable(role = Role.Button) { activeDrawer = PlayerDrawerTab.LINES },
+                                        contentAlignment = Alignment.Center,
                                     ) {
-                                        Text(
-                                            text = currentLineLabel,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                        )
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = Color.White.copy(alpha = 0.14f),
+                                        ) {
+                                            Text(
+                                                text = currentLineLabel,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1175,8 +1208,10 @@ class CartoonPlayerActivity : ComponentActivity() {
                 // Bottom Floating Gradient HUD (Timeline + Actions)
                 androidx.compose.animation.AnimatedVisibility(
                     visible = controlsVisible && !isLocked && activeDrawer == PlayerDrawerTab.NONE,
-                    enter = fadeIn() + slideInVertically { it },
-                    exit = fadeOut() + slideOutVertically { it },
+                    enter = if (reducedMotion) fadeIn(tween(80))
+                    else fadeIn(tween(160)) + slideInVertically(tween(180)) { it },
+                    exit = if (reducedMotion) fadeOut(tween(80))
+                    else fadeOut(tween(140)) + slideOutVertically(tween(160)) { it },
                     modifier = Modifier.align(Alignment.BottomCenter),
                 ) {
                     val displayedPosMs = if (isScrubbing) scrubTargetMs else currentPosMs
@@ -1210,7 +1245,7 @@ class CartoonPlayerActivity : ComponentActivity() {
                             Text(
                                 text = formatDurationMs(displayedPosMs),
                                 color = Color.White,
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Box(
@@ -1258,8 +1293,8 @@ class CartoonPlayerActivity : ComponentActivity() {
                             }
                             Text(
                                 text = formatDurationMs(durationMs),
-                                color = Color.White.copy(alpha = 0.72f),
-                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White.copy(alpha = 0.78f),
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                             )
                         }
 
@@ -1274,7 +1309,7 @@ class CartoonPlayerActivity : ComponentActivity() {
                                     if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
                                     controlsBump++
                                 },
-                                modifier = Modifier.size(36.dp),
+                                modifier = Modifier.size(48.dp),
                             ) {
                                 Icon(
                                     imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -1286,7 +1321,7 @@ class CartoonPlayerActivity : ComponentActivity() {
                             if (hasNextEpisode) {
                                 IconButton(
                                     onClick = { playNextEpisode() },
-                                    modifier = Modifier.size(36.dp),
+                                    modifier = Modifier.size(48.dp),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.SkipNext,
@@ -1318,7 +1353,7 @@ class CartoonPlayerActivity : ComponentActivity() {
                             }
                             IconButton(
                                 onClick = onToggleOrientation,
-                                modifier = Modifier.size(36.dp),
+                                modifier = Modifier.size(48.dp),
                             ) {
                                 Icon(
                                     imageVector = if (isLandscape) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
@@ -1334,8 +1369,10 @@ class CartoonPlayerActivity : ComponentActivity() {
                 // Right-side Slide-out Glass Drawer (works seamlessly in Landscape AND Portrait!)
                 androidx.compose.animation.AnimatedVisibility(
                     visible = activeDrawer != PlayerDrawerTab.NONE,
-                    enter = slideInHorizontally { it } + fadeIn(),
-                    exit = slideOutHorizontally { it } + fadeOut(),
+                    enter = if (reducedMotion) fadeIn(tween(80))
+                    else slideInHorizontally(tween(180)) { it } + fadeIn(tween(160)),
+                    exit = if (reducedMotion) fadeOut(tween(80))
+                    else slideOutHorizontally(tween(160)) { it } + fadeOut(tween(140)),
                     modifier = Modifier.align(Alignment.CenterEnd),
                 ) {
                     val epListState = rememberLazyListState()
@@ -1357,8 +1394,11 @@ class CartoonPlayerActivity : ComponentActivity() {
                                     Modifier.statusBarsPadding().navigationBarsPadding()
                                 },
                             )
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                            .padding(
+                                horizontal = 14.dp,
+                                vertical = if (isLandscape) 6.dp else 12.dp,
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(if (isLandscape) 4.dp else 10.dp),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1378,7 +1418,7 @@ class CartoonPlayerActivity : ComponentActivity() {
                             )
                             IconButton(
                                 onClick = { activeDrawer = PlayerDrawerTab.NONE },
-                                modifier = Modifier.size(32.dp),
+                                modifier = Modifier.size(48.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
@@ -1397,19 +1437,25 @@ class CartoonPlayerActivity : ComponentActivity() {
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                     modifier = Modifier.weight(1f),
                                 ) {
-                                    itemsIndexed(allChapterUuids) { idx, uuid ->
+                                    itemsIndexed(
+                                        items = allChapterUuids,
+                                        key = { _, uuid -> uuid },
+                                        contentType = { _, _ -> "player_episode_row" },
+                                    ) { idx, uuid ->
                                         val epName = allChapterNames.getOrElse(idx) { "第${idx + 1}集" }
                                         val isCurrent = currentUuid == uuid
                                         val shape = RoundedCornerShape(12.dp)
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
+                                                .heightIn(min = 52.dp)
+                                                .semantics(mergeDescendants = true) { selected = isCurrent }
                                                 .clip(shape)
                                                 .background(
                                                     if (isCurrent) {
                                                         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f)
                                                     } else {
-                                                        Color(0xFF18212C)
+                                                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f)
                                                     },
                                                 )
                                                 .border(
@@ -1465,19 +1511,25 @@ class CartoonPlayerActivity : ComponentActivity() {
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                     modifier = Modifier.weight(1f),
                                 ) {
-                                    itemsIndexed(availableLinePaths) { idx, _ ->
+                                    itemsIndexed(
+                                        items = availableLinePaths,
+                                        key = { idx, path -> "${idx}_$path" },
+                                        contentType = { _, _ -> "player_line_row" },
+                                    ) { idx, _ ->
                                         val label = availableLineNames.getOrElse(idx) { "线路 ${idx + 1}" }
                                         val selected = selectedLineIdx == idx
                                         val shape = RoundedCornerShape(12.dp)
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
+                                                .heightIn(min = 52.dp)
+                                                .semantics(mergeDescendants = true) { this.selected = selected }
                                                 .clip(shape)
                                                 .background(
                                                     if (selected) {
                                                         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f)
                                                     } else {
-                                                        Color(0xFF18212C)
+                                                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f)
                                                     },
                                                 )
                                                 .border(
@@ -1519,19 +1571,27 @@ class CartoonPlayerActivity : ComponentActivity() {
                             }
                             PlayerDrawerTab.SPEED -> {
                                 val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f)
+                                        .verticalScroll(rememberScrollState()),
+                                ) {
                                     speeds.forEach { s ->
-                                        val selected = abs(speed - s) < 0.01f
+                                        val isSpeedSelected = abs(speed - s) < 0.01f
                                         val shape = RoundedCornerShape(12.dp)
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
+                                                .heightIn(min = 48.dp)
+                                                .semantics(mergeDescendants = true) { selected = isSpeedSelected }
                                                 .clip(shape)
                                                 .background(
-                                                    if (selected) {
+                                                    if (isSpeedSelected) {
                                                         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f)
                                                     } else {
-                                                        Color(0xFF18212C)
+                                                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.75f)
                                                     },
                                                 )
                                                 .clickable {
@@ -1540,16 +1600,17 @@ class CartoonPlayerActivity : ComponentActivity() {
                                                     activeDrawer = PlayerDrawerTab.NONE
                                                     showTransientHud("倍速：${s}x")
                                                 }
-                                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                                .padding(horizontal = 14.dp, vertical = 6.dp),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             Text(
                                                 text = "${s}x",
                                                 color = Color.White,
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                                fontWeight = if (isSpeedSelected) FontWeight.Bold else FontWeight.Normal,
                                             )
-                                            if (selected) {
+                                            if (isSpeedSelected) {
                                                 Text(
                                                     text = "当前",
                                                     color = MaterialTheme.colorScheme.primary,
@@ -1563,21 +1624,13 @@ class CartoonPlayerActivity : ComponentActivity() {
                                         color = Color.White.copy(alpha = 0.08f),
                                         modifier = Modifier.padding(vertical = 4.dp),
                                     )
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        Text(
-                                            text = "播完自动连播下一集",
-                                            color = Color.White.copy(alpha = 0.9f),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                        )
-                                        Switch(
-                                            checked = autoPlayNext,
-                                            onCheckedChange = { autoPlayNext = it },
-                                        )
-                                    }
+                                    CmSwitchRow(
+                                        title = "播完自动连播下一集",
+                                        checked = autoPlayNext,
+                                        onCheckedChange = { autoPlayNext = it },
+                                        contentColor = Color.White,
+                                        modifier = Modifier.padding(top = 2.dp),
+                                    )
                                 }
                             }
                             PlayerDrawerTab.NONE -> Unit
@@ -1609,7 +1662,7 @@ class CartoonPlayerActivity : ComponentActivity() {
                                 contentPadding = PaddingValues(horizontal = 12.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                itemsIndexed(availableLinePaths) { idx, _ ->
+                                itemsIndexed(items = availableLinePaths, key = { idx, path -> "line_${idx}_$path" }, contentType = { _, _ -> "player_line_chip" }) { idx, _ ->
                                     val label = availableLineNames.getOrElse(idx) { "线路 ${idx + 1}" }
                                     CmChip(
                                         label = label,
@@ -1634,7 +1687,7 @@ class CartoonPlayerActivity : ComponentActivity() {
                                 contentPadding = PaddingValues(horizontal = 12.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                itemsIndexed(allChapterUuids) { idx, uuid ->
+                                itemsIndexed(items = allChapterUuids, key = { _, uuid -> uuid }, contentType = { _, _ -> "player_episode_chip" }) { idx, uuid ->
                                     val epName = allChapterNames.getOrElse(idx) { "第${idx + 1}集" }
                                     CmChip(
                                         label = epName,
@@ -1664,36 +1717,48 @@ class CartoonPlayerActivity : ComponentActivity() {
     }
 
     @Composable
+    private fun Modifier.playerPanelSurface(
+        shape: Shape = RoundedCornerShape(18.dp),
+        borderAlpha: Float = 0.16f,
+    ): Modifier {
+        return this
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.96f))
+            .border(0.6.dp, Color.White.copy(alpha = borderAlpha), shape)
+    }
+
+    @Composable
     private fun PlayerGlassIconButton(
         icon: ImageVector,
         contentDescription: String,
         onClick: () -> Unit,
-        size: androidx.compose.ui.unit.Dp = 38.dp,
-        iconSize: androidx.compose.ui.unit.Dp = 19.dp,
+        size: androidx.compose.ui.unit.Dp = 40.dp,
+        iconSize: androidx.compose.ui.unit.Dp = 20.dp,
         highlighted: Boolean = false,
     ) {
         Box(
             modifier = Modifier
-                .size(size)
+                .size(size.coerceAtLeast(48.dp))
                 .clip(CircleShape)
-                .background(
-                    if (highlighted) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f)
-                    else Color(0x9910161D),
-                )
-                .border(
-                    width = 0.6.dp,
-                    color = if (highlighted) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.18f),
-                    shape = CircleShape,
-                )
-                .clickable(onClick = onClick),
+                .clickable(role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = if (highlighted) MaterialTheme.colorScheme.primary else Color.White,
-                modifier = Modifier.size(iconSize),
-            )
+            Box(
+                modifier = Modifier
+                    .size(size)
+                    .playerPanelSurface(
+                        shape = CircleShape,
+                        borderAlpha = if (highlighted) 0.7f else 0.18f,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = if (highlighted) MaterialTheme.colorScheme.primary else Color.White,
+                    modifier = Modifier.size(iconSize),
+                )
+            }
         }
     }
 
@@ -1703,34 +1768,39 @@ class CartoonPlayerActivity : ComponentActivity() {
         label: String,
         onClick: () -> Unit,
     ) {
-        Surface(
-            shape = CircleShape,
-            color = Color(0x9910161D),
+        Box(
             modifier = Modifier
+                .heightIn(min = 48.dp)
                 .clip(CircleShape)
-                .border(0.6.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-                .clickable(onClick = onClick),
+                .clickable(role = Role.Button, onClick = onClick),
+            contentAlignment = Alignment.Center,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.95f),
+                border = androidx.compose.foundation.BorderStroke(0.6.dp, Color.White.copy(alpha = 0.18f)),
             ) {
-                if (icon != null) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(15.dp),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    if (icon != null) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+                    Text(
+                        text = label,
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
                     )
                 }
-                Text(
-                    text = label,
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                )
             }
         }
     }

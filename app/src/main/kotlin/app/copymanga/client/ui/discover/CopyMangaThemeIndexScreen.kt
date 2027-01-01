@@ -39,7 +39,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,17 +49,20 @@ import cafe.adriel.voyager.core.model.screenModelScope
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import app.copymanga.client.util.CmCenteredPane
+import app.copymanga.client.util.pushOnce
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.LaunchedEffect
+import app.copymanga.core.design.LocalCmFeedback
 import app.copymanga.client.util.CmScreen as Screen
 import app.copymanga.core.network.api.CopyMangaApiService
 import app.copymanga.core.network.dto.NamedPathDto
-import app.copymanga.client.ui.components.CmChip
-import app.copymanga.client.ui.components.CmLargeTopBar
-import app.copymanga.client.ui.components.CmLoading
-import app.copymanga.client.ui.components.CopyMangaEmptyView
-import app.copymanga.client.ui.components.CopyMangaErrorView
-import app.copymanga.client.ui.design.CmSpace
-import app.copymanga.client.ui.design.cm
-import app.copymanga.client.ui.design.cmPressable
+import app.copymanga.core.design.CmChip
+import app.copymanga.core.design.CmLargeTopBar
+import app.copymanga.core.design.CopyMangaEmptyView
+import app.copymanga.core.design.CopyMangaErrorView
+import app.copymanga.core.design.CmSpace
+import app.copymanga.core.design.cm
+import app.copymanga.core.design.cmPressable
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import app.copymanga.client.util.koinGet
@@ -113,11 +115,16 @@ class CopyMangaThemeIndexScreen : Screen() {
                 )
             },
         ) { padding ->
+            val feedback = LocalCmFeedback.current
+            LaunchedEffect(state.error) {
+                val err = state.error
+                if (err != null && state.allThemes.isNotEmpty()) feedback.show("刷新失败：$err")
+            }
             when {
                 state.isLoading && state.allThemes.isEmpty() -> {
-                    Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                        CmLoading()
-                    }
+                    app.copymanga.core.design.CmListSkeleton(
+                        modifier = Modifier.fillMaxSize().padding(padding),
+                    )
                 }
                 state.error != null && state.allThemes.isEmpty() -> {
                     CopyMangaErrorView(
@@ -173,7 +180,7 @@ class CopyMangaThemeIndexScreen : Screen() {
                                 trailingIcon = {
                                     if (state.query.isNotEmpty()) {
                                         IconButton(onClick = { screenModel.onQueryChange("") }) {
-                                            Icon(Icons.Rounded.Clear, contentDescription = null)
+                                            Icon(Icons.Rounded.Clear, contentDescription = "清空题材搜索")
                                         }
                                     }
                                 },
@@ -227,7 +234,7 @@ class CopyMangaThemeIndexScreen : Screen() {
                                                         tags = tags,
                                                         hotPathWords = hotPathWords,
                                                         onSelect = { tag ->
-                                                            navigator.push(
+                                                            navigator.pushOnce(
                                                                 CopyMangaFilterScreen(
                                                                     title = "题材 · ${tag.name}",
                                                                     initialTheme = tag.pathWord,
@@ -245,7 +252,7 @@ class CopyMangaThemeIndexScreen : Screen() {
                                                 tags = visibleThemes,
                                                 hotPathWords = hotPathWords,
                                                 onSelect = { tag ->
-                                                    navigator.push(
+                                                    navigator.pushOnce(
                                                         CopyMangaFilterScreen(
                                                             title = "题材 · ${tag.name}",
                                                             initialTheme = tag.pathWord,
@@ -281,13 +288,19 @@ private fun ThemePillCloud(
     val cm = MaterialTheme.cm
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         tags.forEach { tag ->
             val isEmpty = tag.count <= 0
             val key = tag.pathWord.ifBlank { tag.name }
             val isHot = tag.count > 0 && key in hotPathWords
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .cmPressable(enabled = !isEmpty, pressedScale = 0.96f) { onSelect(tag) },
+                contentAlignment = Alignment.Center,
+            ) {
             Surface(
                 shape = CircleShape,
                 color = if (isEmpty) {
@@ -295,21 +308,13 @@ private fun ThemePillCloud(
                 } else {
                     MaterialTheme.colorScheme.surfaceContainerLow
                 },
-                border = BorderStroke(
-                    width = 0.5.dp,
-                    color = if (isHot) {
-                        cm.flame.copy(alpha = 0.45f)
-                    } else {
-                        cm.cardBorder
-                    },
-                ),
-                modifier = Modifier
-                    .alpha(if (isEmpty) 0.5f else 1f)
-                    .clip(CircleShape)
-                    .cmPressable(pressedScale = 0.94f) { onSelect(tag) },
+                border = BorderStroke(width = 0.5.dp, color = cm.cardBorder),
+                modifier = Modifier.alpha(if (isEmpty) 0.55f else 1f),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .heightIn(min = 34.dp)
+                        .padding(horizontal = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -332,17 +337,12 @@ private fun ThemePillCloud(
                     )
                     Text(
                         text = tag.count.toString(),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = if (isEmpty) {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                     )
                 }
+            }
             }
         }
     }

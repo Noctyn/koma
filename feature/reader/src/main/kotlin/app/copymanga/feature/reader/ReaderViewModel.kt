@@ -10,6 +10,8 @@ import app.copymanga.core.network.core.CopyMangaCrypto
 import app.copymanga.core.network.core.CopyMangaPreferences
 import app.copymanga.core.network.dto.RoastItemDto
 import app.copymanga.feature.reader.loader.CopyMangaPageLoader
+import app.copymanga.feature.reader.model.EndCommentsPolicy
+import app.copymanga.feature.reader.model.EndCommentsUiState
 import app.copymanga.feature.reader.model.ReaderChapterItem
 import app.copymanga.feature.reader.model.ReaderChapterSession
 import app.copymanga.feature.reader.model.ReaderDisplayItem
@@ -59,6 +61,9 @@ class ReaderViewModel(
     private var preloadNextJob: Job? = null
     private var preloadPrevJob: Job? = null
     private var roastJob: Job? = null
+    private val _endCommentsStates = MutableStateFlow<Map<String, EndCommentsUiState>>(emptyMap())
+    val endCommentsStates: StateFlow<Map<String, EndCommentsUiState>> = _endCommentsStates.asStateFlow()
+    private val endCommentJobs = HashMap<String, Job>()
     private var lastSavedKey: String = ""
     private var lastSavedAtMs: Long = 0L
 
@@ -72,6 +77,46 @@ class ReaderViewModel(
     init {
         scope.launch {
             loadChapterList()
+        }
+        scope.launch {
+            bookshelfRepository.observeChapters(comicPathWord).collect { rows ->
+                if (rows.isEmpty()) return@collect
+                val prevList = _state.value.chapters
+                val byUuid = prevList.associateBy { it.uuid }.toMutableMap()
+                rows.forEach { ch ->
+                    val existing = byUuid[ch.chapter_uuid]
+                    val item = ReaderChapterItem(
+                        uuid = ch.chapter_uuid,
+                        name = ch.name,
+                        groupPathWord = ch.group_path_word,
+                        groupName = ch.group_name,
+                        index = ch.chapter_index.toInt(),
+                        pageCount = ch.total_pages.toInt(),
+                        isRead = ch.read == 1L,
+                        lastPageRead = ch.last_page_read.toInt(),
+                        bookmark = ch.bookmark == 1L,
+                    )
+                    byUuid[ch.chapter_uuid] = if (existing != null) {
+                        item.copy(name = item.name.ifBlank { existing.name })
+                    } else {
+                        item
+                    }
+                }
+                val merged = sortChapterItemsForDrawer(byUuid.values.toList())
+                val orderChanged = prevList.map { it.uuid } != merged.map { it.uuid }
+                _state.update { it.copy(chapters = merged) }
+                if (orderChanged) {
+                    rebuildDisplayItems(bumpResetRevision = false)
+                }
+            }
+        }
+        scope.launch {
+            readerPreferences.showChapterEndComments().changes().collect { enabled ->
+                if (enabled != _state.value.endCommentsEnabled) {
+                    _state.update { it.copy(endCommentsEnabled = enabled) }
+                    rebuildDisplayItems(bumpResetRevision = false)
+                }
+            }
         }
         loadChapter(
             chapterUuid = initialChapterUuid,
@@ -122,20 +167,34 @@ class ReaderViewModel(
             ?.retryPage(pageIndex)
     }
 
+    private fun sortChapterItemsForDrawer(items: List<ReaderChapterItem>): List<ReaderChapterItem> {
+        return items.sortedWith(
+            compareBy<ReaderChapterItem>(
+                { if (it.groupPathWord == "default") 0 else 1 },
+                { it.groupPathWord },
+                { it.index },
+            ),
+        )
+    }
+
     private suspend fun loadChapterList() {
         val cached = runCatching { bookshelfRepository.getChapters(comicPathWord) }.getOrDefault(emptyList())
         if (cached.isNotEmpty()) {
-            val items = cached.map { ch ->
-                ReaderChapterItem(
-                    uuid = ch.chapter_uuid,
-                    name = ch.name,
-                    groupPathWord = ch.group_path_word,
-                    groupName = ch.group_name,
-                    index = ch.chapter_index.toInt(),
-                    pageCount = ch.total_pages.toInt(),
-                    isRead = ch.read == 1L,
-                )
-            }
+            val items = sortChapterItemsForDrawer(
+                cached.map { ch ->
+                    ReaderChapterItem(
+                        uuid = ch.chapter_uuid,
+                        name = ch.name,
+                        groupPathWord = ch.group_path_word,
+                        groupName = ch.group_name,
+                        index = ch.chapter_index.toInt(),
+                        pageCount = ch.total_pages.toInt(),
+                        isRead = ch.read == 1L,
+                        lastPageRead = ch.last_page_read.toInt(),
+                        bookmark = ch.bookmark == 1L,
+                    )
+                },
+            )
             _state.update { it.copy(chapters = items) }
             rebuildDisplayItems(bumpResetRevision = false)
             return
@@ -150,6 +209,7 @@ class ReaderViewModel(
                     groupName = "默认",
                     index = ch.index,
                     pageCount = ch.size,
+                    lastPageRead = 0,
                 )
             }
             _state.update { it.copy(chapters = items) }
@@ -212,6 +272,9 @@ class ReaderViewModel(
                 isOffline = isDownloaded,
                 apiPrevUuid = dto?.chapter?.prev?.takeIf { it.isNotBlank() },
                 apiNextUuid = dto?.chapter?.next?.takeIf { it.isNotBlank() },
+                groupPathWord = dto?.chapter?.groupPathWord?.takeIf { it.isNotBlank() }
+                    ?: _state.value.chapters.firstOrNull { it.uuid == chapterUuid }?.groupPathWord
+                    ?: "default",
             ),
         )
     }
@@ -403,6 +466,7 @@ class ReaderViewModel(
                     preloadPrevChapterIfNeeded()
                 }
             }
+            is ReaderDisplayItem.EndComments -> onEndCommentsVisible(item.session)
         }
     }
 
@@ -495,6 +559,10 @@ class ReaderViewModel(
                 }
             }
 
+            if (st.endCommentsEnabled) {
+                items += ReaderDisplayItem.EndComments(session)
+            }
+
             val nextLoaded = sessions.getOrNull(sIdx + 1)
             val nextUuid = nextLoaded?.uuid ?: resolveNextChapterUuid(session)
             val nextName = nextLoaded?.name ?: nextUuid?.let { id ->
@@ -566,6 +634,21 @@ class ReaderViewModel(
         lastSavedAtMs = now
         val isFinished = total > 0 && pageIndex >= total - 1
         val titleSnapshot = _state.value.comicTitle
+        _state.update { prev ->
+            prev.copy(
+                chapters = prev.chapters.map { ch ->
+                    if (ch.uuid == session.uuid) {
+                        ch.copy(
+                            isRead = if (isFinished) true else ch.isRead,
+                            lastPageRead = pageIndex.coerceAtLeast(0),
+                            pageCount = if (total > 0) total else ch.pageCount,
+                        )
+                    } else {
+                        ch
+                    }
+                },
+            )
+        }
 
         // Use process-lived IO scope so final persistence on exit is never cancelled by scope.cancel().
         persistScope.launch {
@@ -612,72 +695,187 @@ class ReaderViewModel(
     }
 
     private fun resolvePrevChapterUuid(session: ReaderChapterSession): String? {
-        val chapters = _state.value.chapters
-        val idx = chapters.indexOfFirst { it.uuid == session.uuid }
-        if (idx > 0) return chapters[idx - 1].uuid
-        return session.apiPrevUuid
+        val st = _state.value
+        val group = st.chapters.firstOrNull { it.uuid == session.uuid }?.groupPathWord ?: session.groupPathWord
+        return ChapterSequenceResolver.resolvePrevChapterUuid(
+            chapters = st.chapters.map { it.uuid to it.groupPathWord },
+            currentUuid = session.uuid,
+            sessionGroupPathWord = group,
+            apiPrevUuid = session.apiPrevUuid,
+        )
     }
 
     private fun resolveNextChapterUuid(session: ReaderChapterSession): String? {
-        val chapters = _state.value.chapters
-        val idx = chapters.indexOfFirst { it.uuid == session.uuid }
-        if (idx >= 0 && idx < chapters.lastIndex) return chapters[idx + 1].uuid
-        return session.apiNextUuid
+        val st = _state.value
+        val group = st.chapters.firstOrNull { it.uuid == session.uuid }?.groupPathWord ?: session.groupPathWord
+        return ChapterSequenceResolver.resolveNextChapterUuid(
+            chapters = st.chapters.map { it.uuid to it.groupPathWord },
+            currentUuid = session.uuid,
+            sessionGroupPathWord = group,
+            apiNextUuid = session.apiNextUuid,
+        )
+    }
+
+    fun loadEndComments(chapterUuid: String, force: Boolean = false) {
+        if (chapterUuid.isBlank()) return
+        if (!readerPreferences.showChapterEndComments().get()) return
+        val existing = _endCommentsStates.value[chapterUuid]
+        if (!force && existing != null && existing.loadedOnce && existing.error == null) return
+        val running = endCommentJobs[chapterUuid]
+        if (running != null && running.isActive) return
+        endCommentJobs[chapterUuid] = scope.launch {
+            _endCommentsStates.update { map ->
+                map + (chapterUuid to (map[chapterUuid] ?: EndCommentsUiState()).copy(isLoading = true, error = null))
+            }
+            try {
+                runCatching {
+                    apiService.getChapterRoasts(
+                        chapterId = chapterUuid,
+                        limit = EndCommentsPolicy.FETCH_PREVIEW_LIMIT,
+                        offset = 0,
+                    )
+                }.onSuccess { res ->
+                    _endCommentsStates.update { map ->
+                        map + (
+                            chapterUuid to EndCommentsUiState(
+                                comments = res.list,
+                                total = res.total,
+                                isLoading = false,
+                                error = null,
+                                loadedOnce = true,
+                            )
+                        )
+                    }
+                }.onFailure { err ->
+                    if (err is CancellationException) throw err
+                    _endCommentsStates.update { map ->
+                        val prev = map[chapterUuid] ?: EndCommentsUiState()
+                        map + (chapterUuid to prev.copy(isLoading = false, error = err.message ?: "加载评论失败"))
+                    }
+                }
+            } finally {
+                endCommentJobs.remove(chapterUuid)
+            }
+        }
+    }
+
+    private fun onEndCommentsVisible(session: ReaderChapterSession) {
+        // Intentionally DO NOT touch currentPage/totalPages: page badge stays N/N on the last comic page.
+        loadEndComments(session.uuid)
+        val tail = _state.value.loadedSessions.lastOrNull()
+        if (tail != null && tail.uuid == session.uuid) {
+            preloadNextChapterIfNeeded()
+        }
+    }
+
+    fun openRoastsForChapter(chapterUuid: String? = null, chapterName: String? = null) {
+        val targetUuid = chapterUuid?.takeIf { it.isNotBlank() } ?: _state.value.chapterUuid
+        if (targetUuid.isBlank()) return
+        val targetName = chapterName?.takeIf { it.isNotBlank() }
+            ?: _state.value.loadedSessions.firstOrNull { it.uuid == targetUuid }?.name
+            ?: _state.value.chapters.firstOrNull { it.uuid == targetUuid }?.name
+            ?: _state.value.chapterName
+        _state.update { it.copy(roastChapterUuid = targetUuid, roastChapterName = targetName) }
+        loadRoasts()
     }
 
     fun loadRoasts() {
-        val chapterUuid = _state.value.chapterUuid
-        if (chapterUuid.isBlank()) return
+        val targetUuid = _state.value.roastChapterUuid.ifBlank { _state.value.chapterUuid }
+        if (targetUuid.isBlank()) return
         roastJob?.cancel()
         roastJob = scope.launch {
-            _state.update { it.copy(isRoastsLoading = true, roastError = null) }
-            runCatching { apiService.getChapterRoasts(chapterId = chapterUuid, limit = 50, offset = 0) }
+            _state.update { it.copy(isRoastsLoading = true, isRoastLoadingMore = false, roastError = null) }
+            runCatching { apiService.getChapterRoasts(chapterId = targetUuid, limit = 50, offset = 0) }
                 .onSuccess { res ->
-                    _state.update {
-                        it.copy(
-                            isRoastsLoading = false,
-                            roasts = res.list,
-                            roastTotal = res.total,
-                        )
+                    _state.update { prev ->
+                        val prevTarget = prev.roastChapterUuid.ifBlank { prev.chapterUuid }
+                        if (prevTarget != targetUuid) {
+                            prev.copy(isRoastsLoading = false)
+                        } else {
+                            prev.copy(
+                                isRoastsLoading = false,
+                                roasts = res.list,
+                                roastTotal = res.total,
+                            )
+                        }
                     }
                 }
                 .onFailure { err ->
-                    _state.update {
-                        it.copy(
-                            isRoastsLoading = false,
-                            roastError = err.message ?: "加载吐槽失败",
-                        )
-                    }
+                    if (err is CancellationException) throw err
+                    _state.update { it.copy(isRoastsLoading = false, roastError = err.message ?: "加载吐槽失败") }
                 }
+        }
+    }
+
+    fun loadMoreRoasts() {
+        val st = _state.value
+        val targetUuid = st.roastChapterUuid.ifBlank { st.chapterUuid }
+        if (targetUuid.isBlank() || st.isRoastsLoading || st.isRoastLoadingMore) return
+        if (st.roasts.isEmpty() || st.roasts.size >= st.roastTotal) return
+        val offset = st.roasts.size
+        scope.launch {
+            _state.update { it.copy(isRoastLoadingMore = true, roastError = null) }
+            try {
+                runCatching { apiService.getChapterRoasts(chapterId = targetUuid, limit = 50, offset = offset) }
+                    .onSuccess { res ->
+                        _state.update { prev ->
+                            val prevTarget = prev.roastChapterUuid.ifBlank { prev.chapterUuid }
+                            if (prevTarget != targetUuid) {
+                                prev.copy(isRoastLoadingMore = false)
+                            } else {
+                                val existingIds = prev.roasts.mapTo(HashSet()) { it.id }
+                                val fresh = res.list.filter { it.id !in existingIds }
+                                prev.copy(
+                                    isRoastLoadingMore = false,
+                                    roasts = if (fresh.isEmpty()) prev.roasts else prev.roasts + fresh,
+                                    roastTotal = res.total,
+                                )
+                            }
+                        }
+                    }
+                    .onFailure { err ->
+                        if (err is CancellationException) throw err
+                        _state.update { it.copy(isRoastLoadingMore = false, roastError = err.message ?: "加载更多失败") }
+                    }
+            } finally {
+                _state.update { it.copy(isRoastLoadingMore = false) }
+            }
         }
     }
 
     fun submitRoast(text: String, onResult: (Boolean, String) -> Unit) {
         val trimmed = text.trim()
-        if (trimmed.isEmpty()) return
+        if (trimmed.isEmpty() || _state.value.isRoastSubmitting) return
         if (!copyMangaPreferences.isLoggedIn()) {
             onResult(false, "请先登录拷贝账号后再发表吐槽")
             return
         }
-        val chapterUuid = _state.value.chapterUuid
+        val targetUuid = _state.value.roastChapterUuid.ifBlank { _state.value.chapterUuid }
+        if (targetUuid.isBlank()) return
         scope.launch {
-            runCatching { apiService.postChapterRoast(chapterId = chapterUuid, roast = trimmed) }
-                .onSuccess {
-                    onResult(true, "吐槽发送成功")
-                    loadRoasts()
-                }
-                .onFailure { err ->
-                    onResult(false, err.message ?: "发送吐槽失败")
-                }
+            _state.update { it.copy(isRoastSubmitting = true) }
+            try {
+                runCatching { apiService.postChapterRoast(chapterId = targetUuid, roast = trimmed) }
+                    .onSuccess {
+                        onResult(true, "吐槽发送成功")
+                        loadRoasts()
+                        loadEndComments(targetUuid, force = true)
+                    }
+                    .onFailure { err ->
+                        onResult(false, err.message ?: "发送吐槽失败")
+                    }
+            } finally {
+                _state.update { it.copy(isRoastSubmitting = false) }
+            }
         }
     }
-
     fun destroy() {
         val cur = _state.value.loadedSessions.firstOrNull { it.uuid == _state.value.chapterUuid }
         if (cur != null) {
             persistProgress(cur, _state.value.currentPage, force = true)
         }
         _state.value.loadedSessions.forEach { it.loader.recycle() }
+        endCommentJobs.clear()
         scope.cancel()
     }
 
@@ -701,9 +899,14 @@ class ReaderViewModel(
         val hasNextChapter: Boolean = false,
         val isOfflineChapter: Boolean = false,
         val isRoastsLoading: Boolean = false,
+        val isRoastSubmitting: Boolean = false,
         val roasts: List<RoastItemDto> = emptyList(),
         val roastTotal: Int = 0,
         val roastError: String? = null,
+        val isRoastLoadingMore: Boolean = false,
+        val endCommentsEnabled: Boolean = true,
+        val roastChapterUuid: String = "",
+        val roastChapterName: String = "",
     )
 
     companion object {

@@ -1,6 +1,18 @@
 package app.copymanga.client.ui.discover
 
-import app.copymanga.client.util.adaptiveCardMinWidth
+import app.copymanga.client.util.pushOnce
+import app.copymanga.core.design.CmCoverGridCells
+import app.copymanga.core.design.CmCoverGridSkeleton
+import app.copymanga.core.design.CmListSkeleton
+import app.copymanga.core.design.LocalCmFeedback
+import app.copymanga.core.design.LocalCmReducedMotion
+import app.copymanga.core.design.LocalCmWindowLayout
+import app.copymanga.core.design.cmItemFadeSpec
+import app.copymanga.core.design.cmItemPlacementSpec
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.semantics.semantics
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,7 +26,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -58,30 +69,29 @@ import app.copymanga.core.network.dto.ComicSummaryDto
 import app.copymanga.core.network.dto.TopicDetailResultsDto
 import app.copymanga.core.network.dto.TopicItemDto
 import app.copymanga.client.ui.CopyMangaNavigator
-import app.copymanga.client.ui.components.CmLargeTopBar
-import app.copymanga.client.ui.components.CmLazyGridPaginationEffect
-import app.copymanga.client.ui.components.CmLazyListPaginationEffect
-import app.copymanga.client.ui.components.CmLoading
-import app.copymanga.client.ui.components.CmPaginationFooter
+import app.copymanga.core.design.CmLargeTopBar
+import app.copymanga.core.design.CmLazyGridPaginationEffect
+import app.copymanga.core.design.CmLazyListPaginationEffect
+import app.copymanga.core.design.CmPaginationFooter
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import app.copymanga.client.ui.components.CopyMangaCoverCard
-import app.copymanga.client.ui.components.CopyMangaEmptyView
-import app.copymanga.client.ui.components.CopyMangaErrorView
-import app.copymanga.client.ui.components.CopyMangaListItemCard
-import app.copymanga.client.ui.components.CopyMangaViewModeToggleButton
-import app.copymanga.client.ui.components.formatPopularCount
-import app.copymanga.client.ui.design.CmRadius
-import app.copymanga.client.ui.design.cm
-import app.copymanga.client.ui.design.cmPressable
+import app.copymanga.core.design.CopyMangaCoverCard
+import app.copymanga.core.design.CopyMangaEmptyView
+import app.copymanga.core.design.CopyMangaErrorView
+import app.copymanga.core.design.CopyMangaListItemCard
+import app.copymanga.core.design.CopyMangaViewModeToggleButton
+import app.copymanga.core.design.formatPopularCount
+import app.copymanga.core.design.CmRadius
+import app.copymanga.core.design.cm
+import app.copymanga.core.design.cmPressable
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import app.copymanga.client.util.koinGet
 
 class CopyMangaTopicListScreen : Screen() {
 
-    @OptIn(ExperimentalMaterial3Api::class)
+    @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
@@ -89,6 +99,13 @@ class CopyMangaTopicListScreen : Screen() {
         val state by screenModel.state.collectAsState()
         val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
         val cm = MaterialTheme.cm
+        val feedback = LocalCmFeedback.current
+        val reducedMotion = LocalCmReducedMotion.current
+        val windowLayout = LocalCmWindowLayout.current
+        LaunchedEffect(state.error) {
+            val err = state.error
+            if (err != null && state.topics.isNotEmpty()) feedback.show("刷新失败：$err")
+        }
 
         Scaffold(
             modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -100,21 +117,26 @@ class CopyMangaTopicListScreen : Screen() {
                 )
             },
         ) { padding ->
+            PullToRefreshBox(
+                isRefreshing = state.isRefreshing,
+                onRefresh = { screenModel.load(reset = true, refreshing = true) },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+            ) {
             when {
                 state.isLoading && state.topics.isEmpty() -> {
-                    Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                        CmLoading()
-                    }
+                    CmListSkeleton(modifier = Modifier.fillMaxSize())
                 }
                 state.error != null && state.topics.isEmpty() -> {
                     CopyMangaErrorView(
                         message = state.error.orEmpty(),
                         onRetry = { screenModel.load(reset = true) },
-                        modifier = Modifier.fillMaxSize().padding(padding),
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
                 state.topics.isEmpty() -> {
-                    CopyMangaEmptyView("暂无专题内容", modifier = Modifier.fillMaxSize().padding(padding))
+                    CopyMangaEmptyView("暂无专题内容", modifier = Modifier.fillMaxSize())
                 }
                 else -> {
                     val listState = rememberLazyListState()
@@ -128,11 +150,15 @@ class CopyMangaTopicListScreen : Screen() {
                     )
                     LazyColumn(
                         state = listState,
-                        contentPadding = PaddingValues(16.dp),
+                        contentPadding = PaddingValues(windowLayout.horizontalPadding),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
-                        modifier = Modifier.fillMaxSize().padding(padding),
+                        modifier = Modifier.fillMaxSize(),
                     ) {
-                        itemsIndexed(state.topics, key = { idx, topic -> topic.pathWord.ifBlank { "t_$idx" } }) { _, topic ->
+                        itemsIndexed(
+                            state.topics,
+                            key = { idx, topic -> topic.pathWord.ifBlank { "t_$idx" } },
+                            contentType = { _, _ -> "topic_card" },
+                        ) { _, topic ->
                             val cardShape = RoundedCornerShape(CmRadius.lg)
                             Box(
                                 modifier = Modifier
@@ -140,10 +166,16 @@ class CopyMangaTopicListScreen : Screen() {
                                     .aspectRatio(16f / 7.8f)
                                     .clip(cardShape)
                                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                    .border(0.5.dp, cm.glassStroke, cardShape)
+                                    .border(0.5.dp, cm.cardBorder, cardShape)
+                                    .semantics(mergeDescendants = true) {}
                                     .cmPressable(pressedScale = 0.98f) {
-                                        navigator.push(CopyMangaTopicDetailScreen(topic.pathWord, topic.title))
-                                    },
+                                        navigator.pushOnce(CopyMangaTopicDetailScreen(topic.pathWord, topic.title))
+                                    }
+                                    .animateItem(
+                                        cmItemFadeSpec(reducedMotion),
+                                        cmItemPlacementSpec(reducedMotion),
+                                        cmItemFadeSpec(reducedMotion),
+                                    ),
                             ) {
                                 AsyncImage(
                                     model = topic.cover,
@@ -221,6 +253,7 @@ class CopyMangaTopicListScreen : Screen() {
                     }
                 }
             }
+            }
         }
     }
 }
@@ -235,13 +268,14 @@ class CopyMangaTopicListScreenModel(
         load(reset = true)
     }
 
-    fun load(reset: Boolean) {
+    fun load(reset: Boolean, refreshing: Boolean = false) {
         if (!reset && loadJob?.isActive == true) return
         loadJob?.cancel()
         val offset = if (reset) 0 else state.value.topics.size
         mutableState.update {
             it.copy(
-                isLoading = true,
+                isLoading = !refreshing,
+                isRefreshing = refreshing,
                 error = if (reset) null else it.error,
                 paginationError = null,
             )
@@ -254,6 +288,7 @@ class CopyMangaTopicListScreenModel(
                             .distinctBy { it.pathWord.ifBlank { it.title } }
                         prev.copy(
                             isLoading = false,
+                            isRefreshing = false,
                             topics = merged,
                             hasMore = merged.size < res.total && res.list.isNotEmpty(),
                             paginationError = null,
@@ -262,10 +297,15 @@ class CopyMangaTopicListScreenModel(
                 }
                 .onFailure { err ->
                     mutableState.update { prev ->
-                        if (reset || prev.topics.isEmpty()) {
-                            prev.copy(isLoading = false, error = err.message)
+                        if ((reset && !refreshing) || prev.topics.isEmpty()) {
+                            prev.copy(isLoading = false, isRefreshing = false, error = err.message)
                         } else {
-                            prev.copy(isLoading = false, paginationError = err.message ?: "加载更多失败")
+                            prev.copy(
+                                isLoading = false,
+                                isRefreshing = false,
+                                error = if (refreshing) err.message else prev.error,
+                                paginationError = if (refreshing) prev.paginationError else (err.message ?: "加载更多失败"),
+                            )
                         }
                     }
                 }
@@ -274,6 +314,7 @@ class CopyMangaTopicListScreenModel(
 
     data class State(
         val isLoading: Boolean = true,
+        val isRefreshing: Boolean = false,
         val topics: List<TopicItemDto> = emptyList(),
         val hasMore: Boolean = true,
         val error: String? = null,
@@ -286,13 +327,20 @@ class CopyMangaTopicDetailScreen(
     private val fallbackTitle: String = "专题详情",
 ) : Screen() {
 
-    @OptIn(ExperimentalMaterial3Api::class)
+    @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val scope = rememberCoroutineScope()
         val screenModel = rememberScreenModel(tag = pathWord) { CopyMangaTopicDetailScreenModel(pathWord) }
         val state by screenModel.state.collectAsState()
+        val feedback = LocalCmFeedback.current
+        val reducedMotion = LocalCmReducedMotion.current
+        val windowLayout = LocalCmWindowLayout.current
+        LaunchedEffect(state.error) {
+            val err = state.error
+            if (err != null && state.comics.isNotEmpty()) feedback.show("刷新失败：$err")
+        }
         var isListMode by rememberSaveable("topic-$pathWord") { mutableStateOf(false) }
         val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
@@ -312,17 +360,23 @@ class CopyMangaTopicDetailScreen(
                 )
             },
         ) { padding ->
+            PullToRefreshBox(
+                isRefreshing = state.isRefreshing,
+                onRefresh = { screenModel.load(reset = true, refreshing = true) },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+            ) {
             when {
                 state.isLoading && state.detail == null && state.comics.isEmpty() -> {
-                    Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                        CmLoading()
-                    }
+                    if (isListMode) CmListSkeleton(modifier = Modifier.fillMaxSize())
+                    else CmCoverGridSkeleton(modifier = Modifier.fillMaxSize())
                 }
                 state.error != null && state.detail == null && state.comics.isEmpty() -> {
                     CopyMangaErrorView(
                         message = state.error.orEmpty(),
                         onRetry = { screenModel.load(reset = true) },
-                        modifier = Modifier.fillMaxSize().padding(padding),
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
                 isListMode -> {
@@ -336,9 +390,9 @@ class CopyMangaTopicDetailScreen(
                     )
                     LazyColumn(
                         state = listState,
-                        contentPadding = PaddingValues(16.dp),
+                        contentPadding = PaddingValues(windowLayout.horizontalPadding),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxSize().padding(padding),
+                        modifier = Modifier.fillMaxSize(),
                     ) {
                         state.detail?.let { detail ->
                             item(key = "topic_header") {
@@ -351,7 +405,11 @@ class CopyMangaTopicDetailScreen(
                         if (state.comics.isEmpty() && !state.isLoading) {
                             item(key = "empty") { CopyMangaEmptyView("该专题暂未关联漫画") }
                         } else {
-                            itemsIndexed(state.comics, key = { idx, comic -> comic.pathWord.ifBlank { "td_$idx" } }) { _, comic ->
+                            itemsIndexed(
+                                state.comics,
+                                key = { idx, comic -> comic.pathWord.ifBlank { "td_$idx" } },
+                                contentType = { _, _ -> "topic_detail_item" },
+                            ) { _, comic ->
                                 CopyMangaListItemCard(
                                     title = comic.name,
                                     coverUrl = comic.cover,
@@ -360,6 +418,11 @@ class CopyMangaTopicDetailScreen(
                                     onClick = {
                                         scope.launch { CopyMangaNavigator.openComic(navigator, comic) }
                                     },
+                                    modifier = Modifier.animateItem(
+                                        cmItemFadeSpec(reducedMotion),
+                                        cmItemPlacementSpec(reducedMotion),
+                                        cmItemFadeSpec(reducedMotion),
+                                    ),
                                 )
                             }
                             if (state.isLoading || state.paginationError != null) {
@@ -385,11 +448,11 @@ class CopyMangaTopicDetailScreen(
                     )
                     LazyVerticalGrid(
                         state = gridState,
-                        columns = GridCells.Adaptive(adaptiveCardMinWidth()),
-                        contentPadding = PaddingValues(16.dp),
+                        columns = CmCoverGridCells(),
+                        contentPadding = PaddingValues(windowLayout.horizontalPadding),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
-                        modifier = Modifier.fillMaxSize().padding(padding),
+                        modifier = Modifier.fillMaxSize(),
                     ) {
                         state.detail?.let { detail ->
                             item(span = { GridItemSpan(maxLineSpan) }, key = "topic_header") {
@@ -404,7 +467,11 @@ class CopyMangaTopicDetailScreen(
                                 CopyMangaEmptyView("该专题暂未关联漫画")
                             }
                         } else {
-                            itemsIndexed(state.comics, key = { idx, comic -> comic.pathWord.ifBlank { "td_$idx" } }) { _, comic ->
+                            itemsIndexed(
+                                state.comics,
+                                key = { idx, comic -> comic.pathWord.ifBlank { "td_$idx" } },
+                                contentType = { _, _ -> "topic_detail_item" },
+                            ) { _, comic ->
                                 CopyMangaCoverCard(
                                     title = comic.name,
                                     coverUrl = comic.cover,
@@ -413,6 +480,11 @@ class CopyMangaTopicDetailScreen(
                                     onClick = {
                                         scope.launch { CopyMangaNavigator.openComic(navigator, comic) }
                                     },
+                                    modifier = Modifier.animateItem(
+                                        cmItemFadeSpec(reducedMotion),
+                                        cmItemPlacementSpec(reducedMotion),
+                                        cmItemFadeSpec(reducedMotion),
+                                    ),
                                 )
                             }
                             if (state.isLoading || state.paginationError != null) {
@@ -428,6 +500,7 @@ class CopyMangaTopicDetailScreen(
                     }
                 }
             }
+            }
         }
     }
 }
@@ -441,7 +514,7 @@ private fun TopicDetailHeaderCard(
     val cardShape = RoundedCornerShape(CmRadius.lg)
     Surface(
         shape = cardShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
         modifier = Modifier
             .fillMaxWidth()
             .border(0.5.dp, cm.cardBorder, cardShape),
@@ -519,13 +592,14 @@ class CopyMangaTopicDetailScreenModel(
         load(reset = true)
     }
 
-    fun load(reset: Boolean) {
+    fun load(reset: Boolean, refreshing: Boolean = false) {
         if (!reset && loadJob?.isActive == true) return
         loadJob?.cancel()
         val offset = if (reset) 0 else state.value.comics.size
         mutableState.update {
             it.copy(
-                isLoading = true,
+                isLoading = !refreshing,
+                isRefreshing = refreshing,
                 error = if (reset) null else it.error,
                 paginationError = null,
             )
@@ -558,6 +632,7 @@ class CopyMangaTopicDetailScreenModel(
                 mutableState.update {
                     it.copy(
                         isLoading = false,
+                        isRefreshing = false,
                         paginationError = contentsResult.exceptionOrNull()?.message ?: "加载更多失败",
                     )
                 }
@@ -568,7 +643,7 @@ class CopyMangaTopicDetailScreenModel(
                 val err = detailResult.exceptionOrNull()?.message
                     ?: contentsResult.exceptionOrNull()?.message
                     ?: "加载专题失败"
-                mutableState.update { it.copy(isLoading = false, error = err) }
+                mutableState.update { it.copy(isLoading = false, isRefreshing = false, error = err) }
                 return@launch
             }
 
@@ -578,6 +653,7 @@ class CopyMangaTopicDetailScreenModel(
                 val total = contents?.total ?: merged.size
                 prev.copy(
                     isLoading = false,
+                    isRefreshing = false,
                     detail = detail,
                     comics = merged,
                     total = total,
@@ -590,6 +666,7 @@ class CopyMangaTopicDetailScreenModel(
 
     data class State(
         val isLoading: Boolean = true,
+        val isRefreshing: Boolean = false,
         val detail: TopicDetailResultsDto? = null,
         val comics: List<ComicSummaryDto> = emptyList(),
         val total: Int = 0,

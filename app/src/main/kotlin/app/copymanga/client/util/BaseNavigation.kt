@@ -11,5 +11,7 @@ abstract class CmScreen : Screen {
 }
 
 interface CmTab : Tab {
-    suspend fun onReselect(navigator: Navigator) {}
+    suspend fun onReselect(navigator: Navigator) {
+        CmTabScrollBus.requestScrollToTop(key)
+    }
 }

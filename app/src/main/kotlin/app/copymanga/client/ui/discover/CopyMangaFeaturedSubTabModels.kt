@@ -58,12 +58,13 @@ internal class FeaturedNewestScreenModel(
                 throw ce
             } catch (err: Throwable) {
                 mutableState.update { prev ->
-                    if (reset || prev.comics.isEmpty()) {
+                    if ((reset && !refreshing) || prev.comics.isEmpty()) {
                         prev.copy(isLoading = false, isRefreshing = false, error = err.message)
                     } else {
                         prev.copy(
                             isLoading = false,
                             isRefreshing = false,
+                            error = if (refreshing) err.message else prev.error,
                             paginationError = err.message ?: "加载更多失败",
                         )
                     }
@@ -118,6 +119,26 @@ internal class FeaturedFilterScreenModel(
         load(reset = true)
     }
 
+    fun applyFilterDraft(draft: ComicFilterDraft) {
+        val current = state.value
+        if (current.selectedTheme == draft.theme &&
+            current.selectedTop == draft.top &&
+            current.ordering == draft.ordering &&
+            current.freeOnly == draft.freeOnly
+        ) {
+            return
+        }
+        mutableState.update {
+            it.copy(
+                selectedTheme = draft.theme,
+                selectedTop = draft.top,
+                ordering = draft.ordering,
+                freeOnly = draft.freeOnly,
+            )
+        }
+        load(reset = true)
+    }
+
     fun selectTheme(theme: String?) {
         if (state.value.selectedTheme == theme) return
         mutableState.update { it.copy(selectedTheme = theme) }
@@ -144,6 +165,7 @@ internal class FeaturedFilterScreenModel(
         val targetOrdering = current.ordering
         val targetTheme = current.selectedTheme
         val targetTop = current.selectedTop
+        val freeType = if (current.freeOnly) 1 else null
         mutableState.update {
             it.copy(
                 isLoading = !refreshing,
@@ -161,6 +183,7 @@ internal class FeaturedFilterScreenModel(
                     ordering = targetOrdering,
                     theme = targetTheme,
                     top = targetTop,
+                    freeType = freeType,
                 )
                 mutableState.update { prev ->
                     val merged = (if (reset) res.list else prev.comics + res.list)
@@ -177,12 +200,13 @@ internal class FeaturedFilterScreenModel(
                 throw ce
             } catch (err: Throwable) {
                 mutableState.update { prev ->
-                    if (reset || prev.comics.isEmpty()) {
+                    if ((reset && !refreshing) || prev.comics.isEmpty()) {
                         prev.copy(isLoading = false, isRefreshing = false, error = err.message)
                     } else {
                         prev.copy(
                             isLoading = false,
                             isRefreshing = false,
+                            error = if (refreshing) err.message else prev.error,
                             paginationError = err.message ?: "加载更多失败",
                         )
                     }
@@ -202,6 +226,7 @@ internal class FeaturedFilterScreenModel(
         val selectedTheme: String? = null,
         val selectedTop: String? = null,
         val ordering: String = "-datetime_updated",
+        val freeOnly: Boolean = false,
         val comics: List<ComicSummaryDto> = emptyList(),
         val isLoading: Boolean = true,
         val isRefreshing: Boolean = false,
@@ -276,12 +301,13 @@ internal class FeaturedRankScreenModel(
                 throw ce
             } catch (err: Throwable) {
                 mutableState.update { prev ->
-                    if (reset || prev.items.isEmpty()) {
+                    if ((reset && !refreshing) || prev.items.isEmpty()) {
                         prev.copy(isLoading = false, isRefreshing = false, error = err.message)
                     } else {
                         prev.copy(
                             isLoading = false,
                             isRefreshing = false,
+                            error = if (refreshing) err.message else prev.error,
                             paginationError = err.message ?: "加载更多失败",
                         )
                     }

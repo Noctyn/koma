@@ -7,6 +7,7 @@ import app.copymanga.core.network.core.CopyMangaLineManager
 import app.copymanga.core.network.core.CopyMangaPreferences
 import app.copymanga.core.network.core.awaitResponse
 import app.copymanga.core.network.core.isPreSendConnectionFailure
+import app.copymanga.core.network.core.TokenAuthUtils
 import app.copymanga.core.network.core.suspendRunCatching
 import app.copymanga.core.network.dto.ApiResponse
 import app.copymanga.core.network.dto.AppVersionDto
@@ -822,6 +823,71 @@ class CopyMangaApiService(
             preferences.ticketCount().set(result.ticket)
         }
         return result
+    }
+
+    /**
+     * Login using an existing CopyManga Token.
+     *
+     * Normalizes pasted input, verifies via `/api/v3/member/info` (interceptor attaches `authorization: Token ...`),
+     * persists profile fields on success, and on ANY failure rolls back the previous local session snapshot.
+     * NEVER calls `/api/v3/logout` so a valid token belonging to another device/web session is never invalidated.
+     */
+    suspend fun loginWithToken(rawToken: String): MemberInfoDto {
+        val normalized = TokenAuthUtils.normalizeTokenInput(rawToken)
+        TokenAuthUtils.validateToken(normalized)?.let { message ->
+            throw CopyMangaApiException(-1, message)
+        }
+
+        val currentToken = preferences.token().get().trim()
+        if (currentToken == normalized && currentToken.isNotEmpty()) {
+            try {
+                return getMemberInfo()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                val code = (e as? CopyMangaApiException)?.code
+                throw CopyMangaApiException(code ?: -1, TokenAuthUtils.mapTokenLoginError(code, e.message))
+            }
+        }
+
+        val oldToken = preferences.token().get()
+        val oldUserId = preferences.userId().get()
+        val oldUsername = preferences.username().get()
+        val oldNickname = preferences.nickname().get()
+        val oldAvatar = preferences.avatar().get()
+        val oldIsVip = preferences.isVip().get()
+        val oldVipInfo = preferences.vipInfo().get()
+        val oldTicketCount = preferences.ticketCount().get()
+
+        fun restoreSnapshot() {
+            if (oldToken.isBlank()) preferences.token().delete() else preferences.token().set(oldToken)
+            if (oldUserId.isBlank()) preferences.userId().delete() else preferences.userId().set(oldUserId)
+            if (oldUsername.isBlank()) preferences.username().delete() else preferences.username().set(oldUsername)
+            if (oldNickname.isBlank()) preferences.nickname().delete() else preferences.nickname().set(oldNickname)
+            if (oldAvatar.isBlank()) preferences.avatar().delete() else preferences.avatar().set(oldAvatar)
+            preferences.isVip().set(oldIsVip)
+            if (oldVipInfo.isBlank()) preferences.vipInfo().delete() else preferences.vipInfo().set(oldVipInfo)
+            if (oldTicketCount.isBlank()) preferences.ticketCount().delete() else preferences.ticketCount().set(oldTicketCount)
+        }
+
+        preferences.token().set(normalized)
+        var customMessage: String? = null
+        try {
+            val info = getMemberInfo()
+            if (info.userId.isBlank() && info.username.isBlank() && info.nickname.isBlank()) {
+                customMessage = "Token 验证未返回有效账号信息，请确认 Token 属于当前 API 线路"
+                throw CopyMangaApiException(-1, customMessage)
+            }
+            return info
+        } catch (ce: CancellationException) {
+            restoreSnapshot()
+            throw ce
+        } catch (e: Exception) {
+            restoreSnapshot()
+            val code = (e as? CopyMangaApiException)?.code
+            val message = customMessage ?: TokenAuthUtils.mapTokenLoginError(code, e.message)
+            throw CopyMangaApiException(code ?: -1, message)
+        }
     }
 
     private suspend fun loginViaWebFallback(

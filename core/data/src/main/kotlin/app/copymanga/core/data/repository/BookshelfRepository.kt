@@ -153,6 +153,31 @@ class BookshelfRepository(
             )
         }
 
+    suspend fun setChapterBookmark(comicPathWord: String, chapterUuid: String, bookmark: Boolean) =
+        withContext(Dispatchers.IO) {
+            queries.setChapterBookmark(
+                bookmark = if (bookmark) 1L else 0L,
+                comic_path_word = comicPathWord,
+                chapter_uuid = chapterUuid,
+            )
+        }
+
+    suspend fun markChaptersRead(
+        comicPathWord: String,
+        chapterUuids: Collection<String>,
+        read: Boolean,
+    ) = withContext(Dispatchers.IO) {
+        queries.transaction {
+            chapterUuids.forEach { uuid ->
+                queries.markChapterRead(
+                    read = if (read) 1L else 0L,
+                    comic_path_word = comicPathWord,
+                    chapter_uuid = uuid,
+                )
+            }
+        }
+    }
+
     // ---- Categories ----
 
     fun observeCategories(): Flow<List<Bookshelf_category>> =

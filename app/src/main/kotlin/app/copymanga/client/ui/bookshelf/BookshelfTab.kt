@@ -1,79 +1,124 @@
 package app.copymanga.client.ui.bookshelf
 
+import app.copymanga.core.design.cmPressable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CollectionsBookmark
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CollectionsBookmark
-import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.ViewAgenda
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.copymanga.client.ui.CopyMangaNavigator
 import app.copymanga.client.ui.cartoon.CartoonDetailScreen
-import app.copymanga.client.ui.components.CmGlassIconButton
-import app.copymanga.client.ui.components.CmGlassTopBar
-import app.copymanga.client.ui.components.CmImmersiveTab
-import app.copymanga.client.ui.components.CmSegmentedTabs
-import app.copymanga.client.ui.components.CopyMangaCoverCard
-import app.copymanga.client.ui.components.CopyMangaEmptyView
-import app.copymanga.client.ui.components.CopyMangaListItemCard
-import app.copymanga.client.ui.components.CopyMangaViewModeToggleButton
-import app.copymanga.client.ui.components.LocalCmBottomBarPadding
-import app.copymanga.client.ui.design.CmSpace
+import app.copymanga.client.ui.detail.resolveHistoryResumeStartPage
 import app.copymanga.client.ui.novel.NovelDetailScreen
 import app.copymanga.client.ui.portrait.PortraitDetailScreen
 import app.copymanga.client.ui.profile.CloudBookshelfScreen
 import app.copymanga.client.util.CmTab
-import app.copymanga.client.util.asState
-import app.copymanga.client.ui.design.LocalCmWindowLayout
-import app.copymanga.client.util.adaptiveCardMinWidth
-import app.copymanga.client.util.isTabletUi
-import app.copymanga.client.util.koinGet
-import app.copymanga.client.util.toast
+import app.copymanga.client.util.CmTabScrollBus
+import app.copymanga.client.util.pushOnce
 import app.copymanga.core.data.db.Bookshelf_item
+import app.copymanga.core.data.db.Media_history
 import app.copymanga.core.data.repository.BookshelfRepository
+import app.copymanga.core.data.repository.HistoryRepository
 import app.copymanga.core.data.repository.MediaType
+import app.copymanga.core.design.CmAdaptiveSheet
+import app.copymanga.core.design.CmChip
+import app.copymanga.core.design.CmConfirmDialog
+import app.copymanga.core.design.CmCoverGridCells
+import app.copymanga.core.design.CmGlassTopBar
+import app.copymanga.core.design.CmIconButton
+import app.copymanga.core.design.CmImmersiveTab
+import app.copymanga.core.design.CmOptionPickerSheet
+import app.copymanga.core.design.CmRadius
+import app.copymanga.core.design.CmSegmentedTabs
+import app.copymanga.core.design.CmSheetOption
+import app.copymanga.core.design.CmSpace
+import app.copymanga.core.design.CmSurfaceCard
+import app.copymanga.core.design.CmAdaptiveFormSheet
+import app.copymanga.core.design.CmFormSection
+import app.copymanga.core.design.CopyMangaCoverCard
+import app.copymanga.core.design.CopyMangaEmptyView
+import app.copymanga.core.design.CopyMangaListItemCard
+import app.copymanga.core.design.CopyMangaViewModeToggleButton
+import app.copymanga.core.design.LocalCmBottomBarPadding
+import app.copymanga.core.design.LocalCmFeedback
+import app.copymanga.core.design.LocalCmReducedMotion
+import app.copymanga.core.design.LocalCmSheetClose
+import app.copymanga.core.design.LocalCmWindowLayout
+import app.copymanga.core.design.cmItemFadeSpec
+import app.copymanga.core.design.cmItemPlacementSpec
+import app.copymanga.feature.reader.ReaderEntry
+import app.copymanga.client.util.koinGet
+import app.copymanga.client.util.collectAsState as prefCollectAsState
 import app.copymanga.core.network.core.CopyMangaPreferences
 import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
@@ -98,28 +143,41 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
             )
         }
 
-    override suspend fun onReselect(navigator: Navigator) {
-        navigator.push(CloudBookshelfScreen(isHistoryMode = false))
-    }
-
+    @OptIn(ExperimentalFoundationApi::class)
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
+        val feedback = LocalCmFeedback.current
+        val reducedMotion = LocalCmReducedMotion.current
+        val keyboardController = LocalSoftwareKeyboardController.current
         val bookshelfRepo: BookshelfRepository = remember { koinGet() }
+        val historyRepo: HistoryRepository = remember { koinGet() }
         val prefs: CopyMangaPreferences = remember { koinGet() }
-        val hideMediaHub by remember { prefs.hideMediaHub().asState(scope) }
+        val hideMediaHub by prefs.hideMediaHub().prefCollectAsState()
 
         val allItems by remember { bookshelfRepo.observeAllFavorites() }.collectAsState(initial = emptyList())
+        val categories by remember { bookshelfRepo.observeCategories() }.collectAsState(initial = emptyList())
+
         var selectedFilter by rememberSaveable { mutableIntStateOf(0) }
+        var selectedCategoryId by rememberSaveable { mutableStateOf<Long?>(null) }
+        var sortMode by rememberSaveable { mutableStateOf(BookshelfSortMode.UPDATED) }
+        var sortMenuOpen by remember { mutableStateOf(false) }
         var searchExpanded by rememberSaveable { mutableStateOf(false) }
         var query by rememberSaveable { mutableStateOf("") }
         var isGrid by rememberSaveable { mutableStateOf(true) }
-        var pendingRemove by remember { mutableStateOf<Bookshelf_item?>(null) }
+
+        var actionItem by remember { mutableStateOf<Bookshelf_item?>(null) }
+        var moveCategoryItem by remember { mutableStateOf<Bookshelf_item?>(null) }
+        var showCategoryManager by remember { mutableStateOf(false) }
+
+        val listState = rememberLazyListState()
+        val gridState = rememberLazyGridState()
+        val currentIsGrid by rememberUpdatedState(isGrid)
 
         val tabHazeState = remember { HazeState() }
-        var topBarHeight by remember { mutableStateOf(108.dp) }
+        var topBarHeight by remember { mutableStateOf(150.dp) }
         val bottomPadding = LocalCmBottomBarPadding.current
         val windowLayout = LocalCmWindowLayout.current
         val isTablet = windowLayout.isTablet
@@ -138,35 +196,78 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
         val activeFilterIndex = selectedFilter.coerceIn(0, filters.lastIndex)
         val activeType = filters[activeFilterIndex].second
 
-        val visibleItems = remember(allItems, activeType, query, hideMediaHub) {
-            val q = query.trim().lowercase()
-            allItems.filter { item ->
-                val mediaOk = if (hideMediaHub) {
-                    item.media_type == MediaType.COMIC.value
-                } else {
-                    activeType == null || item.media_type == activeType.value
-                }
-                val queryOk = q.isEmpty() ||
-                    item.title.lowercase().contains(q) ||
-                    item.author.lowercase().contains(q)
-                mediaOk && queryOk
+        LaunchedEffect(categories) {
+            val cid = selectedCategoryId
+            if (cid != null && cid != 0L && categories.none { it.id == cid }) {
+                selectedCategoryId = null
             }
         }
 
-        fun openItem(item: Bookshelf_item) {
-            when (MediaType.fromValue(item.media_type)) {
-                MediaType.COMIC -> scope.launch {
-                    CopyMangaNavigator.openComic(
-                        navigator = navigator,
-                        pathWord = item.path_word,
-                        title = item.title,
-                        cover = item.cover,
-                        author = item.author,
-                    )
+        // Unified tab reselect: collapse extra filter bars and smoothly return list to top.
+        LaunchedEffect(key, reducedMotion) {
+            CmTabScrollBus.events.collect { eventKey ->
+                if (eventKey == key) {
+                    searchExpanded = false
+                    query = ""
+                    selectedCategoryId = null
+                    if (currentIsGrid) {
+                        if (reducedMotion) gridState.scrollToItem(0) else gridState.animateScrollToItem(0)
+                    } else {
+                        if (reducedMotion) listState.scrollToItem(0) else listState.animateScrollToItem(0)
+                    }
                 }
-                MediaType.NOVEL -> navigator.push(NovelDetailScreen(item.path_word, item.title, item.cover))
-                MediaType.CARTOON -> navigator.push(CartoonDetailScreen(item.path_word, item.title, item.cover))
-                MediaType.PORTRAIT -> navigator.push(PortraitDetailScreen(item.path_word, item.title, item.cover))
+            }
+        }
+
+        val visibleItems = remember(allItems, activeType, selectedCategoryId, query, hideMediaHub, sortMode) {
+            sortBookshelfItems(
+                filterBookshelfItems(
+                    items = allItems,
+                    mediaType = activeType,
+                    hideMediaHub = hideMediaHub,
+                    categoryId = selectedCategoryId,
+                    query = query,
+                ),
+                sortMode,
+            )
+        }
+        val isFiltering = selectedCategoryId != null || query.isNotBlank() || activeFilterIndex != 0
+
+        fun openDetail(item: Bookshelf_item) {
+            when (MediaType.fromValue(item.media_type)) {
+                MediaType.COMIC -> {
+                    val sharedKey = "bookshelf:${item.media_type}:${item.path_word}"
+                    scope.launch {
+                        CopyMangaNavigator.openComic(
+                            navigator = navigator,
+                            pathWord = item.path_word,
+                            title = item.title,
+                            cover = item.cover,
+                            author = item.author,
+                            coverTransitionKey = sharedKey,
+                        )
+                    }
+                }
+                MediaType.NOVEL -> navigator.pushOnce(NovelDetailScreen(item.path_word, item.title, item.cover))
+                MediaType.CARTOON -> navigator.pushOnce(CartoonDetailScreen(item.path_word, item.title, item.cover))
+                MediaType.PORTRAIT -> navigator.pushOnce(PortraitDetailScreen(item.path_word, item.title, item.cover))
+            }
+        }
+
+        fun removeWithUndo(item: Bookshelf_item) {
+            val type = MediaType.fromValue(item.media_type)
+            val pw = item.path_word
+            scope.launch {
+                bookshelfRepo.setFavorite(type = type, pathWord = pw, favorite = false)
+                feedback.show(
+                    message = "已将《${item.title}》移出书架",
+                    actionLabel = "撤销",
+                    onAction = {
+                        scope.launch {
+                            bookshelfRepo.setFavorite(type = type, pathWord = pw, favorite = true)
+                        }
+                    },
+                )
             }
         }
 
@@ -188,16 +289,28 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                         contentAlignment = Alignment.Center,
                     ) {
                         CopyMangaEmptyView(
-                            message = if (query.isNotBlank()) {
-                                "未找到匹配作品，换个关键词试试"
+                            message = if (isFiltering) {
+                                "当前分组或搜索条件下没有作品"
                             } else {
-                                "本地书架空空如也\n在详情页点击「加入书架」，或点右上角云朵从拷贝云书架同步"
+                                "本地书架空空如也\n在详情页点击「加入书架」，或点右上角云朵查看云书架"
+                            },
+                            actionLabel = if (isFiltering) "清除筛选" else null,
+                            onAction = if (isFiltering) {
+                                {
+                                    query = ""
+                                    searchExpanded = false
+                                    selectedCategoryId = null
+                                    selectedFilter = 0
+                                }
+                            } else {
+                                null
                             },
                         )
                     }
                 } else if (isGrid) {
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(adaptiveCardMinWidth(compact = 108.dp, medium = 140.dp, expanded = 156.dp, large = 168.dp)),
+                        state = gridState,
+                        columns = CmCoverGridCells(),
                         contentPadding = PaddingValues(
                             start = windowLayout.horizontalPadding,
                             end = windowLayout.horizontalPadding,
@@ -208,9 +321,18 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        items(visibleItems, key = { "${it.media_type}:${it.path_word}" }) { item ->
+                        itemsIndexed(
+                            items = visibleItems,
+                            key = { _, item -> "${item.media_type}:${item.path_word}" },
+                            contentType = { _, _ -> "shelf_grid_card" },
+                        ) { _, item ->
                             val badge = if (activeType == null && !hideMediaHub) {
                                 MediaType.fromValue(item.media_type).label
+                            } else {
+                                null
+                            }
+                            val sharedKey = if (item.media_type == MediaType.COMIC.value) {
+                                "bookshelf:${item.media_type}:${item.path_word}"
                             } else {
                                 null
                             }
@@ -219,57 +341,102 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                                 coverUrl = item.cover,
                                 subtitle = item.last_chapter_name.ifBlank { item.author },
                                 badge = badge,
-                                onClick = { openItem(item) },
-                                onLongClick = { pendingRemove = item },
-                            )
-                        }
-                    }
-                } else if (isTablet) {
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 320.dp),
-                        contentPadding = PaddingValues(
-                            start = windowLayout.horizontalPadding,
-                            end = windowLayout.horizontalPadding,
-                            top = topBarHeight + CmSpace.sm,
-                            bottom = bottomPadding + CmSpace.lg,
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy(windowLayout.gridSpacing),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        items(visibleItems, key = { "${it.media_type}:${it.path_word}" }) { item ->
-                            CopyMangaListItemCard(
-                                title = item.title,
-                                coverUrl = item.cover,
-                                subtitle = item.author,
-                                meta = item.last_chapter_name.takeIf { it.isNotBlank() },
-                                badge = MediaType.fromValue(item.media_type).label,
-                                onClick = { openItem(item) },
-                                onLongClick = { pendingRemove = item },
+                                coverSharedElementKey = sharedKey,
+                                onClick = { openDetail(item) },
+                                onLongClick = { actionItem = item },
+                                modifier = Modifier.animateItem(
+                                    cmItemFadeSpec(reducedMotion),
+                                    cmItemPlacementSpec(reducedMotion),
+                                    cmItemFadeSpec(reducedMotion),
+                                ),
                             )
                         }
                     }
                 } else {
-                    LazyColumn(
-                        contentPadding = PaddingValues(
-                            start = CmSpace.md,
-                            end = CmSpace.md,
-                            top = topBarHeight + CmSpace.sm,
-                            bottom = bottomPadding + CmSpace.lg,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        items(visibleItems, key = { "${it.media_type}:${it.path_word}" }) { item ->
-                            CopyMangaListItemCard(
-                                title = item.title,
-                                coverUrl = item.cover,
-                                subtitle = item.author,
-                                meta = item.last_chapter_name.takeIf { it.isNotBlank() },
-                                badge = MediaType.fromValue(item.media_type).label,
-                                onClick = { openItem(item) },
-                                onLongClick = { pendingRemove = item },
-                            )
+                    // Tablet wide list uses multi-column list cards via adaptive grid when tablet.
+                    if (isTablet) {
+                        LazyVerticalGrid(
+                            state = gridState,
+                            columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(minSize = 320.dp),
+                            contentPadding = PaddingValues(
+                                start = windowLayout.horizontalPadding,
+                                end = windowLayout.horizontalPadding,
+                                top = topBarHeight + CmSpace.sm,
+                                bottom = bottomPadding + CmSpace.lg,
+                            ),
+                            horizontalArrangement = Arrangement.spacedBy(windowLayout.gridSpacing),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            itemsIndexed(
+                                items = visibleItems,
+                                key = { _, item -> "${item.media_type}:${item.path_word}" },
+                                contentType = { _, _ -> "shelf_tablet_row" },
+                            ) { _, item ->
+                                CopyMangaListItemCard(
+                                    title = item.title,
+                                    coverUrl = item.cover,
+                                    subtitle = item.author,
+                                    meta = item.last_chapter_name.takeIf { it.isNotBlank() },
+                                    badge = MediaType.fromValue(item.media_type).label,
+                                    onClick = { openDetail(item) },
+                                    onLongClick = { actionItem = item },
+                                    modifier = Modifier.animateItem(
+                                        cmItemFadeSpec(reducedMotion),
+                                        cmItemPlacementSpec(reducedMotion),
+                                        cmItemFadeSpec(reducedMotion),
+                                    ),
+                                    trailingContent = {
+                                        CmIconButton(
+                                            icon = Icons.Rounded.MoreVert,
+                                            contentDescription = "作品操作",
+                                            onClick = { actionItem = item },
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    } else {
+                        LazyColumn(
+                            state = listState,
+                            contentPadding = PaddingValues(
+                                start = windowLayout.horizontalPadding,
+                                end = windowLayout.horizontalPadding,
+                                top = topBarHeight + CmSpace.sm,
+                                bottom = bottomPadding + CmSpace.lg,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            itemsIndexed(
+                                items = visibleItems,
+                                key = { _, item -> "${item.media_type}:${item.path_word}" },
+                                contentType = { _, _ -> "shelf_list_row" },
+                            ) { _, item ->
+                                CopyMangaListItemCard(
+                                    title = item.title,
+                                    coverUrl = item.cover,
+                                    subtitle = item.author,
+                                    meta = item.last_chapter_name.takeIf { it.isNotBlank() },
+                                    badge = MediaType.fromValue(item.media_type).label,
+                                    onClick = { openDetail(item) },
+                                    onLongClick = { actionItem = item },
+                                    modifier = Modifier.animateItem(
+                                        cmItemFadeSpec(reducedMotion),
+                                        cmItemPlacementSpec(reducedMotion),
+                                        cmItemFadeSpec(reducedMotion),
+                                    ),
+                                    trailingContent = {
+                                        CmIconButton(
+                                            icon = Icons.Rounded.MoreVert,
+                                            contentDescription = "作品操作",
+                                            onClick = { actionItem = item },
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -277,87 +444,110 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
 
             CmGlassTopBar(
                 hazeState = tabHazeState,
-                onHeightChanged = { topBarHeight = it },
+                onHeightChanged = { if (it > 0.dp) topBarHeight = it },
                 modifier = Modifier.align(Alignment.TopCenter),
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = CmSpace.md, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                        .padding(horizontal = CmSpace.md, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(
-                            text = if (visibleItems.isNotEmpty()) "书架 (${visibleItems.size})" else "书架",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (allItems.isNotEmpty()) "书架 (${visibleItems.size}/${allItems.size})" else "书架",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                            )
+                        }
+                        CmIconButton(
+                            icon = Icons.Rounded.FolderOpen,
+                            contentDescription = "分组管理",
+                            onClick = { showCategoryManager = true },
                         )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            CmGlassIconButton(
-                                onClick = {
-                                    searchExpanded = !searchExpanded
-                                    if (!searchExpanded) query = ""
-                                },
-                                hazeState = tabHazeState,
-                                size = 36.dp,
+                        Box {
+                            CmIconButton(
+                                icon = Icons.Rounded.Sort,
+                                contentDescription = "书架排序：${sortMode.label}",
+                                onClick = { sortMenuOpen = true },
+                            )
+                            DropdownMenu(
+                                expanded = sortMenuOpen,
+                                onDismissRequest = { sortMenuOpen = false },
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Search,
-                                    contentDescription = "搜索书架",
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            CmGlassIconButton(
-                                onClick = { isGrid = !isGrid },
-                                hazeState = tabHazeState,
-                                size = 36.dp,
-                            ) {
-                                Icon(
-                                    imageVector = if (!isGrid) Icons.Rounded.GridView else Icons.Rounded.ViewAgenda,
-                                    contentDescription = if (!isGrid) "切换网格视图" else "切换列表视图",
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            CmGlassIconButton(
-                                onClick = { navigator.push(CloudBookshelfScreen(isHistoryMode = false)) },
-                                hazeState = tabHazeState,
-                                size = 36.dp,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.CloudDone,
-                                    contentDescription = "云端书架",
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                                BookshelfSortMode.entries.forEach { mode ->
+                                    DropdownMenuItem(
+                                        text = { Text(mode.label) },
+                                        onClick = {
+                                            sortMode = mode
+                                            sortMenuOpen = false
+                                        },
+                                        trailingIcon = if (sortMode == mode) {
+                                            { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                                        } else {
+                                            null
+                                        },
+                                    )
+                                }
                             }
                         }
+                        CmIconButton(
+                            icon = Icons.Rounded.Search,
+                            contentDescription = if (searchExpanded) "收起书架搜索" else "搜索书架",
+                            onClick = {
+                                searchExpanded = !searchExpanded
+                                if (!searchExpanded) {
+                                    query = ""
+                                    keyboardController?.hide()
+                                }
+                            },
+                            tint = if (searchExpanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        )
+                        CopyMangaViewModeToggleButton(
+                            isListMode = !isGrid,
+                            onToggle = { isGrid = !isGrid },
+                        )
+                        CmIconButton(
+                            icon = Icons.Rounded.CloudDone,
+                            contentDescription = "云端书架",
+                            onClick = { navigator.pushOnce(CloudBookshelfScreen(isHistoryMode = false)) },
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
                     }
 
-                    if (searchExpanded) {
+                    AnimatedVisibility(
+                        visible = searchExpanded,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut(),
+                    ) {
                         OutlinedTextField(
                             value = query,
                             onValueChange = { query = it },
-                            placeholder = { Text("筛选本地书架标题或作者...") },
+                            placeholder = { Text("筛选书架标题或作者…") },
                             singleLine = true,
-                            shape = CircleShape,
+                            shape = RoundedCornerShape(CmRadius.md),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = { keyboardController?.hide() }),
                             trailingIcon = {
                                 if (query.isNotEmpty()) {
-                                    IconButton(onClick = { query = "" }) {
-                                        Icon(Icons.Rounded.Clear, contentDescription = "清空")
-                                    }
+                                    CmIconButton(
+                                        icon = Icons.Rounded.Clear,
+                                        contentDescription = "清空筛选词",
+                                        onClick = { query = "" },
+                                        visualSize = 34.dp,
+                                        iconSize = 18.dp,
+                                    )
                                 }
                             },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
                         )
                     }
 
@@ -369,39 +559,431 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                             scrollable = true,
                         )
                     }
+
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(vertical = 2.dp),
+                        modifier = Modifier.heightIn(min = 52.dp),
+                    ) {
+                        item(key = "cat_all") {
+                            CmChip(
+                                label = "全部分组",
+                                selected = selectedCategoryId == null,
+                                onClick = { selectedCategoryId = null },
+                            )
+                        }
+                        item(key = "cat_uncategorized") {
+                            CmChip(
+                                label = "未分组",
+                                selected = selectedCategoryId == 0L,
+                                onClick = { selectedCategoryId = 0L },
+                            )
+                        }
+                        itemsIndexed(categories, key = { _, cat -> cat.id }, contentType = { _, _ -> "cat_chip" }) { _, cat ->
+                            CmChip(
+                                label = cat.name,
+                                selected = selectedCategoryId == cat.id,
+                                onClick = { selectedCategoryId = cat.id },
+                            )
+                        }
+                    }
                 }
             }
         }
 
-        val itemToRemove = pendingRemove
-        if (itemToRemove != null) {
-            AlertDialog(
-                onDismissRequest = { pendingRemove = null },
-                title = { Text("移出书架", fontWeight = FontWeight.Bold) },
-                text = { Text("确定将《${itemToRemove.title}》从本地书架移除吗？") },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            scope.launch {
-                                bookshelfRepo.setFavorite(
-                                    type = MediaType.fromValue(itemToRemove.media_type),
-                                    pathWord = itemToRemove.path_word,
-                                    favorite = false,
-                                )
-                                context.toast("已移出书架")
-                            }
-                            pendingRemove = null
-                        },
-                    ) {
-                        Text("移除")
+        // Item action sheet (long press OR overflow More button)
+        val currentActionItem = actionItem
+        if (currentActionItem != null) {
+            BookshelfItemActionSheet(
+                item = currentActionItem,
+                historyRepo = historyRepo,
+                onDismiss = { actionItem = null },
+                onOpenDetail = { openDetail(it) },
+                onContinueHistory = { entry ->
+                    ReaderEntry.launch(
+                        context,
+                        ReaderEntry.LaunchParams(
+                            comicPathWord = entry.path_word,
+                            comicTitle = entry.title.ifBlank { entry.path_word },
+                            comicCover = entry.cover,
+                            chapterUuid = entry.item_id,
+                            chapterName = entry.item_name,
+                            startPage = resolveHistoryResumeStartPage(entry.position_value, entry.total_value),
+                        ),
+                    )
+                },
+                onMoveCategory = { item ->
+                    moveCategoryItem = item
+                },
+                onRemove = { removeWithUndo(it) },
+            )
+        }
+
+        val itemToMove = moveCategoryItem
+        if (itemToMove != null) {
+            val type = MediaType.fromValue(itemToMove.media_type)
+            val moveOptions = listOf(
+                CmSheetOption(value = 0L, label = "未分组", description = "移出所有自定义分组"),
+            ) + categories.map { CmSheetOption(value = it.id, label = it.name) }
+            CmOptionPickerSheet(
+                title = "移动到分组",
+                subtitle = itemToMove.title,
+                options = moveOptions,
+                selected = itemToMove.category_id,
+                onSelect = { targetId ->
+                    scope.launch {
+                        bookshelfRepo.setCategory(type = type, pathWord = itemToMove.path_word, categoryId = targetId)
+                        feedback.show("已移动到目标分组")
                     }
                 },
-                dismissButton = {
-                    TextButton(onClick = { pendingRemove = null }) {
-                        Text("取消")
-                    }
+                onDismiss = { moveCategoryItem = null },
+            )
+        }
+
+        if (showCategoryManager) {
+            BookshelfCategoryManagerSheet(
+                categories = categories,
+                shelfItems = allItems,
+                bookshelfRepo = bookshelfRepo,
+                onDismiss = { showCategoryManager = false },
+            )
+        }
+
+    }
+}
+
+@Composable
+private fun BookshelfItemActionSheet(
+    item: Bookshelf_item,
+    historyRepo: HistoryRepository,
+    onDismiss: () -> Unit,
+    onOpenDetail: (Bookshelf_item) -> Unit,
+    onContinueHistory: (Media_history) -> Unit,
+    onMoveCategory: (Bookshelf_item) -> Unit,
+    onRemove: (Bookshelf_item) -> Unit,
+) {
+    val isComic = item.media_type == MediaType.COMIC.value
+    var history by remember(item.media_type, item.path_word) {
+        mutableStateOf<Media_history?>(null)
+    }
+    LaunchedEffect(item.media_type, item.path_word) {
+        if (isComic) {
+            history = runCatching {
+                historyRepo.getItem(MediaType.COMIC, item.path_word)
+            }.getOrNull()
+        }
+    }
+
+    CmAdaptiveSheet(onDismissRequest = onDismiss) {
+        val closeSheet = LocalCmSheetClose.current
+        val typeLabel = MediaType.fromValue(item.media_type).label
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = CmSpace.lg, vertical = CmSpace.md),
+            verticalArrangement = Arrangement.spacedBy(CmSpace.xs),
+        ) {
+            Text(
+                text = item.title.ifBlank { item.path_word },
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = listOfNotNull(typeLabel, item.author.takeIf { it.isNotBlank() }).joinToString(" · "),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(CmSpace.xs))
+
+            ActionSheetRow(
+                label = "查看作品详情",
+                icon = { Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary) },
+                onClick = {
+                    closeSheet()
+                    onOpenDetail(item)
+                },
+            )
+            if (isComic && history != null && history!!.item_id.isNotBlank()) {
+                val h = history!!
+                ActionSheetRow(
+                    label = "继续阅读 · ${h.item_name.ifBlank { "上次进度" }}",
+                    icon = { Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary) },
+                    onClick = {
+                        closeSheet()
+                        onContinueHistory(h)
+                    },
+                )
+            }
+            ActionSheetRow(
+                label = "移动到分组",
+                subtitle = null,
+                icon = { Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary) },
+                onClick = {
+                    closeSheet()
+                    onMoveCategory(item)
+                },
+            )
+            ActionSheetRow(
+                label = "移出书架（可撤销）",
+                subtitle = "保留分组与历史记录，可通过撤销恢复收藏",
+                icon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error) },
+                labelColor = MaterialTheme.colorScheme.error,
+                onClick = {
+                    closeSheet()
+                    onRemove(item)
                 },
             )
         }
+    }
+}
+
+@Composable
+private fun ActionSheetRow(
+    label: String,
+    icon: @Composable () -> Unit,
+    onClick: () -> Unit,
+    subtitle: String? = null,
+    labelColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clip(RoundedCornerShape(CmRadius.md))
+            .cmPressable(onClick = onClick)
+            .padding(horizontal = CmSpace.md, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(CmSpace.md),
+    ) {
+        icon()
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = labelColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BookshelfCategoryManagerSheet(
+    categories: List<app.copymanga.core.data.db.Bookshelf_category>,
+    shelfItems: List<Bookshelf_item>,
+    bookshelfRepo: BookshelfRepository,
+    onDismiss: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val feedback = LocalCmFeedback.current
+    var newName by remember { mutableStateOf("") }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    var renameTarget by remember { mutableStateOf<Long?>(null) }
+    var renameValue by remember { mutableStateOf("") }
+    var renameError by remember { mutableStateOf<String?>(null) }
+    var confirmDelete by remember { mutableStateOf<Pair<Long, String>?>(null) }
+
+    val existingNames = remember(categories) { categories.map { it.name } }
+
+    CmAdaptiveSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = CmSpace.lg),
+            verticalArrangement = Arrangement.spacedBy(CmSpace.sm),
+        ) {
+            Text(
+                text = "书架分组管理",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = "共 ${categories.size} 个分组；删除分组不会移除作品收藏。",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = {
+                        newName = it
+                        errorMsg = null
+                    },
+                    placeholder = { Text("新分组名称（最多 12 字）") },
+                    singleLine = true,
+                    isError = errorMsg != null,
+                    shape = RoundedCornerShape(CmRadius.md),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            if (categories.size >= MAX_CATEGORY_COUNT) {
+                                errorMsg = "分组数量已达上限（$MAX_CATEGORY_COUNT 个）"
+                            } else {
+                                errorMsg = validateCategoryName(newName, existingNames)
+                            }
+                            if (errorMsg == null) {
+                                val clean = newName.trim()
+                                newName = ""
+                                scope.launch {
+                                    bookshelfRepo.createCategory(clean, sortOrder = (categories.size + 1).toLong())
+                                    feedback.show("已新建分组「$clean」")
+                                }
+                            }
+                        },
+                    ),
+                    modifier = Modifier.weight(1f),
+                )
+                CmIconButton(
+                    icon = Icons.Rounded.Add,
+                    contentDescription = "新建分组",
+                    onClick = {
+                        if (categories.size >= MAX_CATEGORY_COUNT) {
+                            errorMsg = "分组数量已达上限（$MAX_CATEGORY_COUNT 个）"
+                            return@CmIconButton
+                        }
+                        errorMsg = validateCategoryName(newName, existingNames)
+                        if (errorMsg == null) {
+                            val clean = newName.trim()
+                            newName = ""
+                            scope.launch {
+                                bookshelfRepo.createCategory(clean, sortOrder = (categories.size + 1).toLong())
+                                feedback.show("已新建分组「$clean」")
+                            }
+                        }
+                    },
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+            AnimatedVisibility(visible = errorMsg != null) {
+                Text(
+                    text = errorMsg.orEmpty(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(bottom = CmSpace.lg),
+            ) {
+                itemsIndexed(categories, key = { _, cat -> cat.id }, contentType = { _, _ -> "category_manage_item" }) { _, cat ->
+                    val count = shelfItems.count { it.category_id == cat.id }
+                    CmSurfaceCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = CmSpace.md, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = cat.name,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "$count 部作品",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            CmIconButton(
+                                icon = Icons.Rounded.Edit,
+                                contentDescription = "重命名分组 ${cat.name}",
+                                onClick = {
+                                    renameTarget = cat.id
+                                    renameValue = cat.name
+                                    renameError = null
+                                },
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            CmIconButton(
+                                icon = Icons.Rounded.DeleteOutline,
+                                contentDescription = "删除分组 ${cat.name}",
+                                onClick = { confirmDelete = cat.id to cat.name },
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val renamingId = renameTarget
+    if (renamingId != null) {
+        val cat = categories.firstOrNull { it.id == renamingId }
+        CmAdaptiveFormSheet(
+            title = "重命名分组",
+            subtitle = cat?.name,
+            confirmText = "保存",
+            confirmEnabled = validateCategoryName(renameValue, existingNames, cat?.name) == null,
+            onConfirm = {
+                val err = validateCategoryName(renameValue, existingNames, cat?.name)
+                if (err != null) {
+                    renameError = err
+                } else {
+                    val clean = renameValue.trim()
+                    scope.launch {
+                        bookshelfRepo.renameCategory(renamingId, clean)
+                        feedback.show("分组已改名为「$clean」")
+                    }
+                }
+            },
+            onDismiss = { renameTarget = null },
+        ) {
+            CmFormSection(title = "分组名称") {
+                OutlinedTextField(
+                    value = renameValue,
+                    onValueChange = {
+                        renameValue = it
+                        renameError = null
+                    },
+                    singleLine = true,
+                    isError = renameError != null,
+                    supportingText = if (renameError != null) ({ Text(renameError.orEmpty()) }) else null,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+
+    val delPair = confirmDelete
+    if (delPair != null) {
+        CmConfirmDialog(
+            title = "删除分组「${delPair.second}」",
+            text = "作品会保留在「全部分组」书架中并移回「未分组」，不会移除收藏。",
+            confirmText = "删除分组",
+            destructive = true,
+            onConfirm = {
+                scope.launch {
+                    bookshelfRepo.deleteCategory(delPair.first)
+                    feedback.show("已删除分组「${delPair.second}」")
+                }
+                confirmDelete = null
+            },
+            onDismiss = { confirmDelete = null },
+        )
     }
 }

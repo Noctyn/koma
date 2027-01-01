@@ -114,43 +114,43 @@ internal fun FeaturedComicGridCard(
     CopyMangaCoverCard(
         title = comic.name,
         coverUrl = comic.cover,
-        badge = if (showChapterBadge) comic.lastChapterName?.takeIf(String::isNotBlank) else null,
+        badge = if (showPopularity) {
+            heat?.let { "人气 ${formatPopularCount(it)}" }
+        } else if (showChapterBadge) {
+            comic.lastChapterName?.takeIf(String::isNotBlank)
+        } else {
+            null
+        },
         onClick = onClick,
         modifier = modifier,
         coverSharedElementKey = sharedElementKey,
         metaContent = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                val leftText = author ?: date ?: ""
-                if (leftText.isNotBlank()) {
-                    Text(
-                        text = leftText,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = if (heat != null) Modifier.weight(1f, fill = false) else Modifier,
-                    )
-                }
-                if (heat != null) {
+            if (showPopularity) {
+                Text(
+                    text = author.orEmpty(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    val leftText = author ?: date ?: ""
                     if (leftText.isNotBlank()) {
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = leftText,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
                     }
-                    Icon(
-                        imageVector = Icons.Rounded.LocalFireDepartment,
-                        contentDescription = null,
-                        tint = cm.flame,
-                        modifier = Modifier.size(11.dp),
-                    )
-                    Text(
-                        text = formatPopularCount(heat),
-                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
                 }
             }
         },

@@ -38,12 +38,14 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.ScreenLockPortrait
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VideoLibrary
@@ -81,10 +83,12 @@ import app.copymanga.client.ui.download.DownloadQueueScreen
 import app.copymanga.client.ui.history.HistoryScreen
 import app.copymanga.client.ui.profile.CloudBookshelfScreen
 import app.copymanga.client.ui.profile.CopyMangaAuthScreen
-import app.copymanga.client.ui.profile.FeedbackScreen
 import app.copymanga.client.ui.profile.LineSettingsScreen
 import app.copymanga.client.ui.profile.ProfileEditScreen
+import app.copymanga.client.util.AppReleaseInfo
+import app.copymanga.client.util.AppUpdateCheckResult
 import app.copymanga.client.util.CmCenteredPane
+import app.copymanga.client.util.checkLatestAppUpdate
 import app.copymanga.client.util.CmScreen
 import app.copymanga.client.util.collectAsState
 import app.copymanga.client.util.koinGet
@@ -150,6 +154,7 @@ class SettingsScreen(
         val autoHideBottomBar by prefs.autoHideBottomBar().collectAsState()
         val hideMediaHub by prefs.hideMediaHub().collectAsState()
         val autoSync by prefs.autoSyncCloudBookshelf().collectAsState()
+        val autoCheckUpdate by prefs.autoCheckUpdate().collectAsState()
         val activeHost by prefs.apiHost().collectAsState()
         val imageQuality by prefs.imageQuality().collectAsState()
         val useWebp by prefs.useWebp().collectAsState()
@@ -175,6 +180,10 @@ class SettingsScreen(
         var showOrientationDialog by remember { mutableStateOf(false) }
         var showPrivacySheet by remember { mutableStateOf(false) }
         var isClearingCache by remember { mutableStateOf(false) }
+        var isCheckingUpdate by remember { mutableStateOf(false) }
+        var manualUpdateRelease by remember { mutableStateOf<AppReleaseInfo?>(null) }
+        var manualUpdateError by remember { mutableStateOf<String?>(null) }
+        val updateCheckingTrailing: @Composable () -> Unit = { CmLoading(size = 20.dp) }
         var offlineSummary by remember { mutableStateOf<Pair<Int, Long>?>(null) }
 
         LaunchedEffect(Unit) {
@@ -413,10 +422,72 @@ class SettingsScreen(
                     onClick = { feedback.show("格间 Koma v${BuildConfig.VERSION_NAME}") },
                 )
                 item(
-                    icon = Icons.Rounded.Person,
+                    icon = Icons.Rounded.SystemUpdate,
+                    title = "检查更新",
+                    subtitle = if (isCheckingUpdate) "正在连接 GitHub 检查新版本…" else "在 GitHub Releases 检查最新正式版",
+                    enabled = !isCheckingUpdate,
+                    trailing = if (isCheckingUpdate) updateCheckingTrailing else null,
+                    onClick = {
+                        if (!isCheckingUpdate) {
+                            scope.launch {
+                                isCheckingUpdate = true
+                                val result = checkLatestAppUpdate(BuildConfig.VERSION_NAME)
+                                isCheckingUpdate = false
+                                when (result) {
+                                    is AppUpdateCheckResult.UpToDate -> {
+                                        feedback.show("当前已是最新版本（v${BuildConfig.VERSION_NAME}）")
+                                    }
+                                    is AppUpdateCheckResult.NewVersion -> {
+                                        manualUpdateRelease = result.release
+                                    }
+                                    is AppUpdateCheckResult.Failed -> {
+                                        manualUpdateError = result.message
+                                    }
+                                }
+                            }
+                        }
+                    },
+                )
+                switchItem(
+                    icon = Icons.Rounded.Sync,
+                    title = "自动检查更新",
+                    subtitle = "启动时静默检查新版本（仅正式版生效，忽略后不再提醒）",
+                    checked = autoCheckUpdate,
+                    onCheckedChange = { prefs.autoCheckUpdate().set(it) },
+                )
+                item(
+                    icon = Icons.Rounded.OpenInNew,
+                    title = "GitHub 仓库",
+                    subtitle = "github.com/Noctyn/koma",
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse("https://github.com/Noctyn/koma"),
+                                ),
+                            )
+                        }.onFailure {
+                            feedback.show("无法打开浏览器，请手动访问 github.com/Noctyn/koma")
+                        }
+                    },
+                )
+                item(
+                    icon = Icons.Rounded.OpenInNew,
                     title = "意见反馈",
-                    subtitle = "提交问题反馈与功能建议",
-                    onClick = { navigator.pushOnce(FeedbackScreen()) },
+                    subtitle = "在 GitHub Issues 提交问题或建议",
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse("https://github.com/Noctyn/koma/issues"),
+                                ),
+                            )
+                        }.onFailure {
+                            feedback.show("无法打开浏览器，请访问 github.com/Noctyn/koma/issues")
+                        }
+                    },
                 )
                 item(
                     icon = Icons.Rounded.Lock,
@@ -719,6 +790,22 @@ class SettingsScreen(
                     }
                 }
             }
+        }
+        manualUpdateRelease?.let { release ->
+            AppReleaseUpdateDialog(
+                release = release,
+                currentVersion = BuildConfig.VERSION_NAME,
+                isAutoCheck = false,
+                onDismiss = { manualUpdateRelease = null },
+                onIgnoreVersion = { tag -> prefs.ignoredUpdateTag().set(tag) },
+            )
+        }
+
+        manualUpdateError?.let { errMsg ->
+            AppUpdateFailureDialog(
+                message = errMsg,
+                onDismiss = { manualUpdateError = null },
+            )
         }
     }
 

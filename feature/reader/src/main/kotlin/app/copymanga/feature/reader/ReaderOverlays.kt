@@ -609,7 +609,7 @@ fun ReaderSettingsSheet(
                                         }
                                     }
                                     AnimatedVisibility(visible = snapshot.doublePageMode != DoublePageMode.OFF) {
-                                        SettingSwitchRow("封面单页偏移（对齐日漫双页跨图）", snapshot.shiftDoublePage, onToggleShiftDoublePage)
+                                        SettingSwitchRow("位移一页（错开奇偶配对，对齐书页中缝）", snapshot.shiftDoublePage, onToggleShiftDoublePage)
                                     }
                                     SettingSwitchRow("宽图自动拆分双页（动态插页）", snapshot.dualPageSplit, onToggleDualPageSplit)
                                     AnimatedVisibility(visible = snapshot.dualPageSplit) {

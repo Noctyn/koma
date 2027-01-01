@@ -1,20 +1,27 @@
 package app.copymanga.client.ui.discover
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -23,19 +30,21 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -53,6 +62,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -93,6 +104,7 @@ import app.copymanga.core.design.LocalCmFeedback
 import app.copymanga.core.design.LocalCmReducedMotion
 import app.copymanga.core.design.LocalCmWindowLayout
 import app.copymanga.core.design.cm
+import app.copymanga.core.design.cmIsDark
 import app.copymanga.core.design.cmItemFadeSpec
 import app.copymanga.core.design.cmItemPlacementSpec
 import app.copymanga.core.design.cmPressable
@@ -185,250 +197,416 @@ class CopyMangaSearchScreen(
             }
         }
 
+        val topBarBg = if (MaterialTheme.cmIsDark) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.background
+        val fieldBg = if (MaterialTheme.cmIsDark) {
+            MaterialTheme.colorScheme.background
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLowest
+        }
+        val fieldBorder = if (MaterialTheme.cmIsDark) Color.Transparent else cm.cardBorder
+
         Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 CmCenteredPane(
                     maxWidth = 960.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.background)
+                        .background(topBarBg)
                         .statusBarsPadding(),
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 6.dp, bottom = 6.dp),
+                            .padding(top = 6.dp, bottom = 10.dp),
                     ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        CmIconButton(
-                            icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "返回",
-                            onClick = { navigator.pop() },
-                        )
-                        OutlinedTextField(
-                            value = state.query,
-                            onValueChange = screenModel::onQueryChange,
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .focusRequester(focusRequester),
-                            singleLine = true,
-                            shape = CircleShape,
-                            placeholder = {
-                                Text(
-                                    text = searchPlaceholder,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Search,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            },
-                            trailingIcon = if (state.query.isNotEmpty()) {
-                                {
-                                    CmIconButton(
-                                        icon = Icons.Rounded.Clear,
-                                        contentDescription = "清空搜索词并返回历史",
-                                        onClick = screenModel::clearQuery,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        visualSize = 34.dp,
-                                        iconSize = 18.dp,
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                            colors = OutlinedTextFieldDefaults.colors(
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                unfocusedBorderColor = cm.cardBorder,
-                                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            ),
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                color = MaterialTheme.colorScheme.onSurface,
-                            ),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(
-                                onSearch = {
-                                    keyboardController?.hide()
-                                    screenModel.search(reset = true)
-                                },
-                            ),
-                        )
-                        if (state.hasSearched) {
-                            CopyMangaViewModeToggleButton(
-                                isListMode = isListMode,
-                                onToggle = { isListMode = !isListMode },
-                            )
-                        } else {
+                                .fillMaxWidth()
+                                .padding(horizontal = windowLayout.horizontalPadding)
+                                .heightIn(min = 48.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
                             CmIconButton(
-                                icon = Icons.Rounded.Search,
-                                contentDescription = "搜索",
-                                onClick = {
-                                    keyboardController?.hide()
-                                    screenModel.search(reset = true)
-                                },
-                                tint = MaterialTheme.colorScheme.primary,
+                                icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "返回",
+                                onClick = { navigator.pop() },
+                                visualSize = 38.dp,
+                            )
+                            val fieldInteraction = remember { MutableInteractionSource() }
+                            val fieldFocused by fieldInteraction.collectIsFocusedAsState()
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp),
+                                shape = CircleShape,
+                                color = fieldBg,
+                                border = BorderStroke(
+                                    width = if (fieldFocused) 1.dp else 0.5.dp,
+                                    color = when {
+                                        fieldFocused -> MaterialTheme.colorScheme.primary
+                                        else -> fieldBorder
+                                    },
+                                ),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(start = 4.dp, end = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .cmPressable(
+                                                enabled = state.query.isNotBlank(),
+                                                onClick = {
+                                                    keyboardController?.hide()
+                                                    screenModel.search(reset = true)
+                                                },
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Search,
+                                            contentDescription = "开始搜索",
+                                            tint = if (fieldFocused || state.query.isNotBlank()) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            modifier = Modifier.size(19.dp),
+                                        )
+                                    }
+                                    Spacer(Modifier.width(6.dp))
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        if (state.query.isEmpty()) {
+                                            Text(
+                                                text = searchPlaceholder,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        BasicTextField(
+                                            value = state.query,
+                                            onValueChange = screenModel::onQueryChange,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .focusRequester(focusRequester),
+                                            singleLine = true,
+                                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                            ),
+                                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                            interactionSource = fieldInteraction,
+                                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                            keyboardActions = KeyboardActions(
+                                                onSearch = {
+                                                    keyboardController?.hide()
+                                                    screenModel.search(reset = true)
+                                                },
+                                            ),
+                                        )
+                                    }
+                                    if (state.query.isNotEmpty()) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .clip(CircleShape)
+                                                .cmPressable(onClick = screenModel::clearQuery),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = "清空搜索词并返回历史",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    } else {
+                                        Spacer(Modifier.width(10.dp))
+                                    }
+                                }
+                            }
+                        }
+
+                        if (!hideMediaHub) {
+                            CmSegmentedTabs(
+                                tabs = CopyMangaSearchCategory.entries.map { it.label },
+                                selectedIndex = state.category.ordinal,
+                                onSelect = { screenModel.selectCategory(CopyMangaSearchCategory.entries[it]) },
+                                modifier = Modifier
+                                    .padding(horizontal = windowLayout.horizontalPadding)
+                                    .padding(top = 8.dp)
+                                    .widthIn(max = 440.dp)
+                                    .fillMaxWidth(),
                             )
                         }
-                    }
-
-                    if (!hideMediaHub) {
-                        CmSegmentedTabs(
-                            tabs = CopyMangaSearchCategory.entries.map { it.label },
-                            selectedIndex = state.category.ordinal,
-                            onSelect = { screenModel.selectCategory(CopyMangaSearchCategory.entries[it]) },
-                            modifier = Modifier.padding(horizontal = CmSpace.md),
-                        )
-                    }
                     }
                 }
             },
         ) { padding ->
             CmCenteredPane(maxWidth = 960.dp, modifier = Modifier.fillMaxSize().padding(padding)) {
                 Column(modifier = Modifier.fillMaxSize()) {
-                if (state.category == CopyMangaSearchCategory.COMIC) {
-                    FlowRow(
-                        modifier = Modifier.padding(horizontal = CmSpace.md, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        qTypes.forEach { (key, label) ->
-                            CmChip(
-                                label = label,
-                                selected = state.qType == key,
-                                onClick = { screenModel.selectQType(key) },
-                            )
+                    if (state.category == CopyMangaSearchCategory.COMIC) {
+                        FlowRow(
+                            modifier = Modifier
+                                .padding(horizontal = windowLayout.horizontalPadding)
+                                .padding(top = 10.dp, bottom = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            qTypes.forEach { (key, label) ->
+                                CmChip(
+                                    label = label,
+                                    selected = state.qType == key,
+                                    onClick = { screenModel.selectQType(key) },
+                                )
+                            }
                         }
+                    } else {
+                        Spacer(Modifier.height(8.dp))
                     }
-                }
 
-                if (state.hasSearched && state.isQueryDirty && state.query.isNotBlank()) {
-                    val dirtyKeyword = state.query.trim().take(24)
-                    Surface(
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(CmRadius.md),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = CmSpace.md, vertical = 4.dp)
-                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(CmRadius.md))
-                            .cmPressable(onClick = {
-                                keyboardController?.hide()
-                                screenModel.search(reset = true)
-                            }),
-                    ) {
+                    if (state.hasSearched) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .padding(horizontal = 14.dp),
+                                .padding(horizontal = windowLayout.horizontalPadding)
+                                .padding(top = 4.dp, bottom = 4.dp)
+                                .heightIn(min = 40.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(18.dp),
-                            )
+                            val countText = when {
+                                state.isLoading && state.currentResultSize() == 0 -> "正在搜索…"
+                                state.error != null && state.currentResultSize() == 0 -> "加载失败"
+                                else -> "共 ${state.total} 条${state.category.label}结果"
+                            }
                             Text(
-                                text = "搜索「$dirtyKeyword」",
+                                text = "「${state.lastSearchedQuery}」 · $countText",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
+                            CopyMangaViewModeToggleButton(
+                                isListMode = isListMode,
+                                onToggle = { isListMode = !isListMode },
+                            )
                         }
-                    }
-                }
 
-                if (state.hasSearched && !state.isLoading && state.error == null && state.total > 0) {
-                    Text(
-                        text = "「${state.lastSearchedQuery}」共找到 ${state.total} 条${state.category.label}结果",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = CmSpace.md, vertical = 4.dp),
-                    )
-                }
-
-                if (!state.hasSearched) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(CmSpace.md),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        if (state.history.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
+                        if (state.isQueryDirty && state.query.isNotBlank()) {
+                            val dirtyKeyword = state.query.trim().take(24)
+                            Surface(
+                                shape = RoundedCornerShape(CmRadius.md),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = windowLayout.horizontalPadding)
+                                    .padding(bottom = 6.dp)
+                                    .clip(RoundedCornerShape(CmRadius.md))
+                                    .cmPressable(onClick = {
+                                        keyboardController?.hide()
+                                        screenModel.search(reset = true)
+                                    }),
                             ) {
-                                Text(
-                                    text = "最近搜索",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                )
-                                CmIconButton(
-                                    icon = Icons.Rounded.DeleteOutline,
-                                    contentDescription = "清空搜索历史（可撤销）",
-                                    onClick = {
-                                        val snapshot = state.history
-                                        screenModel.clearHistory()
-                                        feedback.show(
-                                            message = "已清空搜索历史",
-                                            actionLabel = "撤销",
-                                            onAction = { screenModel.restoreHistory(snapshot) },
-                                        )
-                                    },
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                state.history.forEach { term ->
-                                    CmChip(
-                                        label = term,
-                                        selected = false,
-                                        leadingIcon = Icons.Rounded.History,
-                                        onClick = {
-                                            screenModel.onQueryChange(term)
-                                            screenModel.search(reset = true)
-                                        },
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 40.dp)
+                                        .padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        text = "搜索「$dirtyKeyword」",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        text = "点击更新",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
                                     )
                                 }
                             }
-                        } else {
-                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                CopyMangaEmptyView(
-                                    message = if (hideMediaHub) "输入关键词搜索漫画、作者与汉化组" else "输入关键词即可搜索全站内容",
-                                )
-                            }
                         }
                     }
-                    return@Column
-                }
+
+                    if (!state.hasSearched) {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                horizontal = windowLayout.horizontalPadding,
+                                vertical = 12.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(20.dp),
+                        ) {
+                            if (state.history.isNotEmpty()) {
+                                item(key = "search_history_block") {
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.History,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                                Text(
+                                                    text = "最近搜索",
+                                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                )
+                                            }
+                                            Row(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(CmRadius.sm))
+                                                    .cmPressable(onClick = {
+                                                        val snapshot = state.history
+                                                        screenModel.clearHistory()
+                                                        feedback.show(
+                                                            message = "已清空搜索历史",
+                                                            actionLabel = "撤销",
+                                                            onAction = { screenModel.restoreHistory(snapshot) },
+                                                        )
+                                                    })
+                                                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.DeleteOutline,
+                                                    contentDescription = "清空全部搜索历史（可撤销）",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(14.dp),
+                                                )
+                                                Text(
+                                                    text = "清空",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            state.history.forEach { term ->
+                                                SearchKeywordTag(
+                                                    label = term,
+                                                    onClick = {
+                                                        keyboardController?.hide()
+                                                        screenModel.onQueryChange(term)
+                                                        screenModel.search(reset = true)
+                                                    },
+                                                    onRemove = { screenModel.removeHistoryItem(term) },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (state.hotKeywords.isNotEmpty()) {
+                                item(key = "search_hot_block") {
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.LocalFireDepartment,
+                                                contentDescription = null,
+                                                tint = cm.flame,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(
+                                                text = "热门搜索",
+                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(
+                                                text = "日榜热词 · 点击即搜",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            state.hotKeywords.forEach { term ->
+                                                SearchKeywordTag(
+                                                    label = term,
+                                                    onClick = {
+                                                        keyboardController?.hide()
+                                                        screenModel.onQueryChange(term)
+                                                        screenModel.search(reset = true)
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (state.history.isEmpty() && state.hotKeywords.isEmpty()) {
+                                item(key = "search_initial_empty_hint") {
+                                    CopyMangaEmptyView(
+                                        message = if (hideMediaHub) {
+                                            "输入作品名、作者或汉化组开始搜索"
+                                        } else {
+                                            "输入作品名、作者开始搜索"
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 32.dp),
+                                    )
+                                }
+                            }
+                        }
+                        return@Column
+                    }
 
                 // Hoisted grid/list states inside SaveableStateProvider per category so switching tabs restores position.
                 saveableStateHolder.SaveableStateProvider(key = "search-cat-${state.category.name}") {
                     when {
                         state.isLoading && state.currentResultSize() == 0 -> {
                             if (isListMode) {
-                                CmListSkeleton(modifier = Modifier.fillMaxSize())
+                                CmListSkeleton(
+                                    horizontalPadding = windowLayout.horizontalPadding,
+                                    modifier = Modifier.fillMaxSize().padding(top = 4.dp),
+                                )
                             } else {
-                                CmCoverGridSkeleton(modifier = Modifier.fillMaxSize())
+                                CmCoverGridSkeleton(
+                                    horizontalPadding = windowLayout.horizontalPadding,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
                             }
                         }
                         state.error != null && state.currentResultSize() == 0 -> {
@@ -554,6 +732,61 @@ class CopyMangaSearchScreen(
                         }
                     }
                 }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchKeywordTag(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onRemove: (() -> Unit)? = null,
+) {
+    val shape = RoundedCornerShape(CmRadius.sm)
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        modifier = modifier.widthIn(max = 270.dp),
+    ) {
+        Row(
+            modifier = Modifier.heightIn(min = 36.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .clip(shape)
+                    .cmPressable(onClick = onClick)
+                    .padding(
+                        start = 12.dp,
+                        top = 8.dp,
+                        bottom = 8.dp,
+                        end = if (onRemove != null) 2.dp else 12.dp,
+                    ),
+            )
+            if (onRemove != null) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .cmPressable(onClick = onRemove),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "删除搜索记录 $label",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        modifier = Modifier.size(13.dp),
+                    )
                 }
             }
         }
@@ -710,6 +943,24 @@ class CopyMangaSearchScreenModel(
         if (initialQuery.isNotBlank()) {
             search(reset = true)
         }
+        loadHotKeywords()
+    }
+
+    private fun loadHotKeywords() {
+        screenModelScope.launch {
+            runCatching {
+                apiService.getRanks(dateType = "day", audienceType = "male", type = 1, limit = 12)
+            }.onSuccess { res ->
+                val terms = res.list
+                    .mapNotNull { it.comic?.name?.trim() }
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                    .take(10)
+                if (terms.isNotEmpty()) {
+                    mutableState.update { it.copy(hotKeywords = terms) }
+                }
+            }
+        }
     }
 
     fun onQueryChange(value: String) {
@@ -749,6 +1000,13 @@ class CopyMangaSearchScreenModel(
         if (state.value.query.isNotBlank()) {
             search(reset = true)
         }
+    }
+
+    fun removeHistoryItem(term: String) {
+        val next = removeHistoryTerm(state.value.history, term)
+        if (next == state.value.history) return
+        saveOrderedHistory(preferences, next)
+        mutableState.update { it.copy(history = next) }
     }
 
     fun clearHistory() {
@@ -936,6 +1194,7 @@ class CopyMangaSearchScreenModel(
         val total: Int = 0,
         val hasMore: Boolean = false,
         val history: List<String> = emptyList(),
+        val hotKeywords: List<String> = emptyList(),
         val comics: List<ComicSummaryDto> = emptyList(),
         val books: List<BookSummaryDto> = emptyList(),
         val cartoons: List<CartoonSummaryDto> = emptyList(),

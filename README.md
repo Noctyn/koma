@@ -13,23 +13,50 @@
 
 ## 截图预览
 
+### 手机
+
 <table>
   <tr>
     <td align="center">
-      <img src="docs/screenshots/01_home.png" alt="首页精选" width="210" /><br/>
+      <img src="docs/screenshots/01_home.jpg" alt="首页精选" width="210" /><br/>
       <sub><b>首页</b></sub>
     </td>
     <td align="center">
-      <img src="docs/screenshots/02_detail.png" alt="漫画详情" width="210" /><br/>
+      <img src="docs/screenshots/02_detail.jpg" alt="漫画详情" width="210" /><br/>
       <sub><b>详情页</b></sub>
     </td>
     <td align="center">
-      <img src="docs/screenshots/03_reader.png" alt="沉浸阅读" width="210" /><br/>
+      <img src="docs/screenshots/03_reader.jpg" alt="沉浸阅读" width="210" /><br/>
       <sub><b>漫画阅读</b></sub>
     </td>
     <td align="center">
-      <img src="docs/screenshots/04_reader_menu.png" alt="阅读器菜单" width="210" /><br/>
+      <img src="docs/screenshots/04_reader_menu.jpg" alt="阅读器菜单" width="210" /><br/>
       <sub><b>阅读器菜单</b></sub>
+    </td>
+  </tr>
+</table>
+
+### 平板与大屏
+
+<table>
+  <tr>
+    <td align="center">
+      <img src="docs/screenshots/tablet_home.jpg" alt="宽屏导航与多列榜单" width="420" /><br/>
+      <sub><b>宽屏导航</b></sub>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/tablet_detail.jpg" alt="左右双栏详情" width="420" /><br/>
+      <sub><b>双栏详情</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="docs/screenshots/tablet_settings.jpg" alt="左右两栏设置" width="420" /><br/>
+      <sub><b>两栏设置</b></sub>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/tablet_comments.jpg" alt="章节吐槽与评论头像" width="420" /><br/>
+      <sub><b>章节吐槽</b></sub>
     </td>
   </tr>
 </table>

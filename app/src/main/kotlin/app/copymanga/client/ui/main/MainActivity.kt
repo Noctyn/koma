@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import app.copymanga.client.ui.home.HomeScreen
+import app.copymanga.client.ui.settings.AutoUpdateCheckHost
 import app.copymanga.client.ui.theme.CopyMangaTheme
 import app.copymanga.client.ui.theme.resolveIsDarkTheme
 import app.copymanga.client.util.collectAsState
@@ -89,6 +90,7 @@ class MainActivity : ComponentActivity() {
                                 screen.Content()
                             }
                         }
+                        AutoUpdateCheckHost(prefs = prefs)
                     }
                 }
             }

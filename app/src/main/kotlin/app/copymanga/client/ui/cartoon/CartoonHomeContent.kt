@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -98,54 +100,39 @@ fun CartoonHomeContent(
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(top = topPadding),
+        modifier = Modifier.fillMaxSize(),
     ) {
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = CmSpace.md, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(orderings, key = { it.first }) { (key, label) ->
-                CmChip(
-                    label = label,
-                    selected = state.ordering == key,
-                    onClick = { screenModel.setOrdering(key) },
-                )
-            }
-            if (state.themes.isNotEmpty()) {
-                item(key = "all_themes") {
-                    CmChip(
-                        label = "全部分类",
-                        selected = state.selectedTheme == null,
-                        onClick = { screenModel.setTheme(null) },
-                    )
-                }
-                items(state.themes, key = { it.pathWord }) { theme ->
-                    CmChip(
-                        label = theme.name,
-                        selected = state.selectedTheme == theme.pathWord,
-                        onClick = { screenModel.setTheme(theme.pathWord) },
-                    )
-                }
-            }
-        }
-
+        val pullRefreshState = rememberPullToRefreshState()
         PullToRefreshBox(
+            state = pullRefreshState,
             isRefreshing = state.isRefreshing,
             onRefresh = { screenModel.load(reset = true, refreshing = true) },
+            indicator = {
+                PullToRefreshDefaults.Indicator(
+                    state = pullRefreshState,
+                    isRefreshing = state.isRefreshing,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = topPadding + 12.dp),
+                )
+            },
             modifier = Modifier.weight(1f),
         ) {
             when {
-                state.isLoading && state.cartoons.isEmpty() -> CmCoverGridSkeleton(
-                    columns = when (windowLayout.widthTier) {
-                        CmWidthTier.COMPACT -> 2
-                        CmWidthTier.MEDIUM -> 3
-                        else -> 4
-                    },
-                    topPadding = 8.dp,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                state.isLoading && state.cartoons.isEmpty() -> {
+                    Box(modifier = Modifier.fillMaxSize().padding(top = topPadding + 12.dp)) {
+                        CmCoverGridSkeleton(
+                            horizontalPadding = windowLayout.horizontalPadding,
+                            columns = when (windowLayout.widthTier) {
+                                CmWidthTier.COMPACT -> 2
+                                CmWidthTier.MEDIUM -> 3
+                                else -> 4
+                            },
+                            topPadding = 0.dp,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
                 state.error != null && state.cartoons.isEmpty() -> CopyMangaErrorView(
                     message = state.error.orEmpty(),
                     onRetry = { screenModel.load(reset = true) },
@@ -181,13 +168,16 @@ fun CartoonHomeContent(
                         contentPadding = PaddingValues(
                             start = windowLayout.horizontalPadding,
                             end = windowLayout.horizontalPadding,
-                            top = 8.dp,
+                            top = 0.dp,
                             bottom = bottomPadding + 16.dp,
                         ),
                         horizontalArrangement = Arrangement.spacedBy(windowLayout.gridSpacing),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
+                        item(key = "top_spacer", span = { GridItemSpan(maxLineSpan) }) {
+                            Spacer(modifier = Modifier.height((topPadding - 2.dp).coerceAtLeast(0.dp)))
+                        }
                         itemsIndexed(
                             state.cartoons,
                             key = { _, item -> item.pathWord },
@@ -210,12 +200,7 @@ fun CartoonHomeContent(
                                         navigator.pushOnce(
                                             CartoonDetailScreen(cartoon.pathWord, cartoon.name, cartoon.cover),
                                         )
-                                    }
-                                    .animateItem(
-                                        cmItemFadeSpec(reducedMotion),
-                                        cmItemPlacementSpec(reducedMotion),
-                                        cmItemFadeSpec(reducedMotion),
-                                    ),
+                                    },
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -410,4 +395,44 @@ class CartoonHomeScreenModel(
         val error: String? = null,
         val paginationError: String? = null,
     )
+}
+
+@Composable
+internal fun CartoonFilterRow(
+    screenModel: CartoonHomeScreenModel,
+    modifier: Modifier = Modifier,
+) {
+    val state by screenModel.state.collectAsState()
+    val windowLayout = LocalCmWindowLayout.current
+    val orderings = listOf("-datetime_updated" to "最新更新", "-popular" to "最高人气")
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = windowLayout.horizontalPadding),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items(orderings, key = { it.first }) { (key, label) ->
+            CmChip(
+                label = label,
+                selected = state.ordering == key,
+                onClick = { screenModel.setOrdering(key) },
+            )
+        }
+        if (state.themes.isNotEmpty()) {
+            item(key = "all_themes") {
+                CmChip(
+                    label = "全部分类",
+                    selected = state.selectedTheme == null,
+                    onClick = { screenModel.setTheme(null) },
+                )
+            }
+            items(state.themes, key = { it.pathWord }) { theme ->
+                CmChip(
+                    label = theme.name,
+                    selected = state.selectedTheme == theme.pathWord,
+                    onClick = { screenModel.setTheme(theme.pathWord) },
+                )
+            }
+        }
+    }
 }

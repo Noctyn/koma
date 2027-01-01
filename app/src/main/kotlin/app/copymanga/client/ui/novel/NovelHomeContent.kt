@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -14,6 +15,12 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -73,49 +80,34 @@ fun NovelHomeContent(
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(top = topPadding),
+        modifier = Modifier.fillMaxSize(),
     ) {
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = CmSpace.md, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(orderings, key = { it.first }) { (key, label) ->
-                CmChip(
-                    label = label,
-                    selected = state.ordering == key,
-                    onClick = { screenModel.setOrdering(key) },
-                )
-            }
-            if (state.themes.isNotEmpty()) {
-                item(key = "all_themes") {
-                    CmChip(
-                        label = "全部题材",
-                        selected = state.selectedTheme == null,
-                        onClick = { screenModel.setTheme(null) },
-                    )
-                }
-                items(items = state.themes, key = { it.pathWord }, contentType = { "novel_theme_chip" }) { theme ->
-                    CmChip(
-                        label = theme.name,
-                        selected = state.selectedTheme == theme.pathWord,
-                        onClick = { screenModel.setTheme(theme.pathWord) },
-                    )
-                }
-            }
-        }
-
+        val pullRefreshState = rememberPullToRefreshState()
         PullToRefreshBox(
+            state = pullRefreshState,
             isRefreshing = state.isRefreshing,
             onRefresh = { screenModel.load(reset = true, refreshing = true) },
+            indicator = {
+                PullToRefreshDefaults.Indicator(
+                    state = pullRefreshState,
+                    isRefreshing = state.isRefreshing,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = topPadding + 12.dp),
+                )
+            },
             modifier = Modifier.weight(1f),
         ) {
             when {
-                state.isLoading && state.books.isEmpty() -> CmCoverGridSkeleton(
-                    topPadding = 8.dp,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                state.isLoading && state.books.isEmpty() -> {
+                    Box(modifier = Modifier.fillMaxSize().padding(top = topPadding + 12.dp)) {
+                        CmCoverGridSkeleton(
+                            horizontalPadding = windowLayout.horizontalPadding,
+                            topPadding = 0.dp,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
                 state.error != null && state.books.isEmpty() -> CopyMangaErrorView(
                     message = state.error.orEmpty(),
                     onRetry = { screenModel.load(reset = true) },
@@ -146,13 +138,16 @@ fun NovelHomeContent(
                         contentPadding = PaddingValues(
                             start = windowLayout.horizontalPadding,
                             end = windowLayout.horizontalPadding,
-                            top = 8.dp,
+                            top = 0.dp,
                             bottom = bottomPadding + 16.dp,
                         ),
                         horizontalArrangement = Arrangement.spacedBy(windowLayout.gridSpacing),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
+                        item(key = "top_spacer", span = { GridItemSpan(maxLineSpan) }) {
+                            Spacer(modifier = Modifier.height((topPadding - 2.dp).coerceAtLeast(0.dp)))
+                        }
                         itemsIndexed(
                             state.books,
                             key = { _, book -> book.pathWord },
@@ -168,11 +163,6 @@ fun NovelHomeContent(
                                 onClick = {
                                     navigator.pushOnce(NovelDetailScreen(book.pathWord, book.name, book.cover))
                                 },
-                                modifier = Modifier.animateItem(
-                                    cmItemFadeSpec(reducedMotion),
-                                    cmItemPlacementSpec(reducedMotion),
-                                    cmItemFadeSpec(reducedMotion),
-                                ),
                             )
                         }
 
@@ -291,4 +281,44 @@ class NovelHomeScreenModel(
         val error: String? = null,
         val paginationError: String? = null,
     )
+}
+
+@Composable
+internal fun NovelFilterRow(
+    screenModel: NovelHomeScreenModel,
+    modifier: Modifier = Modifier,
+) {
+    val state by screenModel.state.collectAsState()
+    val windowLayout = LocalCmWindowLayout.current
+    val orderings = listOf("-datetime_updated" to "最新更新", "-popular" to "最高人气")
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = windowLayout.horizontalPadding),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items(orderings, key = { it.first }) { (key, label) ->
+            CmChip(
+                label = label,
+                selected = state.ordering == key,
+                onClick = { screenModel.setOrdering(key) },
+            )
+        }
+        if (state.themes.isNotEmpty()) {
+            item(key = "all_themes") {
+                CmChip(
+                    label = "全部题材",
+                    selected = state.selectedTheme == null,
+                    onClick = { screenModel.setTheme(null) },
+                )
+            }
+            items(items = state.themes, key = { it.pathWord }, contentType = { "novel_theme_chip" }) { theme ->
+                CmChip(
+                    label = theme.name,
+                    selected = state.selectedTheme == theme.pathWord,
+                    onClick = { screenModel.setTheme(theme.pathWord) },
+                )
+            }
+        }
+    }
 }

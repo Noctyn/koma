@@ -77,4 +77,26 @@ class DetailChapterLogicTest {
     fun resumeTarget_emptyListReturnsNull() {
         assertNull(resolveResumeTarget(emptyList(), null, false))
     }
+
+    @Test
+    fun chapterSegments_onlyShownWhenOver100AndLabelsMatchOfficial() {
+        assertEquals(emptyList<ChapterSegment>(), buildChapterSegments(100))
+        val segs = buildChapterSegments(235)
+        assertEquals(listOf("1-100", "101-200", "201-300"), segs.map { it.label })
+        assertEquals(listOf(0, 100, 200), segs.map { it.startChapterIndex })
+    }
+
+    @Test
+    fun segmentScrollIndex_matchesListGridAndTwoPaneLayouts() {
+        // Single-column list, no segment row: header is slot 3, first chapter row is slot 4
+        assertEquals(4, resolveSegmentScrollIndex(0, hasSegmentRow = false, isGridMode = false, gridColumns = 4, twoColumnList = false, useTwoPane = false))
+        // Single-column list with segment row: header 3, segment row 4, first chapter row 5
+        assertEquals(105, resolveSegmentScrollIndex(100, hasSegmentRow = true, isGridMode = false, gridColumns = 4, twoColumnList = false, useTwoPane = false))
+        // Two-pane right list: header 0, segment row 1, chapter start 2; chapter 200 at row 2 -> slot 4
+        assertEquals(202, resolveSegmentScrollIndex(200, hasSegmentRow = true, isGridMode = false, gridColumns = 4, twoColumnList = false, useTwoPane = true))
+        // Grid with 4 columns, segment row present: chapter 100 is row 25 -> firstRowSlot(5) + 25 = 30
+        assertEquals(30, resolveSegmentScrollIndex(100, hasSegmentRow = true, isGridMode = true, gridColumns = 4, twoColumnList = false, useTwoPane = false))
+        // Two-column list (large landscape): chapter 100 is row 50 -> firstRowSlot(2) + 50 = 52
+        assertEquals(52, resolveSegmentScrollIndex(100, hasSegmentRow = true, isGridMode = false, gridColumns = 6, twoColumnList = true, useTwoPane = true))
+    }
 }

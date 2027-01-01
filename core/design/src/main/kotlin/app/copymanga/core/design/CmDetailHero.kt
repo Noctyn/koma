@@ -252,8 +252,12 @@ fun CmDetailGlassTopBar(
                     shape = RectangleShape,
                     state = hazeState,
                     blurRadius = 22.dp,
-                    tintAlpha = 0.82f,
-                    tintColor = MaterialTheme.colorScheme.surface,
+                    tintAlpha = if (MaterialTheme.cmIsDark) 0.88f else 0.82f,
+                    tintColor = if (MaterialTheme.cmIsDark) {
+                        MaterialTheme.colorScheme.surfaceContainer
+                    } else {
+                        MaterialTheme.colorScheme.surface
+                    },
                     fallbackAlpha = 1f,
                     showBorder = false,
                 ),
@@ -295,9 +299,11 @@ fun CmDetailGlassTopBar(
                     content = actions,
                 )
             }
-            HorizontalDivider(
-                color = cm.cardBorder.copy(alpha = cm.cardBorder.alpha * barProgress),
-            )
+            if (!MaterialTheme.cmIsDark) {
+                HorizontalDivider(
+                    color = cm.cardBorder.copy(alpha = cm.cardBorder.alpha * barProgress),
+                )
+            }
         }
     }
 }

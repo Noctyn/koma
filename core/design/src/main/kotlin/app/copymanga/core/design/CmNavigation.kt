@@ -1,10 +1,13 @@
 package app.copymanga.core.design
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -90,6 +93,7 @@ val LocalCmBottomBarPadding = compositionLocalOf { 0.dp }
 data class CmNavItem(
     val key: String,
     val title: String,
+    val selectedIcon: (@Composable () -> Unit)? = null,
     val icon: @Composable () -> Unit,
 )
 
@@ -139,8 +143,9 @@ fun CmFloatingNavBar(
                 .cmGlass(
                     shape = CircleShape,
                     blurRadius = 26.dp,
-                    tintAlpha = if (isDark) 0.64f else 0.74f,
+                    tintAlpha = if (isDark) 0.88f else 0.74f,
                     fallbackAlpha = 1f,
+                    tintColor = if (isDark) MaterialTheme.colorScheme.surfaceContainer else null,
                 )
                 .padding(5.dp),
         ) {
@@ -212,8 +217,43 @@ fun CmFloatingNavBar(
                                         scaleX = iconScale
                                         scaleY = iconScale
                                     },
+                                    contentAlignment = Alignment.Center,
                                 ) {
-                                    item.icon()
+                                    AnimatedContent(
+                                        targetState = selected,
+                                        transitionSpec = {
+                                            if (reducedMotion) {
+                                                ContentTransform(
+                                                    targetContentEnter = fadeIn(tween(110)),
+                                                    initialContentExit = fadeOut(tween(110)),
+                                                    sizeTransform = SizeTransform(clip = false),
+                                                )
+                                            } else {
+                                                ContentTransform(
+                                                    targetContentEnter = fadeIn(tween(210, delayMillis = 35)) +
+                                                        scaleIn(initialScale = 0.52f, animationSpec = CmMotion.iconPop) +
+                                                        slideInVertically(animationSpec = tween(210)) { it / 3 },
+                                                    initialContentExit = fadeOut(tween(130)) +
+                                                        scaleOut(targetScale = 0.52f, animationSpec = tween(130)) +
+                                                        slideOutVertically(animationSpec = tween(130)) { -it / 3 },
+                                                    targetContentZIndex = 1f,
+                                                    sizeTransform = SizeTransform(clip = false),
+                                                )
+                                            }
+                                        },
+                                        label = "cmNavIconSwitch",
+                                    ) { isSelected ->
+                                        Box(
+                                            modifier = Modifier.size(24.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            if (isSelected) {
+                                                (item.selectedIcon ?: item.icon)()
+                                            } else {
+                                                item.icon()
+                                            }
+                                        }
+                                    }
                                 }
                                 if (showLabels || selected) {
                                     Spacer(Modifier.height(2.dp))
@@ -431,7 +471,7 @@ fun CmGlassTopBar(
     val isDark = MaterialTheme.cmIsDark
     val cm = MaterialTheme.cm
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .onSizeChanged { size ->
@@ -440,20 +480,28 @@ fun CmGlassTopBar(
             .cmGlass(
                 shape = RectangleShape,
                 state = hazeState,
-                blurRadius = 24.dp,
-                tintAlpha = if (isDark) 0.66f else 0.78f,
+                blurRadius = 20.dp,
+                tintAlpha = if (isDark) 0.72f else 0.62f,
                 fallbackAlpha = 1f,
+                tintColor = if (isDark) MaterialTheme.colorScheme.surfaceContainer else null,
                 showBorder = false,
-            )
-            .statusBarsPadding(),
+            ),
     ) {
-        content()
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(0.5.dp)
-                .background(cm.cardBorder.copy(alpha = if (rememberGlassEnabled()) 0.5f else 1f)),
-        )
+                .statusBarsPadding(),
+        ) {
+            content()
+            if (!isDark) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(0.5.dp)
+                        .background(cm.cardBorder.copy(alpha = if (rememberGlassEnabled()) 0.5f else 1f)),
+                )
+            }
+        }
     }
 }
 
@@ -541,7 +589,7 @@ fun CmAdaptiveNavigationRail(
         modifier = modifier
             .width(railWidth)
             .fillMaxHeight()
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .background(if (isDark) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow)
             .statusBarsPadding()
             .navigationBarsPadding()
             .displayCutoutPadding()
@@ -716,12 +764,17 @@ fun CmLargeTopBar(
     title: String,
     onBack: (() -> Unit)? = null,
     scrollBehavior: TopAppBarScrollBehavior? = null,
-    containerColor: Color = MaterialTheme.colorScheme.background,
+    containerColor: Color = Color.Unspecified,
     contentMaxWidth: Dp? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
+    val resolvedContainerColor = when {
+        containerColor != Color.Unspecified -> containerColor
+        MaterialTheme.cmIsDark -> MaterialTheme.colorScheme.surfaceContainer
+        else -> MaterialTheme.colorScheme.background
+    }
     if (contentMaxWidth != null) {
-        Surface(color = containerColor, modifier = Modifier.fillMaxWidth()) {
+        Surface(color = resolvedContainerColor, modifier = Modifier.fillMaxWidth()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -779,7 +832,7 @@ fun CmLargeTopBar(
             actions = actions,
             scrollBehavior = scrollBehavior,
             colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = containerColor,
+                containerColor = resolvedContainerColor,
                 scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
             ),
         )

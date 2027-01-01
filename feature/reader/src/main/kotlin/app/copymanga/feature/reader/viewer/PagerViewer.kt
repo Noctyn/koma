@@ -136,7 +136,13 @@ class PagerViewer(
     fun setItems(newItems: List<ReaderDisplayItem>, resetToPosition: Int? = null) {
         val currentItem = items.getOrNull(adapterToDisplayIndex(pager.currentItem))
         items = newItems
-        adapter.notifyDataSetChanged()
+        if (resetToPosition != null) {
+            adapter.forceAllPositionsChanged = true
+            adapter.notifyDataSetChanged()
+            adapter.forceAllPositionsChanged = false
+        } else {
+            adapter.notifyDataSetChanged()
+        }
         if (newItems.isEmpty()) return
 
         val targetDisplayIndex = when {
@@ -301,18 +307,27 @@ class PagerViewer(
 
         override fun isViewFromObject(view: View, obj: Any): Boolean = view === obj
 
+        var forceAllPositionsChanged: Boolean = false
+
         override fun getItemPosition(obj: Any): Int {
+            if (forceAllPositionsChanged) return POSITION_NONE
             val view = obj as? View ?: return POSITION_NONE
             val tag = view.tag as? String ?: return POSITION_NONE
             val newDisplayIdx = items.indexOfFirst { itemSignature(it) == tag }
             if (newDisplayIdx < 0) return POSITION_NONE
             val newAdapterPos = displayToAdapterIndex(newDisplayIdx)
-            return if (activeViews[newAdapterPos] === view) POSITION_UNCHANGED else newAdapterPos
+            val existingPos = activeViews.entries.firstOrNull { it.value === view }?.key
+            if (existingPos == newAdapterPos) return POSITION_UNCHANGED
+            if (existingPos != null) {
+                activeViews.remove(existingPos)
+                activeViews[newAdapterPos] = view
+            }
+            return newAdapterPos
         }
 
         private fun itemSignature(item: ReaderDisplayItem): String = when (item) {
             is ReaderDisplayItem.SinglePage -> "${item.stableKey}|${pageConfig.hashCode()}"
-            is ReaderDisplayItem.DoublePage -> "${item.stableKey}|${pageConfig.hashCode()}"
+            is ReaderDisplayItem.DoublePage -> "${item.stableKey}|$isRtl|${pageConfig.hashCode()}"
             is ReaderDisplayItem.Transition -> "${item.stableKey}|${item.isLoaded}|${item.isPreloading}|${item.toChapterUuid}"
             is ReaderDisplayItem.EndComments -> "${item.stableKey}|end|${pageConfig.fallbackBgColor}"
         }

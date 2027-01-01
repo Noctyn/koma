@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -16,6 +17,11 @@ import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridS
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -71,51 +77,36 @@ fun PortraitHomeContent(
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(top = topPadding),
+        modifier = Modifier.fillMaxSize(),
     ) {
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = CmSpace.md, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            item(key = "mannequin_rank_action") {
-                CmChip(
-                    label = "模特打赏榜",
-                    selected = false,
-                    leadingIcon = Icons.Rounded.EmojiEvents,
-                    onClick = { navigator.pushOnce(RewardRankingScreen()) },
-                )
-            }
-            item(key = "all_tags") {
-                CmChip(
-                    label = "全部写真",
-                    selected = state.selectedTag == null,
-                    onClick = { screenModel.setTag(null) },
-                )
-            }
-            items(state.tags, key = { it.pathWord }) { tag ->
-                CmChip(
-                    label = tag.name,
-                    selected = state.selectedTag == tag.pathWord,
-                    onClick = { screenModel.setTag(tag.pathWord) },
-                )
-            }
-        }
-
+        val pullRefreshState = rememberPullToRefreshState()
         PullToRefreshBox(
+            state = pullRefreshState,
             isRefreshing = state.isRefreshing,
             onRefresh = { screenModel.load(reset = true, refreshing = true) },
+            indicator = {
+                PullToRefreshDefaults.Indicator(
+                    state = pullRefreshState,
+                    isRefreshing = state.isRefreshing,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = topPadding + 12.dp),
+                )
+            },
             modifier = Modifier.weight(1f),
         ) {
             when {
-                state.isLoading && state.portraits.isEmpty() -> CmCoverGridSkeleton(
-                    columns = if (windowLayout.isTablet) null else 2,
-                    minCellWidth = if (windowLayout.isTablet) 175.dp else null,
-                    topPadding = 8.dp,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                state.isLoading && state.portraits.isEmpty() -> {
+                    Box(modifier = Modifier.fillMaxSize().padding(top = topPadding + 12.dp)) {
+                        CmCoverGridSkeleton(
+                            horizontalPadding = windowLayout.horizontalPadding,
+                            columns = if (windowLayout.isTablet) null else 2,
+                            minCellWidth = if (windowLayout.isTablet) 175.dp else null,
+                            topPadding = 0.dp,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
                 state.error != null && state.portraits.isEmpty() -> CopyMangaErrorView(
                     message = state.error.orEmpty(),
                     onRetry = { screenModel.load(reset = true) },
@@ -146,13 +137,16 @@ fun PortraitHomeContent(
                         contentPadding = PaddingValues(
                             start = windowLayout.horizontalPadding,
                             end = windowLayout.horizontalPadding,
-                            top = 8.dp,
+                            top = 0.dp,
                             bottom = bottomPadding + 16.dp,
                         ),
                         horizontalArrangement = Arrangement.spacedBy(windowLayout.gridSpacing),
                         verticalItemSpacing = 14.dp,
                         modifier = Modifier.fillMaxSize(),
                     ) {
+                        item(key = "top_spacer", span = StaggeredGridItemSpan.FullLine) {
+                            Spacer(modifier = Modifier.height((topPadding - 2.dp).coerceAtLeast(0.dp)))
+                        }
                         itemsIndexed(
                             state.portraits,
                             key = { _, post -> post.resolvedPathWord() },
@@ -331,4 +325,43 @@ class PortraitHomeScreenModel(
         val error: String? = null,
         val paginationError: String? = null,
     )
+}
+
+@Composable
+internal fun PortraitFilterRow(
+    screenModel: PortraitHomeScreenModel,
+    modifier: Modifier = Modifier,
+) {
+    val navigator = LocalNavigator.currentOrThrow
+    val state by screenModel.state.collectAsState()
+    val windowLayout = LocalCmWindowLayout.current
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = windowLayout.horizontalPadding),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        item(key = "mannequin_rank_action") {
+            CmChip(
+                label = "模特打赏榜",
+                selected = false,
+                leadingIcon = Icons.Rounded.EmojiEvents,
+                onClick = { navigator.pushOnce(RewardRankingScreen()) },
+            )
+        }
+        item(key = "all_tags") {
+            CmChip(
+                label = "全部写真",
+                selected = state.selectedTag == null,
+                onClick = { screenModel.setTag(null) },
+            )
+        }
+        items(state.tags, key = { it.pathWord }) { tag ->
+            CmChip(
+                label = tag.name,
+                selected = state.selectedTag == tag.pathWord,
+                onClick = { screenModel.setTag(tag.pathWord) },
+            )
+        }
+    }
 }

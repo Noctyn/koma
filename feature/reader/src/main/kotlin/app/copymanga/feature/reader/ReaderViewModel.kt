@@ -1,5 +1,6 @@
 package app.copymanga.feature.reader
 
+import app.copymanga.core.data.db.Comic_chapter
 import app.copymanga.core.data.download.ChapterStorage
 import app.copymanga.core.data.prefs.ReaderPreferences
 import app.copymanga.core.data.repository.BookshelfRepository
@@ -11,6 +12,7 @@ import app.copymanga.core.network.core.CopyMangaPreferences
 import app.copymanga.core.network.dto.RoastItemDto
 import app.copymanga.feature.reader.loader.CopyMangaPageLoader
 import app.copymanga.feature.reader.model.EndCommentsPolicy
+import app.copymanga.feature.reader.model.DoublePageSpreadPlanner
 import app.copymanga.feature.reader.model.EndCommentsUiState
 import app.copymanga.feature.reader.model.ReaderChapterItem
 import app.copymanga.feature.reader.model.ReaderChapterSession
@@ -21,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,6 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import timber.log.Timber
+import kotlin.coroutines.coroutineContext
 
 class ReaderViewModel(
     val comicPathWord: String,
@@ -69,6 +73,7 @@ class ReaderViewModel(
 
     private var doublePagesEnabled: Boolean = false
     private var shiftDoublePageEnabled: Boolean = false
+    private var layoutAnchorPage: Int? = null
     private var pagerDualSplitEnabled: Boolean = false
 
     /** Page keys ("chapterUuid:pageIndex") detected as wide double-page scans. */
@@ -140,10 +145,12 @@ class ReaderViewModel(
         ) {
             return
         }
+        val anchor = layoutAnchorPage ?: _state.value.currentPage
+        layoutAnchorPage = anchor
         doublePagesEnabled = doublePages
         shiftDoublePageEnabled = shiftDoublePage
         pagerDualSplitEnabled = pagerDualSplit
-        _state.update { it.copy(initialTargetPage = it.currentPage) }
+        _state.update { it.copy(initialTargetPage = anchor) }
         rebuildDisplayItems(bumpResetRevision = true)
     }
 
@@ -197,22 +204,62 @@ class ReaderViewModel(
             )
             _state.update { it.copy(chapters = items) }
             rebuildDisplayItems(bumpResetRevision = false)
-            return
         }
+        // Always refresh complete chapter list from network: local cache may only contain page 1 or partial groups.
         runCatching {
-            val page = apiService.getComicChapters(comicPathWord, groupPathWord = "default", limit = 200, offset = 0)
-            val items = page.list.map { ch ->
+            val detail = runCatching { apiService.getComicDetail(comicPathWord) }.getOrNull()
+            val groups = detail?.groups?.takeIf { it.isNotEmpty() }
+                ?: mapOf("default" to app.copymanga.core.network.dto.GroupMetaDto(pathWord = "default", name = "默认"))
+            val prevRowsByUuid = cached.associateBy { it.chapter_uuid }
+            val mergedByUuid = LinkedHashMap<String, Comic_chapter>()
+            cached.forEach { mergedByUuid[it.chapter_uuid] = it }
+
+            for ((groupKey, meta) in groups) {
+                coroutineContext.ensureActive()
+                val key = meta.pathWord.ifBlank { groupKey }
+                val gName = meta.name.ifBlank { if (key == "default") "默认" else key }
+                val list = apiService.getAllComicChapters(comicPathWord, key)
+                list.forEach { ch ->
+                    val prev = prevRowsByUuid[ch.uuid]
+                    mergedByUuid[ch.uuid] = Comic_chapter(
+                        comic_path_word = comicPathWord,
+                        chapter_uuid = ch.uuid,
+                        group_path_word = ch.groupPathWord.ifBlank { key },
+                        group_name = gName,
+                        chapter_type = ch.type.toLong(),
+                        name = ch.name,
+                        ordered = ch.ordered,
+                        chapter_index = ch.index.toLong(),
+                        upload_date = prev?.upload_date ?: 0L,
+                        read = prev?.read ?: 0L,
+                        bookmark = prev?.bookmark ?: 0L,
+                        last_page_read = prev?.last_page_read ?: 0L,
+                        total_pages = if (ch.size > 0) ch.size.toLong() else (prev?.total_pages ?: 0L),
+                    )
+                }
+            }
+
+            val rows = mergedByUuid.values.toList()
+            if (rows.isEmpty()) return@runCatching
+            bookshelfRepository.upsertChapters(rows)
+            val dbRows = runCatching { bookshelfRepository.getChapters(comicPathWord) }.getOrDefault(rows)
+            val prevItems = _state.value.chapters.associateBy { it.uuid }
+            val freshItems = dbRows.map { ch ->
+                val prevItem = prevItems[ch.chapter_uuid]
                 ReaderChapterItem(
-                    uuid = ch.uuid,
+                    uuid = ch.chapter_uuid,
                     name = ch.name,
-                    groupPathWord = ch.groupPathWord,
-                    groupName = "默认",
-                    index = ch.index,
-                    pageCount = ch.size,
-                    lastPageRead = 0,
+                    groupPathWord = ch.group_path_word,
+                    groupName = ch.group_name,
+                    index = ch.chapter_index.toInt(),
+                    pageCount = if (ch.total_pages > 0) ch.total_pages.toInt() else (prevItem?.pageCount ?: 0),
+                    isRead = ch.read == 1L || prevItem?.isRead == true,
+                    lastPageRead = maxOf(ch.last_page_read.toInt(), prevItem?.lastPageRead ?: 0),
+                    bookmark = ch.bookmark == 1L || prevItem?.bookmark == true,
                 )
             }
-            _state.update { it.copy(chapters = items) }
+            val merged = sortChapterItemsForDrawer(freshItems)
+            _state.update { it.copy(chapters = merged, initialTargetPage = it.currentPage) }
             rebuildDisplayItems(bumpResetRevision = false)
         }
     }
@@ -456,6 +503,17 @@ class ReaderViewModel(
     }
 
     fun onDisplayItemVisible(item: ReaderDisplayItem) {
+        val visiblePageIndices = when (item) {
+            is ReaderDisplayItem.SinglePage -> listOf(item.page.index)
+            is ReaderDisplayItem.DoublePage -> listOfNotNull(item.firstPage.index, item.secondPage?.index)
+            else -> emptyList()
+        }
+        if (visiblePageIndices.isNotEmpty()) {
+            val anchor = layoutAnchorPage
+            if (anchor == null || anchor !in visiblePageIndices) {
+                layoutAnchorPage = visiblePageIndices.first()
+            }
+        }
         when (item) {
             is ReaderDisplayItem.SinglePage -> onSessionPageVisible(item.session, item.page.index)
             is ReaderDisplayItem.DoublePage -> onSessionPageVisible(item.session, item.firstPage.index)
@@ -528,24 +586,18 @@ class ReaderViewModel(
             }
 
             if (doublePagesEnabled) {
-                var i = 0
-                while (i < session.pages.size) {
-                    val p1 = session.pages[i]
-                    val p1Wide = "${session.uuid}:${p1.index}" in widePageKeys
-                    if ((shiftDoublePageEnabled && i == 0) || p1Wide) {
-                        items += ReaderDisplayItem.DoublePage(session, p1, null)
-                        i += 1
-                    } else {
-                        val p2 = session.pages.getOrNull(i + 1)
-                        val p2Wide = p2 != null && "${session.uuid}:${p2.index}" in widePageKeys
-                        if (p2 == null || p2Wide) {
-                            items += ReaderDisplayItem.DoublePage(session, p1, null)
-                            i += 1
-                        } else {
-                            items += ReaderDisplayItem.DoublePage(session, p1, p2)
-                            i += 2
-                        }
-                    }
+                val pageIndices = session.pages.map { it.index }
+                val wideSet = pageIndices.filter { "${session.uuid}:$it" in widePageKeys }.toSet()
+                val pairs = DoublePageSpreadPlanner.plan(
+                    pageIndices = pageIndices,
+                    wideIndices = wideSet,
+                    shift = shiftDoublePageEnabled,
+                )
+                val pageByIndex = session.pages.associateBy { it.index }
+                pairs.forEach { (firstIdx, secondIdx) ->
+                    val firstPage = pageByIndex[firstIdx] ?: return@forEach
+                    val secondPage = secondIdx?.let { pageByIndex[it] }
+                    items += ReaderDisplayItem.DoublePage(session, firstPage, secondPage)
                 }
             } else {
                 session.pages.forEach { page ->

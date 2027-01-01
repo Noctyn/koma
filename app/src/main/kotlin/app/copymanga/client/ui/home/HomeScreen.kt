@@ -16,6 +16,15 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.VerticalDivider
@@ -34,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -157,16 +167,40 @@ object HomeScreen : CmScreen() {
 
             val navItems = tabs.map { tab ->
                 val opts = tab.options
+                val iconPair: Pair<ImageVector, ImageVector>? = when (tab.key) {
+                    CopyMangaDiscoverTab.key -> Icons.Outlined.AutoAwesome to Icons.Rounded.AutoAwesome
+                    CopyMangaMediaHubTab.key -> Icons.Outlined.PlayCircle to Icons.Rounded.PlayCircle
+                    BookshelfTab.key -> Icons.Outlined.AutoStories to Icons.Rounded.AutoStories
+                    CopyMangaProfileTab.key -> Icons.Outlined.AccountCircle to Icons.Rounded.AccountCircle
+                    else -> null
+                }
                 CmNavItem(
                     key = tab.key,
                     title = opts.title,
                     icon = {
-                        opts.icon?.let { painter ->
+                        if (iconPair != null) {
                             Icon(
-                                painter = painter,
+                                imageVector = iconPair.first,
                                 contentDescription = null,
                                 modifier = Modifier.size(22.dp),
                             )
+                        } else {
+                            opts.icon?.let { painter ->
+                                Icon(painter = painter, contentDescription = null, modifier = Modifier.size(22.dp))
+                            }
+                        }
+                    },
+                    selectedIcon = {
+                        if (iconPair != null) {
+                            Icon(
+                                imageVector = iconPair.second,
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        } else {
+                            opts.icon?.let { painter ->
+                                Icon(painter = painter, contentDescription = null, modifier = Modifier.size(22.dp))
+                            }
                         }
                     },
                 )

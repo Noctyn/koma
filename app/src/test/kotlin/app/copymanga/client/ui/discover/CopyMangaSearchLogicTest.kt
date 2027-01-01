@@ -82,4 +82,13 @@ class CopyMangaSearchLogicTest {
         assertEquals(listOf("b", "a"), decodeHistoryOrder("", legacy))
         assertEquals(listOf("x", "y"), decodeHistoryOrder(" x \u001Fy\u001Fx\u001F\u001F", legacy))
     }
+
+    @Test
+    fun removeHistoryTerm_removesSingleEntryAndPreservesOrder() {
+        val items = listOf("蓝色监狱", "排球少年", "火影忍者", "排球少年")
+        assertEquals(listOf("蓝色监狱", "火影忍者"), removeHistoryTerm(items, "排球少年"))
+        assertEquals(items, removeHistoryTerm(items, "不存在的词"))
+        assertEquals(items, removeHistoryTerm(items, "   "))
+        assertEquals(listOf("排球少年", "火影忍者", "排球少年"), removeHistoryTerm(items, " 蓝色监狱 "))
+    }
 }

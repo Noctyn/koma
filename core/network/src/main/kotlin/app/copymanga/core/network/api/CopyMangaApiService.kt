@@ -8,6 +8,7 @@ import app.copymanga.core.network.core.CopyMangaPreferences
 import app.copymanga.core.network.core.awaitResponse
 import app.copymanga.core.network.core.isPreSendConnectionFailure
 import app.copymanga.core.network.core.TokenAuthUtils
+import app.copymanga.core.network.core.ChapterFetchAllPolicy
 import app.copymanga.core.network.core.suspendRunCatching
 import app.copymanga.core.network.dto.ApiResponse
 import app.copymanga.core.network.dto.AppVersionDto
@@ -57,6 +58,7 @@ import app.copymanga.core.network.dto.TopicItemDto
 import app.copymanga.core.network.dto.UploadImageResultsDto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
@@ -449,6 +451,47 @@ class CopyMangaApiService(
             },
             serializer = PagedResults.serializer(ChapterSummaryDto.serializer()),
         )
+    }
+
+    /**
+     * Fetches every chapter page of a comic group until server `total` is reached.
+     * The server caps each page at 100 items, so we page by actual offset rather than requested limit.
+     */
+    suspend fun getAllComicChapters(
+        pathWord: String,
+        groupPathWord: String = "default",
+    ): List<ChapterSummaryDto> {
+        val byUuid = LinkedHashMap<String, ChapterSummaryDto>()
+        var offset = 0
+        var pageGuard = 0
+        while (pageGuard < 120) {
+            coroutineContext.ensureActive()
+            val page = runCatching {
+                getComicChapters(
+                    pathWord = pathWord,
+                    groupPathWord = groupPathWord,
+                    limit = ChapterFetchAllPolicy.PAGE_SIZE,
+                    offset = offset,
+                )
+            }.getOrElse { err ->
+                if (err is CancellationException) throw err
+                break
+            }
+            if (page.list.isEmpty()) break
+            page.list.forEach { ch -> byUuid[ch.uuid] = ch }
+            val next = ChapterFetchAllPolicy.nextOffset(
+                accumulatedCount = byUuid.size,
+                pageItemCount = page.list.size,
+                serverTotal = page.total,
+                currentOffset = offset,
+            ) ?: break
+            if (next <= offset) break
+            offset = next
+            pageGuard++
+            if (page.total > 0 && byUuid.size >= page.total) break
+            delay(120)
+        }
+        return byUuid.values.toList()
     }
 
     suspend fun getChapterContent(pathWord: String, chapterUuid: String): ChapterContentResultsDto {

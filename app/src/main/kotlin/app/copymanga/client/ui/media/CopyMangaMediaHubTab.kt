@@ -36,14 +36,15 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
+import app.copymanga.client.ui.cartoon.CartoonFilterRow
 import app.copymanga.client.ui.cartoon.CartoonHomeContent
 import app.copymanga.client.ui.cartoon.CartoonHomeScreenModel
 import app.copymanga.client.ui.discover.CopyMangaSearchCategory
 import app.copymanga.client.ui.discover.CopyMangaSearchScreen
+import app.copymanga.client.ui.novel.NovelFilterRow
 import app.copymanga.client.ui.novel.NovelHomeContent
 import app.copymanga.client.ui.novel.NovelHomeScreenModel
+import app.copymanga.client.ui.portrait.PortraitFilterRow
 import app.copymanga.client.ui.portrait.PortraitHomeContent
 import app.copymanga.client.ui.portrait.PortraitHomeScreenModel
 import app.copymanga.client.util.CmTab as Tab
@@ -51,6 +52,8 @@ import app.copymanga.client.util.CmTabScrollBus
 import app.copymanga.client.util.pushOnce
 import app.copymanga.core.design.CmGlassIconButton
 import app.copymanga.core.design.CmGlassTopBar
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.HazeState
 import app.copymanga.core.design.CmImmersiveTab
 import app.copymanga.core.design.CmSegmentedTabs
 import app.copymanga.core.design.CmSpace
@@ -163,7 +166,12 @@ data object CopyMangaMediaHubTab : Tab, CmImmersiveTab {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = if (isTablet) CmSpace.lg else CmSpace.md, vertical = 6.dp),
+                        .padding(
+                            start = if (isTablet) CmSpace.lg else CmSpace.md,
+                            end = if (isTablet) CmSpace.lg else CmSpace.md,
+                            top = 6.dp,
+                            bottom = 4.dp,
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -195,6 +203,20 @@ data object CopyMangaMediaHubTab : Tab, CmImmersiveTab {
                             modifier = Modifier.size(20.dp),
                         )
                     }
+                }
+                when (pagerState.currentPage) {
+                    0 -> NovelFilterRow(
+                        screenModel = novelModel,
+                        modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
+                    )
+                    1 -> CartoonFilterRow(
+                        screenModel = cartoonModel,
+                        modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
+                    )
+                    else -> PortraitFilterRow(
+                        screenModel = portraitModel,
+                        modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
+                    )
                 }
             }
         }

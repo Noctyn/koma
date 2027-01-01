@@ -32,6 +32,8 @@ class CopyMangaPreferences(
     private val imageQualityPref = preferenceStore.getString("copymanga_image_quality", "1500")
     private val useTraditionalChinesePref = preferenceStore.getBoolean("copymanga_traditional_zh", false)
     private val autoSyncCloudBookshelfPref = preferenceStore.getBoolean("copymanga_auto_sync_cloud", true)
+    private val autoCheckUpdatePref = preferenceStore.getBoolean("app_auto_check_update", true)
+    private val ignoredUpdateTagPref = preferenceStore.getString("app_ignored_update_tag", "")
     private val glassEffectsPref = preferenceStore.getBoolean("copymanga_glass_effects", true)
     private val themeModePref = preferenceStore.getString("copymanga_theme_mode", "system")
     private val dynamicColorPref = preferenceStore.getBoolean("copymanga_dynamic_color", false)
@@ -95,6 +97,8 @@ class CopyMangaPreferences(
 
     // Cloud Sync
     fun autoSyncCloudBookshelf(): Pref<Boolean> = autoSyncCloudBookshelfPref
+    fun autoCheckUpdate(): Pref<Boolean> = autoCheckUpdatePref
+    fun ignoredUpdateTag(): Pref<String> = ignoredUpdateTagPref
 
     // UI Appearance
     fun glassEffects(): Pref<Boolean> = glassEffectsPref

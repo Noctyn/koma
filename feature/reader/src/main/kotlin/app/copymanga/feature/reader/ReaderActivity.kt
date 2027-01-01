@@ -82,6 +82,7 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.ViewCarousel
@@ -646,7 +647,6 @@ class ReaderActivity : ComponentActivity() {
             }
         }
 
-        val hasActiveFilter = colorFilter || customBrightness || grayscale || invertedColors
 
         LaunchedEffect(autoScrollSpeed) {
             if (autoScrollSpeed == 0) {
@@ -1116,42 +1116,7 @@ class ReaderActivity : ComponentActivity() {
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false),
                                 )
-                                // Pure display non-clickable status badge
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = if (state.isOfflineChapter) {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerHighest
-                                    },
-                                ) {
-                                    Text(
-                                        text = qualityBadge,
-                                        color = if (state.isOfflineChapter) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                    )
-                                }
                             }
-                        }
-                        IconButton(
-                            onClick = {
-                                viewModel.openRoastsForChapter()
-                                roastAutoFocus = false
-                                showRoastSheet = true
-                            },
-                            modifier = Modifier.size(48.dp),
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Rounded.Chat,
-                                contentDescription = "章节吐槽",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
                         }
                         Box {
                             IconButton(
@@ -1364,13 +1329,27 @@ class ReaderActivity : ComponentActivity() {
                                     onClick = { showModePicker = true },
                                     modifier = Modifier.weight(1f),
                                 )
+                                if (effectiveDoublePages && readingMode != ReadingMode.WEBTOON) {
+                                    ReaderDockActionButton(
+                                        icon = Icons.Rounded.SwapHoriz,
+                                        label = if (shiftDoublePage) "已位移" else "位移",
+                                        highlighted = shiftDoublePage,
+                                        onClick = {
+                                            val next = !shiftDoublePage
+                                            readerPrefs.shiftDoublePage().set(next)
+                                            feedback.show(if (next) "已位移一页：错开双页配对顺序" else "已恢复默认双页配对")
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
                                 ReaderDockActionButton(
-                                    icon = Icons.Rounded.Brightness4,
-                                    label = if (hasActiveFilter) "护眼·开" else "护眼",
-                                    highlighted = hasActiveFilter,
+                                    icon = Icons.AutoMirrored.Rounded.Chat,
+                                    label = "吐槽",
+                                    highlighted = showRoastSheet,
                                     onClick = {
-                                        settingsInitialTab = 2
-                                        showSettingsSheet = true
+                                        viewModel.openRoastsForChapter()
+                                        roastAutoFocus = false
+                                        showRoastSheet = true
                                     },
                                     modifier = Modifier.weight(1f),
                                 )

@@ -145,3 +145,41 @@ fun selectBatchDownloadUuids(
         .filter { it !in alreadyOfflineOrActiveUuids }
     return if (limit == null) candidates.toList() else candidates.take(limit.coerceAtLeast(0)).toList()
 }
+
+
+data class ChapterSegment(
+    val startChapterIndex: Int,
+    val label: String,
+)
+
+/** Splits chapter list into 100-item segments like official "1-100 / 101-200 / ..." quick jump chips. */
+fun buildChapterSegments(totalCount: Int, segmentSize: Int = 100): List<ChapterSegment> {
+    if (segmentSize <= 0 || totalCount <= segmentSize) return emptyList()
+    val result = ArrayList<ChapterSegment>()
+    var start = 0
+    while (start < totalCount) {
+        result.add(ChapterSegment(startChapterIndex = start, label = "${start + 1}-${start + segmentSize}"))
+        start += segmentSize
+    }
+    return result
+}
+
+/** Maps a segment's first chapter index to its LazyColumn item index for detail page layouts. */
+fun resolveSegmentScrollIndex(
+    startChapterIndex: Int,
+    hasSegmentRow: Boolean,
+    isGridMode: Boolean,
+    gridColumns: Int,
+    twoColumnList: Boolean,
+    useTwoPane: Boolean,
+): Int {
+    val headerSlot = if (useTwoPane) 0 else 3
+    val firstRowSlot = headerSlot + 1 + if (hasSegmentRow) 1 else 0
+    val perRow = when {
+        isGridMode -> gridColumns.coerceAtLeast(1)
+        twoColumnList -> 2
+        else -> 1
+    }
+    val rowOffset = startChapterIndex.coerceAtLeast(0) / perRow
+    return firstRowSlot + rowOffset
+}

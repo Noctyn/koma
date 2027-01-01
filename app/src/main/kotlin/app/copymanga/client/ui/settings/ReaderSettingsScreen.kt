@@ -312,8 +312,8 @@ class ReaderSettingsScreen : CmScreen() {
                         if (doublePageMode != DoublePageMode.OFF) {
                             switchItem(
                                 icon = Icons.Rounded.SwapHoriz,
-                                title = "双页封面偏移（错位对齐）",
-                                subtitle = "首页单独显示，避免跨页对开错位",
+                                title = "位移一页（双页错位对齐）",
+                                subtitle = "首页单独成页、后续两两拼接，让装订留白落在中间中缝",
                                 checked = shiftDoublePage,
                                 onCheckedChange = { readerPrefs.shiftDoublePage().set(it) },
                             )

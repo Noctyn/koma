@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -57,6 +58,7 @@ import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Done
@@ -104,6 +106,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -473,6 +476,7 @@ data class ComicDetailScreen(
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         val statusText = comic?.status?.display.orEmpty()
                         if (statusText.isNotBlank()) {
@@ -738,7 +742,30 @@ data class ComicDetailScreen(
         }
 
         fun LazyListScope.chapterSectionItems() {
+            val chapterSegments = buildChapterSegments(filteredChapters.size)
+            val chapterGridColumns = when {
+                windowLayout.isLarge -> 6
+                useTwoPane -> 3
+                windowLayout.isTablet -> 5
+                else -> 4
+            }
+            val isTwoColumnChapterList = windowLayout.isLarge && !useTwoPane
             item(key = "chapter_header", contentType = "chapter_header") {
+                val firstChapterRowIndex = resolveSegmentScrollIndex(
+                    startChapterIndex = 0,
+                    hasSegmentRow = false,
+                    isGridMode = isGridMode,
+                    gridColumns = chapterGridColumns,
+                    twoColumnList = isTwoColumnChapterList,
+                    useTwoPane = useTwoPane,
+                )
+                val perRow = when {
+                    isGridMode -> chapterGridColumns
+                    isTwoColumnChapterList -> 2
+                    else -> 1
+                }
+                val currentChapterPos = (listState.firstVisibleItemIndex - firstChapterRowIndex).coerceAtLeast(0) * perRow
+                val activeSegStart = chapterSegments.lastOrNull { it.startChapterIndex <= currentChapterPos }?.startChapterIndex ?: 0
                 ChapterDirectoryHeader(
                     totalCount = filteredChapters.size,
                     groupKeys = groupKeys,
@@ -753,6 +780,22 @@ data class ComicDetailScreen(
                     showSearchToggle = groupChapters.size > 30,
                     chapterSearchQuery = chapterSearchQuery,
                     batchMenuExpanded = batchManageMenuExpanded,
+                    segments = chapterSegments,
+                    activeSegmentStart = activeSegStart,
+                    onSelectSegment = { segStart ->
+                        val targetItem = resolveSegmentScrollIndex(
+                            startChapterIndex = segStart,
+                            hasSegmentRow = false,
+                            isGridMode = isGridMode,
+                            gridColumns = chapterGridColumns,
+                            twoColumnList = isTwoColumnChapterList,
+                            useTwoPane = useTwoPane,
+                        )
+                        scope.launch {
+                            if (reducedMotion) listState.scrollToItem(targetItem)
+                            else listState.animateScrollToItem(targetItem)
+                        }
+                    },
                     onSelectGroup = { key ->
                         selectedGroupKey = key
                         selectedType = 0
@@ -1450,6 +1493,9 @@ private fun ChapterDirectoryHeader(
     onSearchQueryChange: (String) -> Unit,
     onBatchMenuChange: (Boolean) -> Unit,
     onRequestBatchRead: (Boolean) -> Unit,
+    segments: List<ChapterSegment>,
+    activeSegmentStart: Int,
+    onSelectSegment: (Int) -> Unit,
 ) {
     val reducedMotion = LocalCmReducedMotion.current
     val horizontalPadding = LocalCmWindowLayout.current.horizontalPadding
@@ -1592,7 +1638,8 @@ private fun ChapterDirectoryHeader(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 groupKeys.forEach { key ->
-                    val groupLabel = groups[key]?.name?.ifBlank { key } ?: key
+                    val rawName = groups[key]?.name?.ifBlank { key } ?: key
+                    val groupLabel = if (key == "default") "默认" else rawName
                     val count = chaptersByGroup[key]?.size ?: 0
                     CmChip(
                         label = "$groupLabel ($count)",
@@ -1600,34 +1647,118 @@ private fun ChapterDirectoryHeader(
                         onClick = { onSelectGroup(key) },
                     )
                 }
-                CmChip(
-                    label = "全部 (${chaptersByGroup.values.sumOf { it.size }})",
-                    selected = resolvedGroupKey == "__all__",
-                    onClick = { onSelectGroup("__all__") },
-                )
             }
         }
 
         val activeTypes = typeCounts.count { it.value > 0 }
-        if (activeTypes > 1) {
+        if (activeTypes > 1 || segments.size > 1) {
+            var segMenuExpanded by remember { mutableStateOf(false) }
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                CmChip(label = "全部", selected = selectedType == 0, onClick = { onSelectType(0) })
-                if ((typeCounts[1] ?: 0) > 0) {
-                    CmChip(label = "话 (${typeCounts[1]})", selected = selectedType == 1, onClick = { onSelectType(1) })
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ChapterTypeTabItem(label = "全部", isSelected = selectedType == 0, onClick = { onSelectType(0) })
+                    if ((typeCounts[1] ?: 0) > 0) {
+                        ChapterTypeTabItem(label = "话", isSelected = selectedType == 1, onClick = { onSelectType(1) })
+                    }
+                    if ((typeCounts[2] ?: 0) > 0) {
+                        ChapterTypeTabItem(label = "卷", isSelected = selectedType == 2, onClick = { onSelectType(2) })
+                    }
+                    if ((typeCounts[3] ?: 0) > 0) {
+                        ChapterTypeTabItem(label = "番外", isSelected = selectedType == 3, onClick = { onSelectType(3) })
+                    }
                 }
-                if ((typeCounts[2] ?: 0) > 0) {
-                    CmChip(label = "卷 (${typeCounts[2]})", selected = selectedType == 2, onClick = { onSelectType(2) })
-                }
-                if ((typeCounts[3] ?: 0) > 0) {
-                    CmChip(label = "番外 (${typeCounts[3]})", selected = selectedType == 3, onClick = { onSelectType(3) })
+                if (segments.size > 1) {
+                    val currentLabel = segments.lastOrNull { it.startChapterIndex <= activeSegmentStart }?.label ?: segments.first().label
+                    Box {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(CmRadius.sm))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .cmPressable(pressedScale = 0.97f, onClick = { segMenuExpanded = true })
+                                .semantics(mergeDescendants = true) { contentDescription = "分段跳转章节区间，当前 $currentLabel" }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = currentLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.ArrowDropDown,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = segMenuExpanded,
+                            onDismissRequest = { segMenuExpanded = false },
+                        ) {
+                            segments.forEach { seg ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = seg.label,
+                                            fontWeight = if (seg.startChapterIndex == activeSegmentStart) FontWeight.Bold else FontWeight.Normal,
+                                        )
+                                    },
+                                    onClick = {
+                                        segMenuExpanded = false
+                                        onSelectSegment(seg.startChapterIndex)
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ChapterTypeTabItem(
+    label: String,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+) {
+    val reducedMotion = LocalCmReducedMotion.current
+    val indicatorColor by animateColorAsState(
+        targetValue = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        animationSpec = tween(if (reducedMotion) 0 else 150),
+        label = "chapterTypeIndicator",
+    )
+    Column(
+        modifier = Modifier
+            .clip(RoundedCornerShape(CmRadius.xs))
+            .cmPressable(pressedScale = 0.97f, onClick = onClick)
+            .semantics(mergeDescendants = true) { selected = isSelected }
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Box(
+            modifier = Modifier
+                .width(20.dp)
+                .height(2.dp)
+                .background(indicatorColor, CircleShape),
+        )
     }
 }
 
@@ -1968,24 +2099,7 @@ class ComicDetailScreenModel(
     }
 
     private suspend fun fetchAllGroupChapters(groupPathWord: String): List<ChapterSummaryDto> {
-        val result = mutableListOf<ChapterSummaryDto>()
-        var offset = 0
-        val pageSize = 200
-        while (offset < 4000) {
-            val page = runCatching {
-                apiService.getComicChapters(
-                    pathWord = pathWord,
-                    groupPathWord = groupPathWord,
-                    limit = pageSize,
-                    offset = offset,
-                )
-            }.getOrNull() ?: break
-            if (page.list.isEmpty()) break
-            result.addAll(page.list)
-            offset += page.list.size
-            if (result.size >= page.total || page.list.size < pageSize) break
-        }
-        return result
+        return apiService.getAllComicChapters(pathWord = pathWord, groupPathWord = groupPathWord)
     }
 
     private fun buildChapterCacheRow(groupKey: String, groupName: String, ch: ChapterSummaryDto): Comic_chapter {

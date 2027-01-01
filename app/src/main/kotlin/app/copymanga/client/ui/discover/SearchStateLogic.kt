@@ -45,3 +45,9 @@ internal fun decodeHistoryOrder(
     }
     return legacySet.toList().reversed()
 }
+
+internal fun removeHistoryTerm(history: List<String>, target: String): List<String> {
+    val cleanTarget = target.trim()
+    if (cleanTarget.isEmpty()) return history
+    return history.filterNot { it.trim() == cleanTarget }
+}

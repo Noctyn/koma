@@ -582,7 +582,7 @@ private fun FeaturedHomeSubTab(
             state.isLoading && state.home == null -> {
                 CmDiscoverHomeSkeleton(
                     topPadding = topPadding,
-                    showContinueReading = state.recentHistory.isNotEmpty(),
+                    continueReadingCount = state.recentHistory.size.coerceAtMost(2),
                 )
             }
             state.error != null && state.home == null -> {

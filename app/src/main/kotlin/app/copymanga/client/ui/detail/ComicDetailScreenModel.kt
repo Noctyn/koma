@@ -132,6 +132,7 @@ import app.copymanga.client.util.useTwoPaneDetailUi
 import app.copymanga.core.data.db.Comic_chapter
 import app.copymanga.core.data.download.DownloadManager
 import app.copymanga.core.data.repository.BookshelfRepository
+import app.copymanga.core.data.repository.BookshelfTagStore
 import app.copymanga.core.data.repository.DownloadRepository
 import app.copymanga.core.data.repository.DownloadStatus
 import app.copymanga.core.data.repository.HistoryRepository
@@ -193,6 +194,7 @@ class ComicDetailScreenModel(
     private val apiService: CopyMangaApiService = koinGet(),
     private val preferences: CopyMangaPreferences = koinGet(),
     private val bookshelfRepository: BookshelfRepository = koinGet(),
+    private val bookshelfTagStore: BookshelfTagStore = koinGet(),
     private val historyRepository: HistoryRepository = koinGet(),
     private val downloadRepository: DownloadRepository = koinGet(),
     private val downloadManager: DownloadManager = koinGet(),
@@ -268,6 +270,10 @@ class ComicDetailScreenModel(
                 return@launch
             }
 
+            val themeNames = detail.comic.theme.mapNotNull { it.name.trim().takeIf(String::isNotBlank) }
+            if (themeNames.isNotEmpty()) {
+                runCatching { bookshelfTagStore.setTags(MediaType.COMIC, pathWord, themeNames) }
+            }
             val groupEntries = detail.groups.ifEmpty {
                 mapOf("default" to GroupMetaDto(pathWord = "default", name = "默认"))
             }
@@ -376,6 +382,12 @@ class ComicDetailScreenModel(
                 favorite = nextFav,
                 lastChapterName = comic?.lastChapter?.name.orEmpty(),
             )
+            if (nextFav && comic != null) {
+                val themeNames = comic.theme.mapNotNull { it.name.trim().takeIf(String::isNotBlank) }
+                if (themeNames.isNotEmpty()) {
+                    runCatching { bookshelfTagStore.setTags(MediaType.COMIC, pathWord, themeNames) }
+                }
+            }
             onToast(if (nextFav) "已加入本地书架" else "已移出本地书架")
         }
     }

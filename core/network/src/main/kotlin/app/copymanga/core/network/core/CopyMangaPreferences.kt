@@ -47,6 +47,7 @@ class CopyMangaPreferences(
     private val appLockEnabledPref = preferenceStore.getBoolean("copymanga_app_lock_enabled", false)
     private val secureScreenEnabledPref = preferenceStore.getBoolean("copymanga_secure_screen", false)
     private val incognitoModePref = preferenceStore.getBoolean("copymanga_incognito_mode", false)
+    private val bookshelfTagsJsonPref = preferenceStore.getString("copymanga_bookshelf_tags_json", "{}")
     private val enableExternalExtensionsPref = preferenceStore.getBoolean(
         "copymanga_enable_external_extensions",
         false,
@@ -121,6 +122,7 @@ class CopyMangaPreferences(
     fun appLockEnabled(): Pref<Boolean> = appLockEnabledPref
     fun secureScreenEnabled(): Pref<Boolean> = secureScreenEnabledPref
     fun incognitoMode(): Pref<Boolean> = incognitoModePref
+    fun bookshelfTagsJson(): Pref<String> = bookshelfTagsJsonPref
 
     fun setMediaChannelVisibility(hideNovel: Boolean, hideCartoon: Boolean, hidePortrait: Boolean) {
         hideNovelPref.set(hideNovel)

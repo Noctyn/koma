@@ -14,7 +14,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
+import app.copymanga.core.data.repository.BookshelfTagStore
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -164,6 +173,7 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
         val reducedMotion = LocalCmReducedMotion.current
         val keyboardController = LocalSoftwareKeyboardController.current
         val bookshelfRepo: BookshelfRepository = remember { koinGet() }
+        val bookshelfTagStore: BookshelfTagStore = remember { koinGet() }
         val historyRepo: HistoryRepository = remember { koinGet() }
         val apiService: CopyMangaApiService = remember { koinGet() }
         val prefs: CopyMangaPreferences = remember { koinGet() }
@@ -176,8 +186,14 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
         val allItems by remember { bookshelfRepo.observeAllFavorites() }.collectAsState(initial = emptyList())
         val categories by remember { bookshelfRepo.observeCategories() }.collectAsState(initial = emptyList())
         val unreadCounts by remember { bookshelfRepo.observeUnreadCounts() }.collectAsState(initial = emptyMap())
+        val tagsByItemKey by remember { bookshelfTagStore.observeAllTags() }.collectAsState(
+            initial = remember { bookshelfTagStore.getAllTags() },
+        )
         var isCheckingUpdates by remember { mutableStateOf(false) }
         var updatedPathWords by remember { mutableStateOf<Set<String>>(emptySet()) }
+        var statusFilter by rememberSaveable { mutableStateOf(BookshelfStatusFilter.ALL) }
+        var selectedTags by remember { mutableStateOf<Set<String>>(emptySet()) }
+        var showFilterSheet by remember { mutableStateOf(false) }
 
         var selectedFilter by rememberSaveable { mutableIntStateOf(0) }
         var selectedCategoryId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -240,6 +256,11 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
             }
         }
 
+        val availableTags = remember(allItems, tagsByItemKey) {
+            collectBookshelfTagCounts(allItems, tagsByItemKey)
+        }
+        val activeAdvancedFilterCount = (if (statusFilter != BookshelfStatusFilter.ALL) 1 else 0) + selectedTags.size
+
         val visibleItems = remember(
             allItems,
             activeType,
@@ -249,6 +270,9 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
             hideNovel,
             hideCartoon,
             hidePortrait,
+            statusFilter,
+            selectedTags,
+            tagsByItemKey,
             sortMode,
             updatedPathWords,
             unreadCounts,
@@ -263,13 +287,21 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                     hideNovel = hideNovel,
                     hideCartoon = hideCartoon,
                     hidePortrait = hidePortrait,
+                    statusFilter = statusFilter,
+                    selectedTags = selectedTags,
+                    tagsByItemKey = tagsByItemKey,
+                    unreadCounts = unreadCounts,
                 ),
                 mode = sortMode,
                 updatedPathWords = updatedPathWords,
                 unreadCounts = unreadCounts,
             )
         }
-        val isFiltering = selectedCategoryId != null || query.isNotBlank() || activeFilterIndex != 0
+        val isFiltering = selectedCategoryId != null ||
+            query.isNotBlank() ||
+            activeFilterIndex != 0 ||
+            statusFilter != BookshelfStatusFilter.ALL ||
+            selectedTags.isNotEmpty()
 
         fun openDetail(item: Bookshelf_item) {
             when (MediaType.fromValue(item.media_type)) {
@@ -320,6 +352,7 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
             scope.launch {
                 val semaphore = Semaphore(4)
                 val newlyUpdated = mutableSetOf<String>()
+                val collectedTags = mutableMapOf<String, List<String>>()
                 var failedCount = 0
                 coroutineScope {
                     comics.map { item ->
@@ -329,6 +362,13 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                                 if (detail == null) {
                                     failedCount++
                                     return@withPermit
+                                }
+                                val themeNames = detail.comic.theme
+                                    .mapNotNull { it.name.trim().takeIf(String::isNotBlank) }
+                                if (themeNames.isNotEmpty()) {
+                                    synchronized(collectedTags) {
+                                        collectedTags[BookshelfTagStore.itemKey(MediaType.COMIC, item.path_word)] = themeNames
+                                    }
                                 }
                                 val latestName = detail.comic.lastChapter?.name.orEmpty().trim()
                                 val localName = item.last_chapter_name.trim()
@@ -360,6 +400,9 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                             }
                         }
                     }.awaitAll()
+                }
+                if (collectedTags.isNotEmpty()) {
+                    bookshelfTagStore.setTagsBatch(collectedTags)
                 }
                 if (newlyUpdated.isNotEmpty()) {
                     updatedPathWords = updatedPathWords + newlyUpdated
@@ -406,6 +449,8 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                                     searchExpanded = false
                                     selectedCategoryId = null
                                     selectedFilter = 0
+                                    statusFilter = BookshelfStatusFilter.ALL
+                                    selectedTags = emptySet()
                                 }
                             } else {
                                 null
@@ -614,6 +659,25 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                             },
                             tint = if (searchExpanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                         )
+                        CmIconButton(
+                            icon = Icons.Rounded.FilterList,
+                            contentDescription = if (activeAdvancedFilterCount > 0) {
+                                "筛选书架（已选 $activeAdvancedFilterCount 项）"
+                            } else {
+                                "按状态或标签筛选书架"
+                            },
+                            onClick = { showFilterSheet = true },
+                            tint = if (activeAdvancedFilterCount > 0) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            containerColor = if (activeAdvancedFilterCount > 0) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                            } else {
+                                androidx.compose.ui.graphics.Color.Transparent
+                            },
+                        )
                         Box {
                             CmIconButton(
                                 icon = Icons.Rounded.Sort,
@@ -714,7 +778,7 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                         OutlinedTextField(
                             value = query,
                             onValueChange = { query = it },
-                            placeholder = { Text("筛选书架标题或作者…") },
+                            placeholder = { Text("筛选书架标题、作者或标签…") },
                             singleLine = true,
                             shape = RoundedCornerShape(CmRadius.md),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -750,6 +814,22 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                         contentPadding = PaddingValues(vertical = 2.dp),
                         modifier = Modifier.heightIn(min = 52.dp),
                     ) {
+                        if (statusFilter != BookshelfStatusFilter.ALL) {
+                            item(key = "active_status_filter") {
+                                CmChip(
+                                    label = "${statusFilter.label} ×",
+                                    selected = true,
+                                    onClick = { statusFilter = BookshelfStatusFilter.ALL },
+                                )
+                            }
+                        }
+                        items(selectedTags.toList(), key = { "active_tag_$it" }) { tag ->
+                            CmChip(
+                                label = "#$tag ×",
+                                selected = true,
+                                onClick = { selectedTags = selectedTags - tag },
+                            )
+                        }
                         item(key = "cat_all") {
                             CmChip(
                                 label = "全部分组",
@@ -822,6 +902,25 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                     }
                 },
                 onDismiss = { moveCategoryItem = null },
+            )
+        }
+
+        if (showFilterSheet) {
+            BookshelfFilterSheet(
+                statusFilter = statusFilter,
+                selectedTags = selectedTags,
+                availableTags = availableTags,
+                isSyncingTags = isCheckingUpdates,
+                onSelectStatus = { statusFilter = it },
+                onToggleTag = { tag ->
+                    selectedTags = if (tag in selectedTags) selectedTags - tag else selectedTags + tag
+                },
+                onSyncTags = { checkShelfUpdates() },
+                onReset = {
+                    statusFilter = BookshelfStatusFilter.ALL
+                    selectedTags = emptySet()
+                },
+                onDismiss = { showFilterSheet = false },
             )
         }
 
@@ -1170,5 +1269,131 @@ private fun BookshelfCategoryManagerSheet(
             },
             onDismiss = { confirmDelete = null },
         )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BookshelfFilterSheet(
+    statusFilter: BookshelfStatusFilter,
+    selectedTags: Set<String>,
+    availableTags: List<Pair<String, Int>>,
+    isSyncingTags: Boolean,
+    onSelectStatus: (BookshelfStatusFilter) -> Unit,
+    onToggleTag: (String) -> Unit,
+    onSyncTags: () -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    CmAdaptiveSheet(onDismissRequest = onDismiss) {
+        val closeSheet = LocalCmSheetClose.current
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(CmSpace.lg),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "筛选书架",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                if (statusFilter != BookshelfStatusFilter.ALL || selectedTags.isNotEmpty()) {
+                    TextButton(onClick = onReset) {
+                        Text("重置")
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "连载与阅读状态",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    BookshelfStatusFilter.entries.forEach { option ->
+                        CmChip(
+                            label = option.label,
+                            selected = statusFilter == option,
+                            onClick = { onSelectStatus(option) },
+                        )
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (availableTags.isEmpty()) "题材标签（Tag）" else "题材标签（${availableTags.size}）",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(
+                        enabled = !isSyncingTags,
+                        onClick = onSyncTags,
+                    ) {
+                        Text(if (isSyncingTags) "同步中…" else "同步标签")
+                    }
+                }
+                if (availableTags.isEmpty()) {
+                    Text(
+                        text = "暂无本地标签缓存。点击右上角「同步标签」或打开作品详情页即可自动采集题材标签。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        availableTags.forEach { (tag, count) ->
+                            val isSelected = tag in selectedTags
+                            CmChip(
+                                label = "#$tag ($count)",
+                                selected = isSelected,
+                                onClick = { onToggleTag(tag) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onReset,
+                    enabled = statusFilter != BookshelfStatusFilter.ALL || selectedTags.isNotEmpty(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp),
+                ) {
+                    Text("清空条件")
+                }
+                Button(
+                    onClick = closeSheet,
+                    modifier = Modifier
+                        .weight(1.4f)
+                        .heightIn(min = 48.dp),
+                ) {
+                    Text("完成")
+                }
+            }
+        }
     }
 }

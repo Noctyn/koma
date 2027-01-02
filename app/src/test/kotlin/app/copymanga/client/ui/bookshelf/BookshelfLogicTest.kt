@@ -102,6 +102,51 @@ class BookshelfLogicTest {
         assertNull(parseRemoteUpdateTimeMillis(""))
     }
 
+    @Test
+    fun filterSupportsStatusUnreadAndTagMatching() {
+        val items = listOf(
+            item("a", "校园恋爱", MediaType.COMIC, categoryId = 0L).copy(status = 0L),
+            item("b", "奇幻冒险", MediaType.COMIC, categoryId = 0L).copy(status = 1L),
+        )
+        val tags = mapOf(
+            "comic:a" to listOf("校园", "恋爱"),
+            "comic:b" to listOf("奇幻", "校园"),
+        )
+        val ongoing = filterBookshelfItems(
+            items = items,
+            mediaType = null,
+            hideMediaHub = false,
+            categoryId = null,
+            query = "",
+            statusFilter = BookshelfStatusFilter.ONGOING,
+        )
+        assertEquals(listOf("a"), ongoing.map { it.path_word })
+
+        val byTag = filterBookshelfItems(
+            items = items,
+            mediaType = null,
+            hideMediaHub = false,
+            categoryId = null,
+            query = "",
+            selectedTags = setOf("奇幻"),
+            tagsByItemKey = tags,
+        )
+        assertEquals(listOf("b"), byTag.map { it.path_word })
+
+        val byTagQuery = filterBookshelfItems(
+            items = items,
+            mediaType = null,
+            hideMediaHub = false,
+            categoryId = null,
+            query = "恋爱",
+            tagsByItemKey = tags,
+        )
+        assertEquals(listOf("a"), byTagQuery.map { it.path_word })
+
+        val tagCounts = collectBookshelfTagCounts(items, tags)
+        assertEquals("校园" to 2, tagCounts.first())
+    }
+
     private object CollatorHolder {
         val chinese: Comparator<String> = Comparator { x, y ->
             java.text.Collator.getInstance(java.util.Locale.SIMPLIFIED_CHINESE).compare(x, y)

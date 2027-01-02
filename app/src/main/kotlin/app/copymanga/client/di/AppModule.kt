@@ -9,6 +9,7 @@ import app.copymanga.core.data.download.DownloadManager
 import app.copymanga.core.data.prefs.AndroidPrefStore
 import app.copymanga.core.data.prefs.ReaderPreferences
 import app.copymanga.core.data.repository.BookshelfRepository
+import app.copymanga.core.data.repository.BookshelfTagStore
 import app.copymanga.core.data.repository.CopyMangaProgressStore
 import app.copymanga.core.data.repository.DownloadRepository
 import app.copymanga.core.data.repository.HistoryRepository
@@ -47,6 +48,7 @@ val appModule = module {
     single<SqlDriver> { DatabaseFactory.createDriver(androidContext(), isDebug = BuildConfig.DEBUG) }
     single<CopyMangaDatabase> { DatabaseFactory.createDatabase(get()) }
     single { BookshelfRepository(get()) }
+    single { BookshelfTagStore(get()) }
     single { HistoryRepository(get(), get()) }
     single { CopyMangaProgressStore(get()) }
     single { DownloadRepository(get()) }

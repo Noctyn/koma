@@ -1,6 +1,7 @@
 package app.copymanga.client.ui.bookshelf
 
 import app.copymanga.core.data.db.Bookshelf_item
+import app.copymanga.core.data.repository.BookshelfTagStore
 import app.copymanga.core.data.repository.MediaType
 import java.text.Collator
 import java.time.LocalDate
@@ -16,6 +17,13 @@ enum class BookshelfSortMode(val label: String) {
     UPDATED("最近更新"),
     ADDED("最近加入"),
     TITLE("标题排序"),
+}
+
+enum class BookshelfStatusFilter(val label: String) {
+    ALL("全部状态"),
+    ONGOING("连载中"),
+    COMPLETED("已完结"),
+    UNREAD("有未读"),
 }
 
 /** Returns an error message when invalid, or null when valid. */
@@ -46,6 +54,10 @@ fun filterBookshelfItems(
     hideNovel: Boolean = false,
     hideCartoon: Boolean = false,
     hidePortrait: Boolean = false,
+    statusFilter: BookshelfStatusFilter = BookshelfStatusFilter.ALL,
+    selectedTags: Set<String> = emptySet(),
+    tagsByItemKey: Map<String, List<String>> = emptyMap(),
+    unreadCounts: Map<String, Int> = emptyMap(),
 ): List<Bookshelf_item> {
     fun isTypeHidden(typeValue: String): Boolean = when (typeValue) {
         MediaType.NOVEL.value -> hideMediaHub || hideNovel
@@ -59,11 +71,38 @@ fun filterBookshelfItems(
         val mediaOk = !isTypeHidden(item.media_type) &&
             (effectiveMediaType == null || item.media_type == effectiveMediaType.value)
         val categoryOk = categoryId == null || item.category_id == categoryId
+        val statusOk = when (statusFilter) {
+            BookshelfStatusFilter.ALL -> true
+            BookshelfStatusFilter.ONGOING -> item.status == 0L
+            BookshelfStatusFilter.COMPLETED -> item.status == 1L
+            BookshelfStatusFilter.UNREAD -> (unreadCounts[item.path_word] ?: 0) > 0
+        }
+        val itemTags = tagsByItemKey[BookshelfTagStore.itemKey(item.media_type, item.path_word)].orEmpty()
+        val tagOk = selectedTags.isEmpty() || selectedTags.all { wanted ->
+            itemTags.any { it.equals(wanted, ignoreCase = true) }
+        }
         val queryOk = q.isEmpty() ||
             item.title.lowercase().contains(q) ||
-            item.author.lowercase().contains(q)
-        mediaOk && categoryOk && queryOk
+            item.author.lowercase().contains(q) ||
+            itemTags.any { it.lowercase().contains(q) }
+        mediaOk && categoryOk && statusOk && tagOk && queryOk
     }
+}
+
+fun collectBookshelfTagCounts(
+    items: List<Bookshelf_item>,
+    tagsByItemKey: Map<String, List<String>>,
+): List<Pair<String, Int>> {
+    val counts = LinkedHashMap<String, Int>()
+    for (item in items) {
+        val tags = tagsByItemKey[BookshelfTagStore.itemKey(item.media_type, item.path_word)].orEmpty()
+        for (tag in tags) {
+            counts[tag] = (counts[tag] ?: 0) + 1
+        }
+    }
+    return counts.entries
+        .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+        .map { it.key to it.value }
 }
 
 fun sortBookshelfItems(

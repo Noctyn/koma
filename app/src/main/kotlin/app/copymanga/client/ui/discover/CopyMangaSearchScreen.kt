@@ -751,6 +751,28 @@ class CopyMangaSearchScreen(
                                     }
                                 }
                             }
+                            val canSearch = state.query.isNotBlank()
+                            CmIconButton(
+                                icon = Icons.Rounded.Search,
+                                contentDescription = "开始搜索",
+                                enabled = canSearch,
+                                onClick = {
+                                    keyboardController?.hide()
+                                    screenModel.search(reset = true)
+                                },
+                                visualSize = 38.dp,
+                                iconSize = 20.dp,
+                                containerColor = if (canSearch) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                },
+                                tint = if (canSearch) {
+                                    MaterialTheme.colorScheme.onPrimary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                                },
+                            )
                         }
 
                         if (visibleCategories.size > 1) {

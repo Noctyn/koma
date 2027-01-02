@@ -77,6 +77,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -153,6 +154,11 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
     @Suppress("unused")
     private fun readResolve(): Any = BookshelfTab
 
+    private var savedListIndex = 0
+    private var savedListOffset = 0
+    private var savedGridIndex = 0
+    private var savedGridOffset = 0
+
     override val options: TabOptions
         @Composable
         get() {
@@ -217,9 +223,18 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
         var moveCategoryItem by remember { mutableStateOf<Bookshelf_item?>(null) }
         var showCategoryManager by remember { mutableStateOf(false) }
 
-        val listState = rememberLazyListState()
-        val gridState = rememberLazyGridState()
+        val listState = rememberLazyListState(savedListIndex, savedListOffset)
+        val gridState = rememberLazyGridState(savedGridIndex, savedGridOffset)
         val currentIsGrid by rememberUpdatedState(isGrid)
+
+        DisposableEffect(listState, gridState) {
+            onDispose {
+                savedListIndex = listState.firstVisibleItemIndex
+                savedListOffset = listState.firstVisibleItemScrollOffset
+                savedGridIndex = gridState.firstVisibleItemIndex
+                savedGridOffset = gridState.firstVisibleItemScrollOffset
+            }
+        }
 
         val tabHazeState = remember { HazeState() }
         var topBarHeight by remember { mutableStateOf(150.dp) }

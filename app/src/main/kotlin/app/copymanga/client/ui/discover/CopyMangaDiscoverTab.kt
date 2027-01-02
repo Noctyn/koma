@@ -161,6 +161,16 @@ data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
     @Suppress("unused")
     private fun readResolve(): Any = CopyMangaDiscoverTab
 
+    private var savedSubTabPage = 0
+    private var savedHomeIndex = 0
+    private var savedHomeOffset = 0
+    private var savedNewestIndex = 0
+    private var savedNewestOffset = 0
+    private var savedFilterIndex = 0
+    private var savedFilterOffset = 0
+    private var savedRankIndex = 0
+    private var savedRankOffset = 0
+
     override val options: TabOptions
         @Composable
         get() {
@@ -184,12 +194,29 @@ data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
         val state by screenModel.state.collectAsState()
 
         val subTabs = remember { listOf("首页", "全新上架", "发现", "排行榜") }
-        val pagerState = rememberPagerState(initialPage = 0, pageCount = { subTabs.size })
-        val homeListState = rememberLazyListState()
-        val newestGridState = rememberLazyGridState()
-        val filterGridState = rememberLazyGridState()
-        val rankGridState = rememberLazyGridState()
+        val pagerState = rememberPagerState(
+            initialPage = savedSubTabPage.coerceIn(0, subTabs.lastIndex),
+            pageCount = { subTabs.size },
+        )
+        val homeListState = rememberLazyListState(savedHomeIndex, savedHomeOffset)
+        val newestGridState = rememberLazyGridState(savedNewestIndex, savedNewestOffset)
+        val filterGridState = rememberLazyGridState(savedFilterIndex, savedFilterOffset)
+        val rankGridState = rememberLazyGridState(savedRankIndex, savedRankOffset)
         val reducedMotion = app.copymanga.core.design.LocalCmReducedMotion.current
+
+        DisposableEffect(pagerState, homeListState, newestGridState, filterGridState, rankGridState) {
+            onDispose {
+                savedSubTabPage = pagerState.currentPage
+                savedHomeIndex = homeListState.firstVisibleItemIndex
+                savedHomeOffset = homeListState.firstVisibleItemScrollOffset
+                savedNewestIndex = newestGridState.firstVisibleItemIndex
+                savedNewestOffset = newestGridState.firstVisibleItemScrollOffset
+                savedFilterIndex = filterGridState.firstVisibleItemIndex
+                savedFilterOffset = filterGridState.firstVisibleItemScrollOffset
+                savedRankIndex = rankGridState.firstVisibleItemIndex
+                savedRankOffset = rankGridState.firstVisibleItemScrollOffset
+            }
+        }
 
         LaunchedEffect(key, pagerState, reducedMotion) {
             CmTabScrollBus.events.collect { eventTabKey ->

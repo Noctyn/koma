@@ -79,6 +79,8 @@ import org.koin.compose.koinInject
 
 object HomeScreen : CmScreen() {
     private val sessionRailExpanded = mutableStateOf<Boolean?>(null)
+    @Volatile
+    private var lastSelectedTabKey: String = CopyMangaDiscoverTab.key
 
     @Composable
     override fun Content() {
@@ -146,10 +148,17 @@ object HomeScreen : CmScreen() {
 
         val feedback = LocalCmFeedback.current
 
+        val initialTab = remember(tabs) {
+            tabs.firstOrNull { it.key == lastSelectedTabKey } ?: CopyMangaDiscoverTab
+        }
+
         TabNavigator(
-            tab = CopyMangaDiscoverTab,
+            tab = initialTab,
             disposeNestedNavigators = false,
         ) { tabNavigator ->
+            LaunchedEffect(tabNavigator.current.key) {
+                lastSelectedTabKey = tabNavigator.current.key
+            }
             LaunchedEffect(tabs) {
                 if (tabs.none { it.key == tabNavigator.current.key }) {
                     tabNavigator.current = CopyMangaDiscoverTab

@@ -58,6 +58,7 @@ import dev.chrisbanes.haze.HazeState
 import app.copymanga.core.design.CmImmersiveTab
 import app.copymanga.core.design.CmSegmentedTabs
 import app.copymanga.core.design.CmSpace
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.key
 import app.copymanga.client.util.collectAsState
 import app.copymanga.client.util.koinGet
@@ -139,6 +140,12 @@ data object CopyMangaMediaHubTab : Tab, CmImmersiveTab {
 
     @Volatile
     private var activeSegmentIndex: Int = 0
+    private var savedNovelIndex = 0
+    private var savedNovelOffset = 0
+    private var savedCartoonIndex = 0
+    private var savedCartoonOffset = 0
+    private var savedPortraitIndex = 0
+    private var savedPortraitOffset = 0
 
     private enum class MediaHubChannel(
         val title: String,
@@ -177,12 +184,26 @@ data object CopyMangaMediaHubTab : Tab, CmImmersiveTab {
         val cartoonModel = navigator.rememberNavigatorScreenModel { CartoonHomeScreenModel() }
         val portraitModel = navigator.rememberNavigatorScreenModel { PortraitHomeScreenModel() }
 
-        val novelGridState = rememberLazyGridState()
-        val cartoonGridState = rememberLazyGridState()
-        val portraitStaggeredState = rememberLazyStaggeredGridState()
+        val novelGridState = rememberLazyGridState(savedNovelIndex, savedNovelOffset)
+        val cartoonGridState = rememberLazyGridState(savedCartoonIndex, savedCartoonOffset)
+        val portraitStaggeredState = rememberLazyStaggeredGridState(savedPortraitIndex, savedPortraitOffset)
+
+        DisposableEffect(novelGridState, cartoonGridState, portraitStaggeredState) {
+            onDispose {
+                savedNovelIndex = novelGridState.firstVisibleItemIndex
+                savedNovelOffset = novelGridState.firstVisibleItemScrollOffset
+                savedCartoonIndex = cartoonGridState.firstVisibleItemIndex
+                savedCartoonOffset = cartoonGridState.firstVisibleItemScrollOffset
+                savedPortraitIndex = portraitStaggeredState.firstVisibleItemIndex
+                savedPortraitOffset = portraitStaggeredState.firstVisibleItemScrollOffset
+            }
+        }
 
         key(visibleChannels) {
-            val pagerState = rememberPagerState(initialPage = 0, pageCount = { visibleChannels.size })
+            val pagerState = rememberPagerState(
+                initialPage = activeSegmentIndex.coerceIn(0, visibleChannels.lastIndex),
+                pageCount = { visibleChannels.size },
+            )
 
             LaunchedEffect(pagerState.currentPage, visibleChannels) {
                 activeSegmentIndex = pagerState.currentPage

@@ -147,6 +147,21 @@ class BookshelfLogicTest {
         assertEquals("校园" to 2, tagCounts.first())
     }
 
+    @Test
+    fun recentReadSortOrdersByLastReadHistoryThenFallback() {
+        val items = listOf(
+            item("a", "未读A", addedAt = 10L, updatedAt = 500L),
+            item("b", "刚读B", addedAt = 5L, updatedAt = 100L),
+            item("c", "早读C", addedAt = 1L, updatedAt = 200L),
+        )
+        val sorted = sortBookshelfItems(
+            items = items,
+            mode = BookshelfSortMode.RECENT_READ,
+            lastReadAtByKey = mapOf("comic:b" to 9000L, "comic:c" to 3000L),
+        )
+        assertEquals(listOf("b", "c", "a"), sorted.map { it.path_word })
+    }
+
     private object CollatorHolder {
         val chinese: Comparator<String> = Comparator { x, y ->
             java.text.Collator.getInstance(java.util.Locale.SIMPLIFIED_CHINESE).compare(x, y)

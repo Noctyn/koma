@@ -15,6 +15,7 @@ const val MAX_CATEGORY_COUNT = 30
 
 enum class BookshelfSortMode(val label: String) {
     UPDATED("最近更新"),
+    RECENT_READ("最近阅读"),
     ADDED("最近加入"),
     TITLE("标题排序"),
 }
@@ -110,11 +111,19 @@ fun sortBookshelfItems(
     mode: BookshelfSortMode,
     updatedPathWords: Set<String> = emptySet(),
     unreadCounts: Map<String, Int> = emptyMap(),
+    lastReadAtByKey: Map<String, Long> = emptyMap(),
 ): List<Bookshelf_item> = when (mode) {
     BookshelfSortMode.UPDATED -> items.sortedWith(
         compareByDescending<Bookshelf_item> { it.path_word in updatedPathWords }
             .thenByDescending { it.updated_at }
             .thenByDescending { unreadCounts[it.path_word] ?: 0 }
+            .thenByDescending { it.added_at },
+    )
+    BookshelfSortMode.RECENT_READ -> items.sortedWith(
+        compareByDescending<Bookshelf_item> {
+            lastReadAtByKey[BookshelfTagStore.itemKey(it.media_type, it.path_word)] ?: 0L
+        }
+            .thenByDescending { it.updated_at }
             .thenByDescending { it.added_at },
     )
     BookshelfSortMode.ADDED -> items.sortedWith(compareByDescending<Bookshelf_item> { it.added_at }.thenByDescending { it.updated_at })

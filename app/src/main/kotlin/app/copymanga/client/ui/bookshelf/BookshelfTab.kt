@@ -186,6 +186,10 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
         val allItems by remember { bookshelfRepo.observeAllFavorites() }.collectAsState(initial = emptyList())
         val categories by remember { bookshelfRepo.observeCategories() }.collectAsState(initial = emptyList())
         val unreadCounts by remember { bookshelfRepo.observeUnreadCounts() }.collectAsState(initial = emptyMap())
+        val recentHistory by remember { historyRepo.observeRecent(limit = 500L) }.collectAsState(initial = emptyList())
+        val lastReadAtByKey = remember(recentHistory) {
+            recentHistory.associate { BookshelfTagStore.itemKey(it.media_type, it.path_word) to it.updated_at }
+        }
         val tagsByItemKey by remember { bookshelfTagStore.observeAllTags() }.collectAsState(
             initial = remember { bookshelfTagStore.getAllTags() },
         )
@@ -276,6 +280,7 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
             sortMode,
             updatedPathWords,
             unreadCounts,
+            lastReadAtByKey,
         ) {
             sortBookshelfItems(
                 items = filterBookshelfItems(
@@ -295,6 +300,7 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                 mode = sortMode,
                 updatedPathWords = updatedPathWords,
                 unreadCounts = unreadCounts,
+                lastReadAtByKey = lastReadAtByKey,
             )
         }
         val isFiltering = selectedCategoryId != null ||
@@ -354,8 +360,61 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                 val newlyUpdated = mutableSetOf<String>()
                 val collectedTags = mutableMapOf<String, List<String>>()
                 var failedCount = 0
+
+                // Batch-fetch cloud bookshelf once when logged in to avoid per-item requests & rate limits.
+                val cloudSummaryByPathWord = if (prefs.isLoggedIn()) {
+                    runCatching {
+                        apiService.getCollectedComics(
+                            ordering = "-datetime_updated",
+                            limit = 200,
+                            offset = 0,
+                        ).list.mapNotNull { it.comic }.associateBy { it.pathWord }
+                    }.getOrDefault(emptyMap())
+                } else {
+                    emptyMap()
+                }
+
+                val remainingComics = mutableListOf<Bookshelf_item>()
+                for (item in comics) {
+                    val cloudComic = cloudSummaryByPathWord[item.path_word]
+                    if (cloudComic != null) {
+                        val themeNames = cloudComic.theme
+                            .mapNotNull { it.name.trim().takeIf(String::isNotBlank) }
+                        if (themeNames.isNotEmpty()) {
+                            collectedTags[BookshelfTagStore.itemKey(MediaType.COMIC, item.path_word)] = themeNames
+                        }
+                        val latestName = cloudComic.lastChapterName.orEmpty().trim()
+                        val localName = item.last_chapter_name.trim()
+                        val remoteUpdatedMs = parseRemoteUpdateTimeMillis(cloudComic.datetimeUpdated)
+                        val hasNewChapter = latestName.isNotBlank() && latestName != localName
+                        if (hasNewChapter || (remoteUpdatedMs != null && remoteUpdatedMs != item.updated_at)) {
+                            if (hasNewChapter) newlyUpdated += item.path_word
+                            val resolvedUpdatedAt = when {
+                                hasNewChapter -> maxOf(remoteUpdatedMs ?: 0L, System.currentTimeMillis())
+                                remoteUpdatedMs != null -> remoteUpdatedMs
+                                else -> item.updated_at
+                            }
+                            bookshelfRepo.upsertItem(
+                                type = MediaType.COMIC,
+                                pathWord = item.path_word,
+                                uuid = cloudComic.uuid.ifBlank { item.uuid },
+                                title = cloudComic.name.ifBlank { item.title },
+                                cover = cloudComic.cover.ifBlank { item.cover },
+                                author = cloudComic.displayAuthor().ifBlank { item.author },
+                                status = cloudComic.status?.value?.toLong() ?: item.status,
+                                favorite = true,
+                                categoryId = item.category_id,
+                                lastChapterName = latestName.ifBlank { item.last_chapter_name },
+                                now = resolvedUpdatedAt,
+                            )
+                        }
+                    } else {
+                        remainingComics += item
+                    }
+                }
+
                 coroutineScope {
-                    comics.map { item ->
+                    remainingComics.map { item ->
                         async {
                             semaphore.withPermit {
                                 val detail = runCatching { apiService.getComicDetail(item.path_word) }.getOrNull()

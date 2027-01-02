@@ -1,13 +1,10 @@
 package app.copymanga.client.ui.profile
 
-import app.copymanga.core.design.cardBorderColor
-import app.copymanga.core.design.cardContainerColor
-
-import app.copymanga.client.util.collectAsState
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import app.copymanga.core.design.cmIsDark
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,50 +28,64 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
-import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
-import cafe.adriel.voyager.navigator.tab.TabOptions
-import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
+import app.copymanga.client.ui.bookshelf.BookshelfTab
 import app.copymanga.client.ui.download.DownloadQueueScreen
 import app.copymanga.client.ui.history.HistoryScreen
+import app.copymanga.client.ui.settings.ReaderSettingsScreen
 import app.copymanga.client.ui.settings.SettingsScreen
 import app.copymanga.client.util.CmTab as VoyagerTab
 import app.copymanga.client.util.CmTabScrollBus
+import app.copymanga.client.util.collectAsState as collectPrefAsState
 import app.copymanga.client.util.koinGet
 import app.copymanga.client.util.pushOnce
+import app.copymanga.core.data.repository.BookshelfRepository
+import app.copymanga.core.data.repository.CloudSyncProgress
+import app.copymanga.core.data.repository.CloudSyncService
+import app.copymanga.core.data.repository.DownloadRepository
+import app.copymanga.core.data.repository.HistoryRepository
 import app.copymanga.core.design.CmIconButton
 import app.copymanga.core.design.CmImmersiveTab
 import app.copymanga.core.design.CmListGroup
@@ -84,12 +95,24 @@ import app.copymanga.core.design.CopyMangaQuickActionPill
 import app.copymanga.core.design.LocalCmBottomBarPadding
 import app.copymanga.core.design.LocalCmFeedback
 import app.copymanga.core.design.LocalCmReducedMotion
+import app.copymanga.core.design.LocalCmWindowLayout
+import app.copymanga.core.design.cardBorderColor
+import app.copymanga.core.design.cardContainerColor
 import app.copymanga.core.design.cm
+import app.copymanga.core.design.cmIsDark
 import app.copymanga.core.design.cmPressable
 import app.copymanga.core.network.api.CopyMangaApiException
 import app.copymanga.core.network.api.CopyMangaApiService
 import app.copymanga.core.network.core.CopyMangaPreferences
 import app.copymanga.core.network.core.suspendRunCatching
+import cafe.adriel.voyager.navigator.LocalNavigator
+import cafe.adriel.voyager.navigator.currentOrThrow
+import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
+import cafe.adriel.voyager.navigator.tab.TabOptions
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
     @Suppress("unused")
@@ -117,27 +140,42 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
-        val context = androidx.compose.ui.platform.LocalContext.current
+        val tabNavigator = LocalTabNavigator.current
+        val context = LocalContext.current
+        val scope = rememberCoroutineScope()
         val feedback = LocalCmFeedback.current
         val reducedMotion = LocalCmReducedMotion.current
         val preferences: CopyMangaPreferences = remember { koinGet() }
         val apiService: CopyMangaApiService = remember { koinGet() }
+        val bookshelfRepo: BookshelfRepository = remember { koinGet() }
+        val historyRepo: HistoryRepository = remember { koinGet() }
+        val downloadRepo: DownloadRepository = remember { koinGet() }
+        val cloudSyncService: CloudSyncService = remember { koinGet() }
 
-        val token by preferences.token().collectAsState()
-        val nickname by preferences.nickname().collectAsState()
-        val username by preferences.username().collectAsState()
-        val avatar by preferences.avatar().collectAsState()
-        val isVip by preferences.isVip().collectAsState()
-        val vipInfo by preferences.vipInfo().collectAsState()
-        val ticketCount by preferences.ticketCount().collectAsState()
-        val activeHost by preferences.apiHost().collectAsState()
-        val hideMediaHub by preferences.hideMediaHub().collectAsState()
+        val token by preferences.token().collectPrefAsState()
+        val nickname by preferences.nickname().collectPrefAsState()
+        val username by preferences.username().collectPrefAsState()
+        val avatar by preferences.avatar().collectPrefAsState()
+        val isVip by preferences.isVip().collectPrefAsState()
+        val vipInfo by preferences.vipInfo().collectPrefAsState()
+        val ticketCount by preferences.ticketCount().collectPrefAsState()
+        val activeHost by preferences.apiHost().collectPrefAsState()
+        val region by preferences.region().collectPrefAsState()
+        val hideMediaHub by preferences.hideMediaHub().collectPrefAsState()
+        val incognitoMode by preferences.incognitoMode().collectPrefAsState()
+
+        val favoriteCount by remember { bookshelfRepo.observeFavoriteCount() }.collectAsState(initial = 0L)
+        val recentHistory by remember { historyRepo.observeRecent(limit = 500L) }.collectAsState(initial = emptyList())
+        val allDownloads by remember { downloadRepo.observeAll() }.collectAsState(initial = emptyList())
+        val activeDownloads by remember { downloadRepo.observeActive() }.collectAsState(initial = emptyList())
+
+        var syncProgress by remember { mutableStateOf<CloudSyncProgress?>(null) }
+        val isSyncing = syncProgress != null
 
         val bottomBarPadding = LocalCmBottomBarPadding.current
         val cm = MaterialTheme.cm
         val isDark = MaterialTheme.cmIsDark
-        val windowLayout = app.copymanga.core.design.LocalCmWindowLayout.current
-        val isTablet = windowLayout.isTablet
+        val windowLayout = LocalCmWindowLayout.current
         val useProfileTwoPane = windowLayout.useTwoPaneDetail
         val profileListState = rememberLazyListState()
         val tabletScrollState = rememberScrollState()
@@ -174,10 +212,47 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
         }
 
         val loggedIn = token.isNotBlank()
+        val cleanHost = remember(activeHost) {
+            activeHost
+                .removePrefix("https://")
+                .removePrefix("http://")
+                .substringBefore("/")
+                .ifBlank { "默认节点" }
+        }
+
+        fun triggerCloudSync() {
+            if (!loggedIn) {
+                navigator.pushOnce(CopyMangaAuthScreen())
+                return
+            }
+            if (isSyncing) return
+            scope.launch {
+                syncProgress = CloudSyncProgress("准备同步云端数据…", 0.05f)
+                suspendRunCatching {
+                    cloudSyncService.syncAll { progress ->
+                        syncProgress = progress
+                    }
+                }.onSuccess { summary ->
+                    syncProgress = null
+                    val totalChanged = summary.pulledToLocal + summary.pushedToCloud + summary.historyMerged
+                    val msg = if (totalChanged == 0) {
+                        "云端与本地数据已是最新"
+                    } else {
+                        "同步完成：拉取 ${summary.pulledToLocal} · 上传 ${summary.pushedToCloud} · 历史 ${summary.historyMerged}"
+                    }
+                    feedback.show(msg)
+                }.onFailure { err ->
+                    syncProgress = null
+                    feedback.show("同步失败：${err.message ?: "请检查网络"}")
+                }
+            }
+        }
+
         val headerContent: @Composable () -> Unit = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
                     text = "我的",
@@ -185,6 +260,14 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
+                )
+                CmIconButton(
+                    icon = if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                    contentDescription = if (isDark) "切换浅色模式" else "切换深色模式",
+                    onClick = {
+                        preferences.themeMode().set(if (isDark) "light" else "dark")
+                    },
+                    tint = MaterialTheme.colorScheme.onSurface,
                 )
                 CmIconButton(
                     icon = Icons.Rounded.Settings,
@@ -201,8 +284,8 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(heroShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                    .border(0.5.dp, cm.cardBorder, heroShape)
+                    .background(cardContainerColor())
+                    .border(0.5.dp, cardBorderColor(), heroShape)
                     .cmPressable(enabled = loggedIn, pressedScale = 0.99f) {
                         navigator.pushOnce(ProfileEditScreen())
                     },
@@ -225,9 +308,9 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
                                 scaleX = 1.25f
                                 scaleY = 1.25f
                                 alpha = if (supportsRenderBlur) {
-                                    if (isDark) 0.28f else 0.20f
+                                    if (isDark) 0.22f else 0.14f
                                 } else {
-                                    if (isDark) 0.14f else 0.10f
+                                    if (isDark) 0.12f else 0.08f
                                 }
                             }
                             .then(if (supportsRenderBlur) Modifier.blur(28.dp) else Modifier),
@@ -239,8 +322,8 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
                         .background(
                             Brush.linearGradient(
                                 colors = listOf(
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.68f else 0.85f),
-                                    MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.85f),
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.36f else 0.45f),
+                                    cardContainerColor().copy(alpha = 0.92f),
                                 ),
                             ),
                         ),
@@ -256,10 +339,14 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(72.dp)
+                                .size(64.dp)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                                .border(2.dp, MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                                .border(
+                                    width = if (loggedIn && isVip) 2.dp else 1.5.dp,
+                                    color = if (loggedIn && isVip) cm.gold else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                                    shape = CircleShape,
+                                ),
                         ) {
                             if (loggedIn && avatar.isNotBlank()) {
                                 AsyncImage(
@@ -275,7 +362,7 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
                                     imageVector = Icons.Rounded.AccountCircle,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(54.dp),
+                                    modifier = Modifier.size(48.dp),
                                 )
                             }
                         }
@@ -288,7 +375,7 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Text(
                                     text = if (loggedIn) nickname.ifBlank { username } else "欢迎来到 Koma",
@@ -304,7 +391,7 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
                                         color = cm.gold,
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                                         ) {
@@ -312,27 +399,42 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
                                                 imageVector = Icons.Rounded.AutoAwesome,
                                                 contentDescription = null,
                                                 tint = cm.onMedalDark,
-                                                modifier = Modifier.size(12.dp),
+                                                modifier = Modifier.size(11.dp),
                                             )
                                             Text(
                                                 text = "VIP",
-                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
                                                 color = cm.onMedalDark,
                                             )
                                         }
+                                    }
+                                }
+                                if (loggedIn && ticketCount.isNotBlank() && ticketCount != "0") {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                    ) {
+                                        Text(
+                                            text = "礼券 $ticketCount",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                        )
                                     }
                                 }
                             }
 
                             Text(
                                 text = if (loggedIn) {
-                                    if (isVip && vipInfo.isNotBlank()) vipInfo else "已登录 · 点击卡片编辑个人资料"
+                                    if (isVip && vipInfo.isNotBlank()) vipInfo
+                                    else if (username.isNotBlank()) "@$username · 点击编辑资料"
+                                    else "已登录 · 点击编辑个人资料"
                                 } else if (hideMediaHub) {
-                                    "登录后可同步云端漫画书架、发表评论与吐槽"
+                                    "登录后可双向同步书架、发表评论与吐槽"
                                 } else {
-                                    "登录后可同步云端书架、发表评论与跨设备记录"
+                                    "登录后可双向同步书架、历史与跨设备记录"
                                 },
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
@@ -348,28 +450,32 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
                         }
                     }
 
-                    if (loggedIn) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ProfileStatPill(
-                                label = "礼券",
-                                value = ticketCount.ifBlank { "0" },
-                                modifier = Modifier.weight(1f),
-                            )
-                            ProfileStatPill(
-                                label = "会员",
-                                value = if (isVip) "VIP" else "普通",
-                                modifier = Modifier.weight(1f),
-                            )
-                            ProfileStatPill(
-                                label = "节点",
-                                value = activeHost.removePrefix("https://").substringBefore(".").ifBlank { "默认" },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    } else {
+                    // Live Local Stats Strip
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ProfileStatPill(
+                            label = "本地书架",
+                            value = favoriteCount.toString(),
+                            onClick = { tabNavigator.current = BookshelfTab },
+                            modifier = Modifier.weight(1f),
+                        )
+                        ProfileStatPill(
+                            label = "阅读记录",
+                            value = recentHistory.size.toString(),
+                            onClick = { navigator.pushOnce(HistoryScreen()) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        ProfileStatPill(
+                            label = "离线缓存",
+                            value = allDownloads.size.toString(),
+                            onClick = { navigator.pushOnce(DownloadQueueScreen) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+
+                    if (!loggedIn) {
                         Button(
                             onClick = { navigator.pushOnce(CopyMangaAuthScreen()) },
                             shape = CircleShape,
@@ -379,10 +485,10 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 52.dp),
+                                .heightIn(min = 48.dp),
                         ) {
                             Text(
-                                text = "登录 / 注册账号",
+                                text = "登录 / 注册拷贝账号",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                             )
                         }
@@ -395,7 +501,7 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
             Surface(
                 shape = RoundedCornerShape(CmRadius.lg),
                 color = cardContainerColor(),
-                border = androidx.compose.foundation.BorderStroke(0.5.dp, cardBorderColor()),
+                border = BorderStroke(0.5.dp, cardBorderColor()),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -421,7 +527,7 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
                         modifier = Modifier.weight(1f),
                     )
                     CopyMangaQuickActionPill(
-                        label = "离线下载",
+                        label = if (activeDownloads.isNotEmpty()) "下载 (${activeDownloads.size})" else "离线下载",
                         icon = Icons.Rounded.Download,
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -440,17 +546,121 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
             }
         }
 
-        val readingGroupContent: @Composable () -> Unit = {
-            CmListGroup(title = "阅读记录") {
+        val syncBannerContent: @Composable () -> Unit = {
+            AnimatedVisibility(visible = syncProgress != null) {
+                val prog = syncProgress ?: return@AnimatedVisibility
+                Surface(
+                    shape = RoundedCornerShape(CmRadius.lg),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.32f else 0.52f),
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = prog.stage,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "${(prog.fraction.coerceIn(0f, 1f) * 100f).roundToInt()}%",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { prog.fraction.coerceIn(0f, 1f) },
+                            strokeCap = StrokeCap.Round,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        val dataGroupContent: @Composable () -> Unit = {
+            CmListGroup(title = "数据与阅读") {
                 item(
                     icon = Icons.Rounded.History,
                     title = "本地阅读历史",
                     subtitle = if (hideMediaHub) "本地漫画浏览记录时间轴" else "漫画、轻小说、动画、写真统一时间轴",
+                    trailingValue = if (recentHistory.isNotEmpty()) "${recentHistory.size} 条" else null,
                     onClick = { navigator.pushOnce(HistoryScreen()) },
+                )
+                item(
+                    icon = Icons.Rounded.Sync,
+                    title = "双向云端同步",
+                    subtitle = when {
+                        isSyncing -> syncProgress?.stage ?: "正在同步…"
+                        loggedIn -> "一键双向合并本地与云端书架及历史"
+                        else -> "登录后即可跨设备同步书架与历史"
+                    },
+                    trailingValue = if (isSyncing) "同步中" else null,
+                    enabled = !isSyncing,
+                    onClick = { triggerCloudSync() },
+                )
+                item(
+                    icon = Icons.Rounded.Download,
+                    title = "离线下载管理",
+                    subtitle = if (activeDownloads.isNotEmpty()) {
+                        "正在下载 ${activeDownloads.size} 项任务"
+                    } else {
+                        "查看已缓存章节与下载队列"
+                    },
+                    trailingValue = if (allDownloads.isNotEmpty()) "${allDownloads.size} 项" else null,
+                    onClick = { navigator.pushOnce(DownloadQueueScreen) },
                 )
             }
         }
 
+        val preferencesGroupContent: @Composable () -> Unit = {
+            CmListGroup(title = "快捷偏好") {
+                switchItem(
+                    icon = Icons.Rounded.VisibilityOff,
+                    title = "无痕阅读模式",
+                    subtitle = "开启后不记录本地阅读历史",
+                    checked = incognitoMode,
+                    onCheckedChange = { enabled ->
+                        preferences.incognitoMode().set(enabled)
+                        feedback.show(if (enabled) "已开启无痕阅读" else "已关闭无痕阅读")
+                    },
+                )
+                item(
+                    icon = Icons.AutoMirrored.Rounded.MenuBook,
+                    title = "阅读器设置",
+                    subtitle = "翻页方式、智能识别漫种、双页与画质",
+                    onClick = { navigator.pushOnce(ReaderSettingsScreen()) },
+                )
+                item(
+                    icon = Icons.Rounded.Dns,
+                    title = "线路与网络",
+                    subtitle = "当前节点 · $cleanHost",
+                    trailingValue = if (region == "1") "大陆线路" else "海外线路",
+                    onClick = { navigator.pushOnce(LineSettingsScreen()) },
+                )
+                item(
+                    icon = Icons.Rounded.Settings,
+                    title = "更多应用设置",
+                    subtitle = "外观配色、频道显示、隐私锁与本地备份",
+                    onClick = { navigator.pushOnce(SettingsScreen()) },
+                )
+            }
+        }
 
         if (useProfileTwoPane) {
             Box(
@@ -466,7 +676,7 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
                         .fillMaxSize()
                         .verticalScroll(tabletScrollState)
                         .padding(horizontal = windowLayout.horizontalPadding, vertical = CmSpace.lg),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     headerContent()
                     Row(
@@ -476,16 +686,18 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
                     ) {
                         Column(
                             modifier = Modifier.weight(0.95f),
-                            verticalArrangement = Arrangement.spacedBy(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             accountHeroContent()
+                            quickGridContent()
                         }
                         Column(
                             modifier = Modifier.weight(1.05f),
-                            verticalArrangement = Arrangement.spacedBy(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
-                            quickGridContent()
-                            readingGroupContent()
+                            syncBannerContent()
+                            dataGroupContent()
+                            preferencesGroupContent()
                         }
                     }
                     Spacer(Modifier.height(bottomBarPadding))
@@ -500,7 +712,7 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
                     top = 8.dp,
                     bottom = bottomBarPadding + 20.dp,
                 ),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
@@ -509,7 +721,11 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
                 item(key = "profile_page_header") { headerContent() }
                 item(key = "account_card") { accountHeroContent() }
                 item(key = "quick_grid") { quickGridContent() }
-                item(key = "reading_group") { readingGroupContent() }
+                if (syncProgress != null) {
+                    item(key = "sync_banner") { syncBannerContent() }
+                }
+                item(key = "data_group") { dataGroupContent() }
+                item(key = "preferences_group") { preferencesGroupContent() }
             }
         }
     }
@@ -519,28 +735,36 @@ data object CopyMangaProfileTab : VoyagerTab, CmImmersiveTab {
 private fun ProfileStatPill(
     label: String,
     value: String,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val shape = RoundedCornerShape(CmRadius.sm)
     Surface(
-        shape = RoundedCornerShape(CmRadius.sm),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        modifier = modifier,
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.86f),
+        border = BorderStroke(0.5.dp, cardBorderColor()),
+        modifier = modifier
+            .clip(shape)
+            .cmPressable(pressedScale = 0.97f, onClick = onClick),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
                 text = value,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum",
+                ),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

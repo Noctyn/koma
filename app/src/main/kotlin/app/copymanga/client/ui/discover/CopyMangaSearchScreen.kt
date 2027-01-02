@@ -246,7 +246,7 @@ class CopyMangaSearchScreen(
                         FlowRow(
                             modifier = Modifier
                                 .padding(horizontal = windowLayout.horizontalPadding)
-                                .padding(top = 0.dp, bottom = 0.dp),
+                                .padding(top = 8.dp, bottom = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                             itemVerticalAlignment = Alignment.CenterVertically,
@@ -344,8 +344,8 @@ class CopyMangaSearchScreen(
                             contentPadding = PaddingValues(
                                 start = windowLayout.horizontalPadding,
                                 end = windowLayout.horizontalPadding,
-                                top = 8.dp,
-                                bottom = 16.dp,
+                                top = 14.dp,
+                                bottom = 20.dp,
                             ),
                             verticalArrangement = Arrangement.spacedBy(20.dp),
                         ) {
@@ -637,7 +637,7 @@ class CopyMangaSearchScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 6.dp, bottom = 6.dp),
+                            .padding(top = 6.dp, bottom = 8.dp),
                     ) {
                         Row(
                             modifier = Modifier
@@ -645,7 +645,7 @@ class CopyMangaSearchScreen(
                                 .padding(horizontal = windowLayout.horizontalPadding)
                                 .heightIn(min = 48.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             CmIconButton(
                                 icon = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -658,11 +658,11 @@ class CopyMangaSearchScreen(
                             Surface(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(48.dp),
+                                    .height(44.dp),
                                 shape = CircleShape,
                                 color = fieldBg,
                                 border = BorderStroke(
-                                    width = if (fieldFocused) 1.dp else 0.5.dp,
+                                    width = if (fieldFocused) 1.2.dp else 0.5.dp,
                                     color = when {
                                         fieldFocused -> MaterialTheme.colorScheme.primary
                                         else -> fieldBorder
@@ -677,7 +677,7 @@ class CopyMangaSearchScreen(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(36.dp)
+                                            .size(34.dp)
                                             .clip(CircleShape)
                                             .cmPressable(
                                                 enabled = state.query.isNotBlank(),
@@ -696,10 +696,10 @@ class CopyMangaSearchScreen(
                                             } else {
                                                 MaterialTheme.colorScheme.onSurfaceVariant
                                             },
-                                            modifier = Modifier.size(19.dp),
+                                            modifier = Modifier.size(18.dp),
                                         )
                                     }
-                                    Spacer(Modifier.width(6.dp))
+                                    Spacer(Modifier.width(4.dp))
                                     Box(modifier = Modifier.weight(1f)) {
                                         if (state.query.isEmpty()) {
                                             Text(
@@ -781,52 +781,47 @@ private fun SearchKeywordTag(
     onRemove: (() -> Unit)? = null,
 ) {
     val shape = CircleShape
-    Box(
-        modifier = modifier.heightIn(min = CmSize.TouchTarget),
-        contentAlignment = Alignment.Center,
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        modifier = modifier.widthIn(max = 220.dp),
     ) {
-        Surface(
-            shape = shape,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-            modifier = Modifier.widthIn(max = 270.dp),
+        Row(
+            modifier = Modifier.heightIn(min = 34.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.heightIn(min = 34.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .clip(shape)
+                    .cmPressable(onClick = onClick)
+                    .padding(
+                        start = 12.dp,
+                        top = 7.dp,
+                        bottom = 7.dp,
+                        end = if (onRemove != null) 2.dp else 12.dp,
+                    ),
+            )
+            if (onRemove != null) {
+                Box(
                     modifier = Modifier
-                        .weight(1f, fill = false)
-                        .clip(shape)
-                        .cmPressable(onClick = onClick)
-                        .padding(
-                            start = 12.dp,
-                            top = 7.dp,
-                            bottom = 7.dp,
-                            end = if (onRemove != null) 2.dp else 12.dp,
-                        ),
-                )
-                if (onRemove != null) {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .cmPressable(onClick = onRemove),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "删除搜索记录 $label",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .cmPressable(onClick = onRemove),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "删除搜索记录 $label",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        modifier = Modifier.size(14.dp),
+                    )
                 }
             }
         }

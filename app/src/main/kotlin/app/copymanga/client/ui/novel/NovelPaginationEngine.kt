@@ -21,6 +21,11 @@ enum class NovelPageMode(
     }
 }
 
+data class NovelMeasuredLine(
+    val endOffset: Int,
+    val heightPx: Float,
+)
+
 data class NovelParagraphSlice(
     val paragraphIndex: Int,
     val text: String,
@@ -62,7 +67,7 @@ object NovelPaginationEngine {
         lineHeightPx: Float,
         paragraphSpacingPx: Float,
         firstPageHeaderReservePx: Float = 0f,
-        measureLineEndOffsets: (String) -> List<Int>,
+        measureLines: (String) -> List<NovelMeasuredLine>,
     ): List<NovelPage> {
         if (paragraphs.isEmpty()) {
             return listOf(
@@ -90,26 +95,43 @@ object NovelPaginationEngine {
 
         for (paraIdx in paragraphs.indices) {
             val displayText = formatParagraph(paragraphs[paraIdx], firstLineIndent)
-            val measuredEnds = measureLineEndOffsets(displayText)
-            val lineEnds = if (measuredEnds.isEmpty()) listOf(displayText.length) else measuredEnds
+            val measured = measureLines(displayText)
+            val lines = if (measured.isEmpty()) {
+                listOf(NovelMeasuredLine(displayText.length, safeLineHeight))
+            } else {
+                measured
+            }
 
             var lineIdx = 0
             var charStart = 0
 
-            while (lineIdx < lineEnds.size) {
+            while (lineIdx < lines.size) {
                 val gap = if (currentSlices.isEmpty()) 0f else safeParaSpacing
                 val remaining = safePageHeight - usedHeight - gap
-                val fittingLines = (remaining / safeLineHeight).toInt()
 
-                if (fittingLines <= 0) {
+                var takeLines = 0
+                var takenHeight = 0f
+                while (lineIdx + takeLines < lines.size) {
+                    val h = lines[lineIdx + takeLines].heightPx.coerceAtLeast(1f)
+                    if (takenHeight + h <= remaining + 0.5f) {
+                        takenHeight += h
+                        takeLines++
+                    } else {
+                        break
+                    }
+                }
+
+                if (takeLines <= 0) {
                     if (currentSlices.isNotEmpty() || (pages.isEmpty() && usedHeight > 0f)) {
                         flushPage()
                         continue
                     }
+                    // Guarantee progress on a fresh page even if a single line exceeds page height
+                    takeLines = 1
+                    takenHeight = lines[lineIdx].heightPx.coerceAtLeast(1f)
                 }
 
-                val takeLines = fittingLines.coerceAtLeast(1).coerceAtMost(lineEnds.size - lineIdx)
-                val endChar = lineEnds[lineIdx + takeLines - 1].coerceIn(charStart, displayText.length)
+                val endChar = lines[lineIdx + takeLines - 1].endOffset.coerceIn(charStart, displayText.length)
                 val sliceText = displayText.substring(charStart, endChar)
 
                 currentSlices.add(
@@ -117,14 +139,14 @@ object NovelPaginationEngine {
                         paragraphIndex = paraIdx,
                         text = sliceText,
                         isParagraphStart = lineIdx == 0,
-                        isParagraphEnd = (lineIdx + takeLines) >= lineEnds.size,
+                        isParagraphEnd = (lineIdx + takeLines) >= lines.size,
                     ),
                 )
-                usedHeight += gap + takeLines * safeLineHeight
+                usedHeight += gap + takenHeight
                 lineIdx += takeLines
                 charStart = endChar
 
-                if (lineIdx < lineEnds.size) {
+                if (lineIdx < lines.size) {
                     flushPage()
                 }
             }

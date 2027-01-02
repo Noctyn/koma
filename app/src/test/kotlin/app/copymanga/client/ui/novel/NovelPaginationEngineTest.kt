@@ -9,17 +9,17 @@ import org.junit.jupiter.api.Test
 
 class NovelPaginationEngineTest {
 
-    private fun fixedCharsPerLine(charsPerLine: Int): (String) -> List<Int> = { text ->
+    private fun fixedCharsPerLine(charsPerLine: Int, lineHeightPx: Float): (String) -> List<NovelMeasuredLine> = { text ->
         if (text.isEmpty()) {
-            listOf(0)
+            listOf(NovelMeasuredLine(0, lineHeightPx))
         } else {
-            val ends = mutableListOf<Int>()
+            val lines = mutableListOf<NovelMeasuredLine>()
             var pos = 0
             while (pos < text.length) {
                 pos = (pos + charsPerLine).coerceAtMost(text.length)
-                ends.add(pos)
+                lines.add(NovelMeasuredLine(pos, lineHeightPx))
             }
-            ends
+            lines
         }
     }
 
@@ -32,7 +32,7 @@ class NovelPaginationEngineTest {
             pageHeightPx = 100f,
             lineHeightPx = 30f, // 3 lines per page
             paragraphSpacingPx = 10f,
-            measureLineEndOffsets = fixedCharsPerLine(10),
+            measureLines = fixedCharsPerLine(10, 30f),
         )
 
         assertEquals(3, pages.size)
@@ -62,7 +62,7 @@ class NovelPaginationEngineTest {
             lineHeightPx = 25f,
             paragraphSpacingPx = 10f,
             firstPageHeaderReservePx = 40f, // page 0 has 60px -> 2 lines (25 + 10 + 25 = 60)
-            measureLineEndOffsets = fixedCharsPerLine(20),
+            measureLines = fixedCharsPerLine(20, 25f),
         )
 
         assertEquals(2, pages[0].slices.size)
@@ -79,7 +79,7 @@ class NovelPaginationEngineTest {
             pageHeightPx = 60f,
             lineHeightPx = 25f,
             paragraphSpacingPx = 5f, // 2 paragraphs per page -> 5 pages
-            measureLineEndOffsets = fixedCharsPerLine(20),
+            measureLines = fixedCharsPerLine(20, 25f),
         )
 
         assertEquals(5, pages.size)

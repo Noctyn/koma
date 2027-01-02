@@ -270,11 +270,11 @@ class NovelReaderScreen(
                 val horizPadPx = with(density) { (horizontalPadding * 2).dp.roundToPx() }
                 val contentWidthPx = (minOf(viewportSize.width, maxContentWidthPx) - horizPadPx).coerceAtLeast(120)
 
-                val topBottomReservePx = with(density) { (44.dp + 54.dp).toPx() }
+                val topBottomReservePx = with(density) { (22.dp + 38.dp).toPx() }
                 val pageHeightPx = (viewportSize.height - topBottomReservePx).coerceAtLeast(160f)
                 val lineHeightPx = with(density) { (fontSize * lineHeight).sp.toPx() }
                 val paraSpacingPx = with(density) { paragraphSpacing.dp.toPx() }
-                val firstPageHeaderPx = with(density) { 84.dp.toPx() }
+                val firstPageHeaderPx = with(density) { 80.dp.toPx() }
 
                 val measurer = TextMeasurer(
                     defaultFontFamilyResolver = fontFamilyResolver,
@@ -297,7 +297,12 @@ class NovelReaderScreen(
                         style = bodyTextStyle,
                         constraints = constraints,
                     )
-                    List(layout.lineCount) { line -> layout.getLineEnd(line, visibleEnd = false) }
+                    List(layout.lineCount) { line ->
+                        NovelMeasuredLine(
+                            endOffset = layout.getLineEnd(line, visibleEnd = false),
+                            heightPx = (layout.getLineBottom(line) - layout.getLineTop(line)).coerceAtLeast(1f),
+                        )
+                    }
                 }
             }
             pages = computed
@@ -700,8 +705,8 @@ class NovelReaderScreen(
                                             .padding(
                                                 start = horizontalPadding.dp,
                                                 end = horizontalPadding.dp,
-                                                top = 42.dp,
-                                                bottom = 50.dp,
+                                                top = 22.dp,
+                                                bottom = 36.dp,
                                             ),
                                         verticalArrangement = Arrangement.spacedBy(paragraphSpacing.dp),
                                     ) {

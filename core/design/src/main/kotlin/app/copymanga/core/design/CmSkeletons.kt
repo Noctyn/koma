@@ -44,8 +44,8 @@ internal fun CmSkeletonCard(
 }
 
 /**
- * Mirrors CopyMangaCoverCard exactly:
- * cover (aspectRatio, CmRadius.md) + 6dp + 2-line title (40dp slot) + 2dp + meta (20dp slot) = 68dp text block.
+ * Mirrors CopyMangaCoverCard:
+ * cover (aspectRatio, CmRadius.md) + 6dp + title line (15dp) + 5dp + subtitle line (12dp).
  */
 @Composable
 internal fun CmCoverCardSkeletonItem(
@@ -60,35 +60,21 @@ internal fun CmCoverCardSkeletonItem(
             shape = RoundedCornerShape(CmRadius.md),
         )
         Spacer(Modifier.height(6.dp))
-        Column(
+        CopyMangaShimmerBlock(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(40.dp)
-                .padding(horizontal = 2.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
-        ) {
-            CopyMangaShimmerBlock(
-                modifier = Modifier.fillMaxWidth(0.96f).height(13.dp),
-                shape = RoundedCornerShape(CmRadius.xs),
-            )
-            CopyMangaShimmerBlock(
-                modifier = Modifier.fillMaxWidth(0.72f).height(13.dp),
-                shape = RoundedCornerShape(CmRadius.xs),
-            )
-        }
-        Spacer(Modifier.height(2.dp))
-        Box(
+                .padding(horizontal = 2.dp)
+                .fillMaxWidth(0.88f)
+                .height(15.dp),
+            shape = RoundedCornerShape(CmRadius.xs),
+        )
+        Spacer(Modifier.height(5.dp))
+        CopyMangaShimmerBlock(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(20.dp)
-                .padding(horizontal = 2.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            CopyMangaShimmerBlock(
-                modifier = Modifier.fillMaxWidth(0.56f).height(12.dp),
-                shape = RoundedCornerShape(CmRadius.xs),
-            )
-        }
+                .padding(horizontal = 2.dp)
+                .fillMaxWidth(0.54f)
+                .height(12.dp),
+            shape = RoundedCornerShape(CmRadius.xs),
+        )
     }
 }
 

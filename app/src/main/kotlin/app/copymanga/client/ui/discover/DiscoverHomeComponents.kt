@@ -538,6 +538,7 @@ internal fun PodiumColumnItem(
 internal fun ContinueReadingDock(
     entries: List<Media_history>,
     onAllHistoryClick: () -> Unit,
+    onDetailClick: (Media_history) -> Unit,
     onResumeClick: (Media_history) -> Unit,
 ) {
     val cm = MaterialTheme.cm
@@ -581,9 +582,7 @@ internal fun ContinueReadingDock(
                         .heightIn(min = 104.dp)
                         .clip(cardShape)
                         .background(cardContainerColor())
-                        .border(0.5.dp, cardBorderColor(), cardShape)
-                        .semantics(mergeDescendants = true) {}
-                        .cmPressable { onResumeClick(entry) },
+                        .border(0.5.dp, cardBorderColor(), cardShape),
                 ) {
 
                     Row(
@@ -595,18 +594,25 @@ internal fun ContinueReadingDock(
                     ) {
                         AsyncImage(
                             model = entry.cover,
-                            contentDescription = entry.title,
+                            contentDescription = "${entry.title} 详情",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .width(70.dp)
                                 .aspectRatio(0.72f)
                                 .clip(RoundedCornerShape(CmRadius.sm))
-                                .border(0.5.dp, cm.cardBorder, RoundedCornerShape(CmRadius.sm)),
+                                .border(0.5.dp, cm.cardBorder, RoundedCornerShape(CmRadius.sm))
+                                .cmPressable(pressedScale = 0.96f, onClickLabel = "查看作品详情") {
+                                    onDetailClick(entry)
+                                },
                         )
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 96.dp),
+                                .heightIn(min = 96.dp)
+                                .clip(RoundedCornerShape(CmRadius.sm))
+                                .cmPressable(pressedScale = 0.985f, onClickLabel = "继续阅读") {
+                                    onResumeClick(entry)
+                                },
                             verticalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {

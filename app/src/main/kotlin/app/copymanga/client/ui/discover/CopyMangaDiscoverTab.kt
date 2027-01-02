@@ -281,6 +281,27 @@ data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
                             }
                         },
                         onOpenAllHistory = { navigator.pushOnce(HistoryScreen()) },
+                        onOpenHistoryDetail = { entry ->
+                            when (MediaType.fromValue(entry.media_type)) {
+                                MediaType.COMIC -> scope.launch {
+                                    CopyMangaNavigator.openComic(
+                                        navigator = navigator,
+                                        pathWord = entry.path_word,
+                                        title = entry.title,
+                                        cover = entry.cover,
+                                    )
+                                }
+                                MediaType.NOVEL -> navigator.pushOnce(
+                                    NovelDetailScreen(entry.path_word, entry.title, entry.cover),
+                                )
+                                MediaType.CARTOON -> navigator.pushOnce(
+                                    CartoonDetailScreen(entry.path_word, entry.title, entry.cover),
+                                )
+                                MediaType.PORTRAIT -> navigator.pushOnce(
+                                    PortraitDetailScreen(entry.path_word, entry.title, entry.cover),
+                                )
+                            }
+                        },
                         onResumeHistory = { entry ->
                             when (MediaType.fromValue(entry.media_type)) {
                                 MediaType.COMIC -> if (entry.item_id.isNotBlank()) {
@@ -503,6 +524,7 @@ private fun FeaturedHomeSubTab(
     onOpenComic: (ComicSummaryDto, String) -> Unit,
     onOpenBanner: (BannerDto) -> Unit,
     onOpenAllHistory: () -> Unit,
+    onOpenHistoryDetail: (Media_history) -> Unit,
     onResumeHistory: (Media_history) -> Unit,
     onOpenMoreRecs: () -> Unit,
     onOpenTopics: () -> Unit,
@@ -595,6 +617,7 @@ private fun FeaturedHomeSubTab(
                             ContinueReadingDock(
                                 entries = state.recentHistory,
                                 onAllHistoryClick = onOpenAllHistory,
+                                onDetailClick = onOpenHistoryDetail,
                                 onResumeClick = onResumeHistory,
                             )
                         }

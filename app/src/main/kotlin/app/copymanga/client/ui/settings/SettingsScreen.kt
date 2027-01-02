@@ -108,8 +108,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
 import app.copymanga.core.data.backup.LocalBackupService
+import app.copymanga.core.data.repository.CloudSyncProgress
 import app.copymanga.core.data.repository.CloudSyncService
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -168,6 +173,7 @@ class SettingsScreen(
         val cloudSyncService: CloudSyncService = remember { koinGet() }
         var isBackupBusy by remember { mutableStateOf(false) }
         var isCloudSyncing by remember { mutableStateOf(false) }
+        var cloudSyncProgress by remember { mutableStateOf<CloudSyncProgress?>(null) }
 
         val exportBackupLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -466,10 +472,14 @@ class SettingsScreen(
                     item(
                         icon = Icons.Rounded.Sync,
                         title = if (isCloudSyncing) "正在双向同步…" else "立即双向同步",
-                        subtitle = "双向合并书架收藏，并将云端阅读历史合并到本地",
+                        subtitle = if (isCloudSyncing) {
+                            cloudSyncProgress?.stage ?: "正在连接云端…"
+                        } else {
+                            "双向合并书架收藏，并将云端阅读历史合并到本地"
+                        },
                         enabled = !isCloudSyncing,
-                        trailing = if (isCloudSyncing) {
-                            { CmLoading(size = 20.dp) }
+                        trailingValue = if (isCloudSyncing) {
+                            "${((cloudSyncProgress?.fraction ?: 0.05f) * 100).toInt()}%"
                         } else {
                             null
                         },
@@ -479,8 +489,13 @@ class SettingsScreen(
                                 return@item
                             }
                             isCloudSyncing = true
+                            cloudSyncProgress = CloudSyncProgress("准备连接云端…", 0.05f)
                             scope.launch {
-                                runCatching { cloudSyncService.syncAll() }
+                                runCatching {
+                                    cloudSyncService.syncAll { prog ->
+                                        cloudSyncProgress = prog
+                                    }
+                                }
                                     .onSuccess { res ->
                                         feedback.show(
                                             "同步完成：拉取 ${res.pulledToLocal} 本、上传 ${res.pushedToCloud} 本、合并 ${res.historyMerged} 条历史",
@@ -490,6 +505,7 @@ class SettingsScreen(
                                         feedback.show("同步失败：${err.message ?: "请检查网络"}")
                                     }
                                 isCloudSyncing = false
+                                cloudSyncProgress = null
                             }
                         },
                     )
@@ -505,6 +521,50 @@ class SettingsScreen(
                         subtitle = "跨设备同步最近阅读进度",
                         onClick = { navigator.pushOnce(CloudBookshelfScreen(isHistoryMode = true)) },
                     )
+                }
+                if (isCloudSyncing && cloudSyncProgress != null) {
+                    val prog = cloudSyncProgress!!
+                    Surface(
+                        shape = RoundedCornerShape(CmRadius.md),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = prog.stage,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = "${(prog.fraction * 100).toInt()}%",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            LinearProgressIndicator(
+                                progress = { prog.fraction.coerceIn(0f, 1f) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(CircleShape),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -21,9 +21,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import app.copymanga.core.data.repository.BookshelfTagStore
+import app.copymanga.core.data.repository.CloudSyncProgress
 import app.copymanga.core.data.repository.CloudSyncService
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -180,6 +182,7 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
         val apiService: CopyMangaApiService = remember { koinGet() }
         val prefs: CopyMangaPreferences = remember { koinGet() }
         var isCloudSyncing by remember { mutableStateOf(false) }
+        var cloudSyncProgress by remember { mutableStateOf<CloudSyncProgress?>(null) }
         val hideMediaHub by prefs.hideMediaHub().prefCollectAsState()
         val hideNovel by prefs.hideNovel().prefCollectAsState()
         val hideCartoon by prefs.hideCartoon().prefCollectAsState()
@@ -816,8 +819,13 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                                                 return@DropdownMenuItem
                                             }
                                             isCloudSyncing = true
+                                            cloudSyncProgress = CloudSyncProgress("准备连接云端…", 0.05f)
                                             scope.launch {
-                                                runCatching { cloudSyncService.syncAll() }
+                                                runCatching {
+                                                    cloudSyncService.syncAll { prog ->
+                                                        cloudSyncProgress = prog
+                                                    }
+                                                }
                                                     .onSuccess { res ->
                                                         feedback.show(
                                                             "同步完成：拉取 ${res.pulledToLocal} 本、上传 ${res.pushedToCloud} 本、合并 ${res.historyMerged} 条历史",
@@ -827,6 +835,7 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                                                         feedback.show("同步失败：${err.message ?: "请检查网络"}")
                                                     }
                                                 isCloudSyncing = false
+                                                cloudSyncProgress = null
                                             }
                                         },
                                     )
@@ -852,6 +861,61 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                                         },
                                     )
                                 }
+                            }
+                        }
+                    }
+
+                    AnimatedVisibility(
+                        visible = isCloudSyncing && cloudSyncProgress != null,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut(),
+                    ) {
+                        val prog = cloudSyncProgress ?: CloudSyncProgress("正在双向同步…", 0.1f)
+                        Surface(
+                            shape = RoundedCornerShape(CmRadius.md),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp, bottom = 2.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = prog.stage,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        text = "${(prog.fraction * 100).toInt()}%",
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontFeatureSettings = "tnum",
+                                        ),
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                LinearProgressIndicator(
+                                    progress = { prog.fraction.coerceIn(0f, 1f) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(CircleShape),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+                                )
                             }
                         }
                     }

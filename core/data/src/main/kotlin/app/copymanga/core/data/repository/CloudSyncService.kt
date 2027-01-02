@@ -17,6 +17,11 @@ data class CloudSyncSummary(
     val historyMerged: Int,
 )
 
+data class CloudSyncProgress(
+    val stage: String,
+    val fraction: Float,
+)
+
 /**
  * Bidirectional sync for CopyManga cloud bookshelf (comics) + cloud-to-local browse history merge.
  * Preserves local custom categories and never overwrites newer local reading progress.
@@ -106,8 +111,11 @@ class CloudSyncService internal constructor(
         },
     )
 
-    suspend fun syncAll(): CloudSyncSummary = withContext(Dispatchers.IO) {
+    suspend fun syncAll(
+        onProgress: (CloudSyncProgress) -> Unit = {},
+    ): CloudSyncSummary = withContext(Dispatchers.IO) {
         check(isLoggedIn()) { "请先登录拷贝漫画账号" }
+        onProgress(CloudSyncProgress("正在拉取云端书架…", 0.10f))
 
         // 1. Fetch cloud collected comics (up to 500 across pages)
         val cloudComics = mutableListOf<app.copymanga.core.network.dto.CollectComicItemDto>()
@@ -118,9 +126,12 @@ class CloudSyncService internal constructor(
             if (page.list.isEmpty()) break
             cloudComics += page.list
             offset += page.list.size
+            val fetchRatio = if (page.total > 0) (offset.toFloat() / page.total.coerceAtMost(MAX_CLOUD_SYNC_ITEMS)).coerceIn(0f, 1f) else 1f
+            onProgress(CloudSyncProgress("正在拉取云端书架（${cloudComics.size} 本）…", 0.10f + fetchRatio * 0.25f))
             if (offset >= page.total || page.list.size < pageSize) break
         }
 
+        onProgress(CloudSyncProgress("正在合并云端书架到本地…", 0.40f))
         val localFavorites = loadLocalComicFavorites()
         val localByPath = localFavorites.associateBy { it.path_word }
         val cloudPathSet = mutableSetOf<String>()
@@ -172,14 +183,20 @@ class CloudSyncService internal constructor(
         }
 
         // 3. Local -> Cloud bookshelf push for local-only favorites
+        val toPush = localFavorites.filter { it.path_word !in cloudPathSet }
         var pushedToCloud = 0
-        for (local in localFavorites) {
-            if (local.path_word in cloudPathSet) continue
+        toPush.forEachIndexed { idx, local ->
+            onProgress(
+                CloudSyncProgress(
+                    stage = "正在上传本地收藏到云端（${idx + 1}/${toPush.size}）…",
+                    fraction = 0.50f + ((idx + 1).toFloat() / toPush.size.coerceAtLeast(1)) * 0.28f,
+                ),
+            )
             val comicUuid = local.uuid.ifBlank {
                 runCatching { fetchComicUuid(local.path_word) }
                     .getOrDefault("")
             }
-            if (comicUuid.isBlank()) continue
+            if (comicUuid.isBlank()) return@forEachIndexed
             val pushed = runCatching {
                 pushCollectComic(comicUuid)
             }.isSuccess
@@ -202,6 +219,7 @@ class CloudSyncService internal constructor(
         }
 
         // 4. Cloud -> Local browse history merge (only when cloud record is newer or local is absent)
+        onProgress(CloudSyncProgress("正在合并云端阅读历史…", 0.85f))
         var historyMerged = 0
         val cloudBrowse = runCatching {
             fetchBrowseComics(100, 0).list
@@ -227,6 +245,7 @@ class CloudSyncService internal constructor(
             }
         }
 
+        onProgress(CloudSyncProgress("双向同步完成", 1f))
         CloudSyncSummary(
             pulledToLocal = pulledToLocal,
             pushedToCloud = pushedToCloud,

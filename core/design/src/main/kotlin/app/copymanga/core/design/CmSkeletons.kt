@@ -1,6 +1,7 @@
 package app.copymanga.core.design
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,8 +16,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -106,6 +109,7 @@ fun CmCoverGridSkeleton(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState(), enabled = false)
                 .padding(
                     start = horizontalPadding,
                     end = horizontalPadding,
@@ -149,6 +153,7 @@ fun CmListSkeleton(
         modifier = modifier
             .fillMaxWidth()
             .clipToBounds()
+            .verticalScroll(rememberScrollState(), enabled = false)
             .padding(
                 start = horizontalPadding,
                 end = horizontalPadding,
@@ -213,6 +218,7 @@ fun CmRankListSkeleton(
         modifier = modifier
             .fillMaxWidth()
             .clipToBounds()
+            .verticalScroll(rememberScrollState(), enabled = false)
             .padding(horizontal = horizontalPadding),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -518,6 +524,7 @@ fun CmDiscoverHomeSkeleton(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState(), enabled = false)
                 .padding(top = topPadding + 12.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
@@ -527,6 +534,7 @@ fun CmDiscoverHomeSkeleton(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState(), enabled = false)
                             .padding(horizontal = hp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
@@ -585,6 +593,7 @@ fun CmDiscoverHomeSkeleton(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState(), enabled = false)
                             .padding(horizontal = hp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {

@@ -48,6 +48,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -460,6 +461,18 @@ data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
+                        }
+                        CmGlassIconButton(
+                            onClick = { navigator.pushOnce(HistoryScreen()) },
+                            hazeState = null,
+                            size = 40.dp,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.History,
+                                contentDescription = "阅读历史",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
                     }
 

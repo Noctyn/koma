@@ -56,6 +56,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
@@ -797,50 +798,15 @@ fun CmLargeTopBar(
         MaterialTheme.cmIsDark -> MaterialTheme.colorScheme.surfaceContainer
         else -> MaterialTheme.colorScheme.background
     }
-    if (contentMaxWidth != null) {
-        Surface(color = resolvedContainerColor, modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .wrapContentWidth(Alignment.CenterHorizontally)
-                    .widthIn(max = contentMaxWidth),
-            ) {
-                LargeTopAppBar(
-                    title = {
-                        Text(
-                            text = title,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    },
-                    navigationIcon = {
-                        if (onBack != null) {
-                            IconButton(onClick = onBack) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                    contentDescription = "返回",
-                                )
-                            }
-                        }
-                    },
-                    actions = actions,
-                    scrollBehavior = scrollBehavior,
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                        scrolledContainerColor = Color.Transparent,
-                    ),
-                )
-            }
-        }
-    } else {
-        LargeTopAppBar(
+    @Composable
+    fun CompactTopBarContent(barContainerColor: Color) {
+        TopAppBar(
             title = {
                 Text(
                     text = title,
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    fontWeight = FontWeight.Bold,
                 )
             },
             navigationIcon = {
@@ -854,11 +820,25 @@ fun CmLargeTopBar(
                 }
             },
             actions = actions,
-            scrollBehavior = scrollBehavior,
             colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = resolvedContainerColor,
+                containerColor = barContainerColor,
                 scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
             ),
         )
+    }
+
+    if (contentMaxWidth != null) {
+        Surface(color = resolvedContainerColor, modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .wrapContentWidth(Alignment.CenterHorizontally)
+                    .widthIn(max = contentMaxWidth),
+            ) {
+                CompactTopBarContent(barContainerColor = Color.Transparent)
+            }
+        }
+    } else {
+        CompactTopBarContent(barContainerColor = resolvedContainerColor)
     }
 }

@@ -666,6 +666,7 @@ fun CopyMangaListItemCard(
     badge: String? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onCoverClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     trailingContent: @Composable (() -> Unit)? = null,
 ) {
@@ -679,7 +680,7 @@ fun CopyMangaListItemCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(cardShape)
-            .semantics(mergeDescendants = trailingContent == null) {}
+            .semantics(mergeDescendants = trailingContent == null && onCoverClick == null) {}
             .cmPressable(onLongClick = onLongClick, onClick = onClick),
     ) {
         Row(
@@ -689,14 +690,21 @@ fun CopyMangaListItemCard(
         ) {
             AsyncImage(
                 model = coverUrl,
-                contentDescription = null,
+                contentDescription = if (onCoverClick != null) "$title 详情" else null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .width(64.dp)
                     .aspectRatio(0.72f)
                     .clip(RoundedCornerShape(CmRadius.sm))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .border(0.5.dp, cm.cardBorder, RoundedCornerShape(CmRadius.sm)),
+                    .border(0.5.dp, cm.cardBorder, RoundedCornerShape(CmRadius.sm))
+                    .then(
+                        if (onCoverClick != null) {
+                            Modifier.cmPressable(pressedScale = 0.96f, onClickLabel = "查看作品详情", onClick = onCoverClick)
+                        } else {
+                            Modifier
+                        },
+                    ),
             )
             Column(
                 modifier = Modifier.weight(1f),

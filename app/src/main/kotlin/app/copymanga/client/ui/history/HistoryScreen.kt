@@ -395,28 +395,17 @@ class HistoryScreen : CmScreen() {
                                                 badge = null,
                                                 meta = metaText,
                                                 onClick = { openPrimary(entry) },
+                                                onCoverClick = { openDetail(entry) },
                                                 modifier = Modifier.fillMaxWidth(),
                                                 trailingContent = {
-                                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                                        if (isComic) {
-                                                            CmIconButton(
-                                                                icon = Icons.Rounded.Info,
-                                                                contentDescription = "作品详情",
-                                                                onClick = { openDetail(entry) },
-                                                                visualSize = 36.dp,
-                                                                iconSize = 19.dp,
-                                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                            )
-                                                        }
-                                                        CmIconButton(
-                                                            icon = Icons.Rounded.DeleteOutline,
-                                                            contentDescription = "删除记录",
-                                                            onClick = { deleteWithUndo(entry) },
-                                                            visualSize = 36.dp,
-                                                            iconSize = 19.dp,
-                                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        )
-                                                    }
+                                                    CmIconButton(
+                                                        icon = Icons.Rounded.DeleteOutline,
+                                                        contentDescription = "删除记录",
+                                                        onClick = { deleteWithUndo(entry) },
+                                                        visualSize = 34.dp,
+                                                        iconSize = 18.dp,
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                                    )
                                                 },
                                             )
                                         }

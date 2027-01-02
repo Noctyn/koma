@@ -10,6 +10,7 @@ import app.copymanga.core.data.prefs.AndroidPrefStore
 import app.copymanga.core.data.prefs.ReaderPreferences
 import app.copymanga.core.data.repository.BookshelfRepository
 import app.copymanga.core.data.repository.BookshelfTagStore
+import app.copymanga.core.data.repository.CloudSyncService
 import app.copymanga.core.data.repository.CopyMangaProgressStore
 import app.copymanga.core.data.repository.DownloadRepository
 import app.copymanga.core.data.repository.HistoryRepository
@@ -50,6 +51,7 @@ val appModule = module {
     single { BookshelfRepository(get()) }
     single { BookshelfTagStore(get()) }
     single { HistoryRepository(get(), get()) }
+    single { CloudSyncService(get(), get(), get(), get(), get()) }
     single { CopyMangaProgressStore(get()) }
     single { DownloadRepository(get()) }
     single { ChapterStorage(androidContext()) }

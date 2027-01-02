@@ -24,6 +24,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import app.copymanga.core.data.repository.BookshelfTagStore
+import app.copymanga.core.data.repository.CloudSyncService
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -174,9 +175,11 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
         val keyboardController = LocalSoftwareKeyboardController.current
         val bookshelfRepo: BookshelfRepository = remember { koinGet() }
         val bookshelfTagStore: BookshelfTagStore = remember { koinGet() }
+        val cloudSyncService: CloudSyncService = remember { koinGet() }
         val historyRepo: HistoryRepository = remember { koinGet() }
         val apiService: CopyMangaApiService = remember { koinGet() }
         val prefs: CopyMangaPreferences = remember { koinGet() }
+        var isCloudSyncing by remember { mutableStateOf(false) }
         val hideMediaHub by prefs.hideMediaHub().prefCollectAsState()
         val hideNovel by prefs.hideNovel().prefCollectAsState()
         val hideCartoon by prefs.hideCartoon().prefCollectAsState()
@@ -801,6 +804,30 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                                         onClick = {
                                             moreMenuOpen = false
                                             checkShelfUpdates()
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(if (isCloudSyncing) "正在双向同步…" else "双向同步云端") },
+                                        enabled = !isCloudSyncing,
+                                        onClick = {
+                                            moreMenuOpen = false
+                                            if (!prefs.isLoggedIn()) {
+                                                feedback.show("请先登录拷贝漫画账号")
+                                                return@DropdownMenuItem
+                                            }
+                                            isCloudSyncing = true
+                                            scope.launch {
+                                                runCatching { cloudSyncService.syncAll() }
+                                                    .onSuccess { res ->
+                                                        feedback.show(
+                                                            "同步完成：拉取 ${res.pulledToLocal} 本、上传 ${res.pushedToCloud} 本、合并 ${res.historyMerged} 条历史",
+                                                        )
+                                                    }
+                                                    .onFailure { err ->
+                                                        feedback.show("同步失败：${err.message ?: "请检查网络"}")
+                                                    }
+                                                isCloudSyncing = false
+                                            }
                                         },
                                     )
                                     DropdownMenuItem(

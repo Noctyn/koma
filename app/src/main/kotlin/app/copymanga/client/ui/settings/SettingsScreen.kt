@@ -108,7 +108,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Sync
 import app.copymanga.core.data.backup.LocalBackupService
+import app.copymanga.core.data.repository.CloudSyncService
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -163,7 +165,9 @@ class SettingsScreen(
         val readerPrefs: ReaderPreferences = remember { koinGet() }
         val chapterStorage: ChapterStorage = remember { koinGet() }
         val backupService = remember { LocalBackupService(koinGet(), koinGet()) }
+        val cloudSyncService: CloudSyncService = remember { koinGet() }
         var isBackupBusy by remember { mutableStateOf(false) }
+        var isCloudSyncing by remember { mutableStateOf(false) }
 
         val exportBackupLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -458,6 +462,36 @@ class SettingsScreen(
                         subtitle = "本地收藏变动自动同步到云端",
                         checked = autoSync,
                         onCheckedChange = { prefs.autoSyncCloudBookshelf().set(it) },
+                    )
+                    item(
+                        icon = Icons.Rounded.Sync,
+                        title = if (isCloudSyncing) "正在双向同步…" else "立即双向同步",
+                        subtitle = "双向合并书架收藏，并将云端阅读历史合并到本地",
+                        enabled = !isCloudSyncing,
+                        trailing = if (isCloudSyncing) {
+                            { CmLoading(size = 20.dp) }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            if (!isLoggedIn) {
+                                feedback.show("请先登录拷贝漫画账号")
+                                return@item
+                            }
+                            isCloudSyncing = true
+                            scope.launch {
+                                runCatching { cloudSyncService.syncAll() }
+                                    .onSuccess { res ->
+                                        feedback.show(
+                                            "同步完成：拉取 ${res.pulledToLocal} 本、上传 ${res.pushedToCloud} 本、合并 ${res.historyMerged} 条历史",
+                                        )
+                                    }
+                                    .onFailure { err ->
+                                        feedback.show("同步失败：${err.message ?: "请检查网络"}")
+                                    }
+                                isCloudSyncing = false
+                            }
+                        },
                     )
                     item(
                         icon = Icons.Rounded.CloudDone,

@@ -388,7 +388,27 @@ class ComicDetailScreenModel(
                     runCatching { bookshelfTagStore.setTags(MediaType.COMIC, pathWord, themeNames) }
                 }
             }
-            onToast(if (nextFav) "已加入本地书架" else "已移出本地书架")
+            val shouldAutoSyncCloud = preferences.isLoggedIn() &&
+                preferences.autoSyncCloudBookshelf().get() &&
+                !comic?.uuid.isNullOrBlank()
+            if (shouldAutoSyncCloud) {
+                val synced = runCatching {
+                    apiService.collectComic(comicId = comic.uuid, isCollect = nextFav)
+                }.isSuccess
+                if (synced) {
+                    mutableState.update { it.copy(isCloudCollected = nextFav) }
+                }
+                onToast(
+                    when {
+                        nextFav && synced -> "已加入书架并同步云端"
+                        !nextFav && synced -> "已移出书架并同步云端"
+                        nextFav -> "已加入本地书架（云端同步稍后重试）"
+                        else -> "已移出本地书架（云端同步稍后重试）"
+                    },
+                )
+            } else {
+                onToast(if (nextFav) "已加入本地书架" else "已移出本地书架")
+            }
         }
     }
 

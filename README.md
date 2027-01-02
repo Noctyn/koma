@@ -18,6 +18,7 @@
   <a href="https://github.com/Noctyn/koma/releases/latest"><img src="https://img.shields.io/github/v/release/Noctyn/koma?label=Release" alt="Latest Release" /></a>
   <a href="https://github.com/Noctyn/koma/releases"><img src="https://img.shields.io/github/downloads/Noctyn/koma/total?label=Downloads" alt="Downloads" /></a>
   <a href="https://noctyn.github.io/koma/"><img src="https://img.shields.io/badge/Website-noctyn.github.io%2Fkoma-6E9D26" alt="Website" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Noctyn/koma?label=License" alt="License" /></a>
 </p>
 
 ---
@@ -191,3 +192,9 @@ copymanga-v2/
 - 应用内展示的所有内容均来源于第三方公开接口，版权归原作者及对应平台所有。
 - 离线缓存与下载的图片、文本资源仅供个人学习测试使用，请在合理期限内自行清理，不得用于任何商业用途或未经授权的二次传播。
 - 请在遵守当地法律法规的前提下使用本应用；继续使用即表示您已阅读并同意上述说明。
+
+---
+
+## 开源协议
+
+本项目基于 [GNU General Public License v3.0 (GPL-3.0)](LICENSE) 协议开源。

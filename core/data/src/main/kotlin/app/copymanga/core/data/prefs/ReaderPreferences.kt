@@ -133,6 +133,7 @@ class ReaderPreferences(private val store: PrefStore) {
     // Cached global Pref<T> instances so Compose `asState()` / `collectAsState()` observes
     // stable references without re-registering SharedPreferences listeners on recomposition.
     private val defaultReadingModePref = store.getInt("reader_default_mode", ReadingMode.WEBTOON.value)
+    private val autoDetectReadingModePref = store.getBoolean("reader_auto_detect_mode", true)
     private val defaultOrientationPref = store.getInt("reader_default_orientation", ReaderOrientation.FREE.value)
     private val imageScaleTypePref = store.getInt("reader_scale_type", ImageScaleType.FIT_SCREEN.value)
     private val zoomStartPositionPref = store.getInt("reader_zoom_start", ZoomStartPosition.AUTOMATIC.value)
@@ -183,11 +184,25 @@ class ReaderPreferences(private val store: PrefStore) {
 
     // ---- Core Reading Mode & Orientation ----
     fun defaultReadingMode() = defaultReadingModePref
+    fun autoDetectReadingMode() = autoDetectReadingModePref
     fun defaultOrientation() = defaultOrientationPref
 
-    /** Per-comic override (-1 = inherit global default). */
+    /** Per-comic manual override (-1 = follow auto-detect or global default). */
     fun comicReadingMode(comicPathWord: String): Pref<Int> =
         store.getInt("reader_comic_mode_${sanitizeKey(comicPathWord)}", -1)
+
+    /** Per-comic auto-detected reading mode (-1 = none). Never overrides manual setting. */
+    fun comicDetectedReadingMode(comicPathWord: String): Pref<Int> =
+        store.getInt("reader_comic_detected_mode_${sanitizeKey(comicPathWord)}", -1)
+
+    fun recordDetectedReadingModeIfNeeded(comicPathWord: String, detected: ReadingMode?) {
+        if (detected == null || comicPathWord.isBlank()) return
+        if (comicReadingMode(comicPathWord).get() >= 0) return
+        val pref = comicDetectedReadingMode(comicPathWord)
+        if (pref.get() != detected.value) {
+            pref.set(detected.value)
+        }
+    }
 
     /** Per-comic override (-1 = inherit global default). */
     fun comicOrientation(comicPathWord: String): Pref<Int> =

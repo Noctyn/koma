@@ -132,6 +132,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import app.copymanga.core.data.download.ChapterStorage
 import app.copymanga.core.data.prefs.ColorFilterBlendMode
+import app.copymanga.core.data.prefs.ComicReadingModeDetector
 import app.copymanga.core.data.prefs.DoublePageMode
 import app.copymanga.core.data.prefs.ImageScaleType
 import app.copymanga.core.data.prefs.ReaderBackground
@@ -188,9 +189,14 @@ internal fun ReaderActivity.ReaderScreenContent() {
 
     val globalModeVal by remember { readerPrefs.defaultReadingMode().changes() }
         .collectAsState(initial = readerPrefs.defaultReadingMode().get())
+    val autoDetectMode by remember { readerPrefs.autoDetectReadingMode().changes() }
+        .collectAsState(initial = readerPrefs.autoDetectReadingMode().get())
     val comicModeOverride by remember(viewModel.comicPathWord) {
         readerPrefs.comicReadingMode(viewModel.comicPathWord).changes()
     }.collectAsState(initial = readerPrefs.comicReadingMode(viewModel.comicPathWord).get())
+    val comicDetectedMode by remember(viewModel.comicPathWord) {
+        readerPrefs.comicDetectedReadingMode(viewModel.comicPathWord).changes()
+    }.collectAsState(initial = readerPrefs.comicDetectedReadingMode(viewModel.comicPathWord).get())
 
     val globalOrientVal by remember { readerPrefs.defaultOrientation().changes() }
         .collectAsState(initial = readerPrefs.defaultOrientation().get())
@@ -287,7 +293,12 @@ internal fun ReaderActivity.ReaderScreenContent() {
     val token by remember { copyPrefs.token().changes() }
         .collectAsState(initial = copyPrefs.token().get())
 
-    val readingMode = ReadingMode.fromValue(if (comicModeOverride >= 0) comicModeOverride else globalModeVal)
+    val readingMode = ComicReadingModeDetector.resolveEffectiveMode(
+        manualOverride = comicModeOverride,
+        detectedMode = comicDetectedMode,
+        autoDetectEnabled = autoDetectMode,
+        globalDefault = globalModeVal,
+    )
     val orientation = ReaderOrientation.fromValue(if (comicOrientOverride >= 0) comicOrientOverride else globalOrientVal)
     val scaleType = ImageScaleType.fromValue(scaleTypeVal)
     val zoomStart = ZoomStartPosition.fromValue(zoomStartVal)

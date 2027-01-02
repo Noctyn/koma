@@ -131,6 +131,8 @@ import app.copymanga.client.util.pushOnce
 import app.copymanga.client.util.useTwoPaneDetailUi
 import app.copymanga.core.data.db.Comic_chapter
 import app.copymanga.core.data.download.DownloadManager
+import app.copymanga.core.data.prefs.ComicReadingModeDetector
+import app.copymanga.core.data.prefs.ReaderPreferences
 import app.copymanga.core.data.repository.BookshelfRepository
 import app.copymanga.core.data.repository.BookshelfTagStore
 import app.copymanga.core.data.repository.DownloadRepository
@@ -198,6 +200,7 @@ class ComicDetailScreenModel(
     private val historyRepository: HistoryRepository = koinGet(),
     private val downloadRepository: DownloadRepository = koinGet(),
     private val downloadManager: DownloadManager = koinGet(),
+    private val readerPreferences: ReaderPreferences = koinGet(),
 ) : StateScreenModel<ComicDetailScreenModel.State>(State()) {
 
     init {
@@ -273,6 +276,14 @@ class ComicDetailScreenModel(
             val themeNames = detail.comic.theme.mapNotNull { it.name.trim().takeIf(String::isNotBlank) }
             if (themeNames.isNotEmpty()) {
                 runCatching { bookshelfTagStore.setTags(MediaType.COMIC, pathWord, themeNames) }
+            }
+            if (readerPreferences.autoDetectReadingMode().get()) {
+                val detected = ComicReadingModeDetector.detect(
+                    regionValue = detail.comic.region?.value,
+                    regionDisplay = detail.comic.region?.display,
+                    themes = themeNames,
+                )
+                readerPreferences.recordDetectedReadingModeIfNeeded(pathWord, detected)
             }
             val groupEntries = detail.groups.ifEmpty {
                 mapOf("default" to GroupMetaDto(pathWord = "default", name = "默认"))

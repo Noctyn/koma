@@ -119,6 +119,7 @@ class ReaderSettingsScreen : CmScreen() {
 
         // General & Display
         val readingModeVal by readerPrefs.defaultReadingMode().collectAsState()
+        val autoDetectMode by readerPrefs.autoDetectReadingMode().collectAsState()
         val orientationVal by readerPrefs.defaultOrientation().collectAsState()
         val bgVal by readerPrefs.backgroundColor().collectAsState()
         val preloadPages by readerPrefs.preloadPages().collectAsState()
@@ -230,6 +231,13 @@ class ReaderSettingsScreen : CmScreen() {
                             title = "默认阅读模式",
                             subtitle = ReadingMode.fromValue(readingModeVal).label,
                             onClick = { showModeDialog = true },
+                        )
+                        switchItem(
+                            icon = Icons.AutoMirrored.Rounded.MenuBook,
+                            title = "智能识别漫画阅读模式",
+                            subtitle = "首次打开时按日漫(右到左)、韩漫/条漫(下拉)、欧美(左到右)自动匹配；手动修改单本后不再覆盖",
+                            checked = autoDetectMode,
+                            onCheckedChange = { readerPrefs.autoDetectReadingMode().set(it) },
                         )
                         item(
                             icon = Icons.Rounded.ScreenLockPortrait,

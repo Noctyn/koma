@@ -2,6 +2,7 @@ package app.copymanga.feature.reader
 
 import app.copymanga.core.data.db.Comic_chapter
 import app.copymanga.core.data.download.ChapterStorage
+import app.copymanga.core.data.prefs.ComicReadingModeDetector
 import app.copymanga.core.data.prefs.ReaderPreferences
 import app.copymanga.core.data.repository.BookshelfRepository
 import app.copymanga.core.data.repository.HistoryRepository
@@ -130,6 +131,23 @@ class ReaderViewModel(
         )
         scope.launch(Dispatchers.IO) {
             runCatching { storage.pruneCacheIfNeeded() }
+        }
+        scope.launch(Dispatchers.IO) {
+            if (
+                readerPreferences.autoDetectReadingMode().get() &&
+                readerPreferences.comicReadingMode(comicPathWord).get() < 0 &&
+                readerPreferences.comicDetectedReadingMode(comicPathWord).get() < 0
+            ) {
+                runCatching {
+                    val comic = apiService.getComicDetail(comicPathWord).comic
+                    val detected = ComicReadingModeDetector.detect(
+                        regionValue = comic.region?.value,
+                        regionDisplay = comic.region?.display,
+                        themes = comic.theme.map { it.name },
+                    )
+                    readerPreferences.recordDetectedReadingModeIfNeeded(comicPathWord, detected)
+                }
+            }
         }
     }
 

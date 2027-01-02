@@ -798,6 +798,28 @@ fun CmLargeTopBar(
         MaterialTheme.cmIsDark -> MaterialTheme.colorScheme.surfaceContainer
         else -> MaterialTheme.colorScheme.background
     }
+    // 兼容沿用 exitUntilCollapsedScrollBehavior 的调用方：
+    // 将 heightOffsetLimit 锁定为 0f，避免 nestedScrollConnection 在未绑定可折叠顶栏时吞掉列表的垂直滑动手势，
+    // 同时保留 contentOffset 统计以驱动滚动后的顶栏背景色过渡。
+    androidx.compose.runtime.SideEffect {
+        scrollBehavior?.state?.let { state ->
+            if (state.heightOffsetLimit != 0f) {
+                state.heightOffsetLimit = 0f
+            }
+            if (state.heightOffset != 0f) {
+                state.heightOffset = 0f
+            }
+        }
+    }
+    val isScrolled = (scrollBehavior?.state?.contentOffset ?: 0f) < -1f
+    val animatedContainerColor by animateColorAsState(
+        targetValue = if (isScrolled && containerColor == Color.Unspecified) {
+            MaterialTheme.colorScheme.surfaceContainer
+        } else {
+            resolvedContainerColor
+        },
+        label = "cmTopBarContainerColor",
+    )
     @Composable
     fun CompactTopBarContent(barContainerColor: Color) {
         TopAppBar(
@@ -828,7 +850,7 @@ fun CmLargeTopBar(
     }
 
     if (contentMaxWidth != null) {
-        Surface(color = resolvedContainerColor, modifier = Modifier.fillMaxWidth()) {
+        Surface(color = animatedContainerColor, modifier = Modifier.fillMaxWidth()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -839,6 +861,6 @@ fun CmLargeTopBar(
             }
         }
     } else {
-        CompactTopBarContent(barContainerColor = resolvedContainerColor)
+        CompactTopBarContent(barContainerColor = animatedContainerColor)
     }
 }

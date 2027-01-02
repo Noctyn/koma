@@ -638,29 +638,9 @@ class SettingsScreen(
         if (useTwoPane) {
             Scaffold(
                 topBar = {
-                    androidx.compose.material3.TopAppBar(
-                        title = {
-                            Text(
-                                text = "应用设置",
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        navigationIcon = {
-                            CmIconButton(
-                                icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "返回",
-                                onClick = { navigator.pop() },
-                            )
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = if (MaterialTheme.cmIsDark) {
-                                MaterialTheme.colorScheme.surfaceContainer
-                            } else {
-                                MaterialTheme.colorScheme.background
-                            },
-                        ),
+                    CmLargeTopBar(
+                        title = "应用设置",
+                        onBack = { navigator.pop() },
                     )
                 },
             ) { padding ->

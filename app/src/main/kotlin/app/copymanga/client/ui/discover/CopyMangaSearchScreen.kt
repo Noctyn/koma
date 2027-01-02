@@ -89,7 +89,11 @@ import app.copymanga.client.util.pushOnce
 import app.copymanga.core.design.CmChip
 import app.copymanga.core.design.CmCoverGridCells
 import app.copymanga.core.design.CmCoverGridSkeleton
+import androidx.compose.foundation.layout.navigationBarsPadding
+import app.copymanga.core.design.CmGlassTopBar
 import app.copymanga.core.design.CmIconButton
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import app.copymanga.core.design.CmLazyGridPaginationEffect
 import app.copymanga.core.design.CmLazyListPaginationEffect
 import app.copymanga.core.design.CmListSkeleton
@@ -215,161 +219,28 @@ class CopyMangaSearchScreen(
             }
         }
 
-        val topBarBg = if (MaterialTheme.cmIsDark) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.background
         val fieldBg = if (MaterialTheme.cmIsDark) {
-            MaterialTheme.colorScheme.background
+            MaterialTheme.colorScheme.background.copy(alpha = 0.72f)
         } else {
-            MaterialTheme.colorScheme.surfaceContainerLowest
+            MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.88f)
         }
         val fieldBorder = if (MaterialTheme.cmIsDark) Color.Transparent else cm.cardBorder
+        val searchHazeState = remember { HazeState() }
+        var topBarHeight by remember { mutableStateOf(112.dp) }
 
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            topBar = {
-                CmCenteredPane(
-                    maxWidth = 960.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(topBarBg)
-                        .statusBarsPadding(),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp, bottom = 6.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = windowLayout.horizontalPadding)
-                                .heightIn(min = 48.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            CmIconButton(
-                                icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "返回",
-                                onClick = { navigator.pop() },
-                                visualSize = 38.dp,
-                            )
-                            val fieldInteraction = remember { MutableInteractionSource() }
-                            val fieldFocused by fieldInteraction.collectIsFocusedAsState()
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp),
-                                shape = CircleShape,
-                                color = fieldBg,
-                                border = BorderStroke(
-                                    width = if (fieldFocused) 1.dp else 0.5.dp,
-                                    color = when {
-                                        fieldFocused -> MaterialTheme.colorScheme.primary
-                                        else -> fieldBorder
-                                    },
-                                ),
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(start = 4.dp, end = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(CircleShape)
-                                            .cmPressable(
-                                                enabled = state.query.isNotBlank(),
-                                                onClick = {
-                                                    keyboardController?.hide()
-                                                    screenModel.search(reset = true)
-                                                },
-                                            ),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Search,
-                                            contentDescription = "开始搜索",
-                                            tint = if (fieldFocused || state.query.isNotBlank()) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                            modifier = Modifier.size(19.dp),
-                                        )
-                                    }
-                                    Spacer(Modifier.width(6.dp))
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        if (state.query.isEmpty()) {
-                                            Text(
-                                                text = searchPlaceholder,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                        BasicTextField(
-                                            value = state.query,
-                                            onValueChange = screenModel::onQueryChange,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .focusRequester(focusRequester),
-                                            singleLine = true,
-                                            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                            ),
-                                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                            interactionSource = fieldInteraction,
-                                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                            keyboardActions = KeyboardActions(
-                                                onSearch = {
-                                                    keyboardController?.hide()
-                                                    screenModel.search(reset = true)
-                                                },
-                                            ),
-                                        )
-                                    }
-                                    if (state.query.isNotEmpty()) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(34.dp)
-                                                .clip(CircleShape)
-                                                .cmPressable(onClick = screenModel::clearQuery),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Close,
-                                                contentDescription = "清空搜索词并返回历史",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        }
-                                    } else {
-                                        Spacer(Modifier.width(10.dp))
-                                    }
-                                }
-                            }
-                        }
-
-                        if (visibleCategories.size > 1) {
-                            val selectedVisibleIndex = visibleCategories.indexOf(state.category).coerceAtLeast(0)
-                            CmSegmentedTabs(
-                                tabs = visibleCategories.map { it.label },
-                                selectedIndex = selectedVisibleIndex,
-                                onSelect = { screenModel.selectCategory(visibleCategories[it]) },
-                                modifier = Modifier
-                                    .padding(horizontal = windowLayout.horizontalPadding)
-                                    .padding(top = 8.dp)
-                                    .widthIn(max = 440.dp)
-                                    .fillMaxWidth(),
-                            )
-                        }
-                    }
-                }
-            },
-        ) { padding ->
-            CmCenteredPane(maxWidth = 960.dp, modifier = Modifier.fillMaxSize().padding(padding)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+        ) {
+            CmCenteredPane(
+                maxWidth = 960.dp,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hazeSource(state = searchHazeState)
+                    .padding(top = topBarHeight)
+                    .navigationBarsPadding(),
+            ) {
                 Column(modifier = Modifier.fillMaxSize()) {
                     if (state.category == CopyMangaSearchCategory.COMIC) {
                         FlowRow(
@@ -754,6 +625,148 @@ class CopyMangaSearchScreen(
                         }
                     }
                 }
+                }
+            }
+
+            CmGlassTopBar(
+                hazeState = searchHazeState,
+                onHeightChanged = { if (it > 0.dp) topBarHeight = it },
+                modifier = Modifier.align(Alignment.TopCenter),
+            ) {
+                CmCenteredPane(maxWidth = 960.dp, modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp, bottom = 6.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = windowLayout.horizontalPadding)
+                                .heightIn(min = 48.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            CmIconButton(
+                                icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "返回",
+                                onClick = { navigator.pop() },
+                                visualSize = 38.dp,
+                            )
+                            val fieldInteraction = remember { MutableInteractionSource() }
+                            val fieldFocused by fieldInteraction.collectIsFocusedAsState()
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp),
+                                shape = CircleShape,
+                                color = fieldBg,
+                                border = BorderStroke(
+                                    width = if (fieldFocused) 1.dp else 0.5.dp,
+                                    color = when {
+                                        fieldFocused -> MaterialTheme.colorScheme.primary
+                                        else -> fieldBorder
+                                    },
+                                ),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(start = 4.dp, end = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .cmPressable(
+                                                enabled = state.query.isNotBlank(),
+                                                onClick = {
+                                                    keyboardController?.hide()
+                                                    screenModel.search(reset = true)
+                                                },
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Search,
+                                            contentDescription = "开始搜索",
+                                            tint = if (fieldFocused || state.query.isNotBlank()) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            modifier = Modifier.size(19.dp),
+                                        )
+                                    }
+                                    Spacer(Modifier.width(6.dp))
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        if (state.query.isEmpty()) {
+                                            Text(
+                                                text = searchPlaceholder,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        BasicTextField(
+                                            value = state.query,
+                                            onValueChange = screenModel::onQueryChange,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .focusRequester(focusRequester),
+                                            singleLine = true,
+                                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                            ),
+                                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                            interactionSource = fieldInteraction,
+                                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                            keyboardActions = KeyboardActions(
+                                                onSearch = {
+                                                    keyboardController?.hide()
+                                                    screenModel.search(reset = true)
+                                                },
+                                            ),
+                                        )
+                                    }
+                                    if (state.query.isNotEmpty()) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .clip(CircleShape)
+                                                .cmPressable(onClick = screenModel::clearQuery),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = "清空搜索词并返回历史",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    } else {
+                                        Spacer(Modifier.width(10.dp))
+                                    }
+                                }
+                            }
+                        }
+
+                        if (visibleCategories.size > 1) {
+                            val selectedVisibleIndex = visibleCategories.indexOf(state.category).coerceAtLeast(0)
+                            CmSegmentedTabs(
+                                tabs = visibleCategories.map { it.label },
+                                selectedIndex = selectedVisibleIndex,
+                                onSelect = { screenModel.selectCategory(visibleCategories[it]) },
+                                modifier = Modifier
+                                    .padding(horizontal = windowLayout.horizontalPadding)
+                                    .padding(top = 8.dp)
+                                    .widthIn(max = 440.dp)
+                                    .fillMaxWidth(),
+                            )
+                        }
+                    }
                 }
             }
         }

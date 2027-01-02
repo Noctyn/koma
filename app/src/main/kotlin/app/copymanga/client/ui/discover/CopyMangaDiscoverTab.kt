@@ -94,6 +94,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import cafe.adriel.voyager.core.model.StateScreenModel
+import cafe.adriel.voyager.core.model.rememberNavigatorScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -176,10 +177,10 @@ data object CopyMangaDiscoverTab : VoyagerTab, CmImmersiveTab {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
-        val screenModel = rememberScreenModel { CopyMangaDiscoverScreenModel() }
-        val newestScreenModel = rememberScreenModel { FeaturedNewestScreenModel() }
-        val filterScreenModel = rememberScreenModel { FeaturedFilterScreenModel() }
-        val rankScreenModel = rememberScreenModel { FeaturedRankScreenModel() }
+        val screenModel = navigator.rememberNavigatorScreenModel { CopyMangaDiscoverScreenModel() }
+        val newestScreenModel = navigator.rememberNavigatorScreenModel { FeaturedNewestScreenModel() }
+        val filterScreenModel = navigator.rememberNavigatorScreenModel { FeaturedFilterScreenModel() }
+        val rankScreenModel = navigator.rememberNavigatorScreenModel { FeaturedRankScreenModel() }
         val state by screenModel.state.collectAsState()
 
         val subTabs = remember { listOf("首页", "全新上架", "发现", "排行榜") }

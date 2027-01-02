@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.unit.dp
+import cafe.adriel.voyager.core.model.rememberNavigatorScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -172,9 +173,9 @@ data object CopyMangaMediaHubTab : Tab, CmImmersiveTab {
         var topBarHeight by remember { mutableStateOf(78.dp) }
         val bottomBarPadding = LocalCmBottomBarPadding.current
 
-        val novelModel = rememberScreenModel { NovelHomeScreenModel() }
-        val cartoonModel = rememberScreenModel { CartoonHomeScreenModel() }
-        val portraitModel = rememberScreenModel { PortraitHomeScreenModel() }
+        val novelModel = navigator.rememberNavigatorScreenModel { NovelHomeScreenModel() }
+        val cartoonModel = navigator.rememberNavigatorScreenModel { CartoonHomeScreenModel() }
+        val portraitModel = navigator.rememberNavigatorScreenModel { PortraitHomeScreenModel() }
 
         val novelGridState = rememberLazyGridState()
         val cartoonGridState = rememberLazyGridState()

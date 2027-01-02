@@ -146,7 +146,10 @@ object HomeScreen : CmScreen() {
 
         val feedback = LocalCmFeedback.current
 
-        TabNavigator(CopyMangaDiscoverTab) { tabNavigator ->
+        TabNavigator(
+            tab = CopyMangaDiscoverTab,
+            disposeNestedNavigators = false,
+        ) { tabNavigator ->
             LaunchedEffect(tabs) {
                 if (tabs.none { it.key == tabNavigator.current.key }) {
                     tabNavigator.current = CopyMangaDiscoverTab

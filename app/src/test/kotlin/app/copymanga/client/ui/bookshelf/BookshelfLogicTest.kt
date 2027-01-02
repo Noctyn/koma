@@ -83,6 +83,25 @@ class BookshelfLogicTest {
         assertNull(formatBookshelfBadge(MediaType.COMIC, false, unreadCount = 0, hasUpdate = false))
     }
 
+    @Test
+    fun recentUpdateSortPrioritizesNewlyUpdatedThenTimestampAndUnread() {
+        val items = listOf(
+            item("old", "旧漫", addedAt = 10L, updatedAt = 100L),
+            item("fresh", "新更", addedAt = 5L, updatedAt = 50L),
+            item("unread", "未读多", addedAt = 1L, updatedAt = 100L),
+        )
+        val sorted = sortBookshelfItems(
+            items = items,
+            mode = BookshelfSortMode.RECENT_UPDATE,
+            updatedPathWords = setOf("fresh"),
+            unreadCounts = mapOf("unread" to 8, "old" to 1),
+        )
+        assertEquals(listOf("fresh", "unread", "old"), sorted.map { it.path_word })
+        assertNotNull(parseRemoteUpdateTimeMillis("2027-01-02"))
+        assertNotNull(parseRemoteUpdateTimeMillis("2027-01-02 14:30:00"))
+        assertNull(parseRemoteUpdateTimeMillis(""))
+    }
+
     private object CollatorHolder {
         val chinese: Comparator<String> = Comparator { x, y ->
             java.text.Collator.getInstance(java.util.Locale.SIMPLIFIED_CHINESE).compare(x, y)

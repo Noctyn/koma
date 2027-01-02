@@ -240,9 +240,21 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
             }
         }
 
-        val visibleItems = remember(allItems, activeType, selectedCategoryId, query, hideMediaHub, hideNovel, hideCartoon, hidePortrait, sortMode) {
+        val visibleItems = remember(
+            allItems,
+            activeType,
+            selectedCategoryId,
+            query,
+            hideMediaHub,
+            hideNovel,
+            hideCartoon,
+            hidePortrait,
+            sortMode,
+            updatedPathWords,
+            unreadCounts,
+        ) {
             sortBookshelfItems(
-                filterBookshelfItems(
+                items = filterBookshelfItems(
                     items = allItems,
                     mediaType = activeType,
                     hideMediaHub = hideMediaHub,
@@ -252,7 +264,9 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                     hideCartoon = hideCartoon,
                     hidePortrait = hidePortrait,
                 ),
-                sortMode,
+                mode = sortMode,
+                updatedPathWords = updatedPathWords,
+                unreadCounts = unreadCounts,
             )
         }
         val isFiltering = selectedCategoryId != null || query.isNotBlank() || activeFilterIndex != 0
@@ -318,8 +332,17 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                                 }
                                 val latestName = detail.comic.lastChapter?.name.orEmpty().trim()
                                 val localName = item.last_chapter_name.trim()
-                                if (latestName.isNotBlank() && latestName != localName) {
-                                    newlyUpdated += item.path_word
+                                val remoteUpdatedMs = parseRemoteUpdateTimeMillis(detail.comic.datetimeUpdated)
+                                val hasNewChapter = latestName.isNotBlank() && latestName != localName
+                                if (hasNewChapter || (remoteUpdatedMs != null && remoteUpdatedMs != item.updated_at)) {
+                                    if (hasNewChapter) {
+                                        newlyUpdated += item.path_word
+                                    }
+                                    val resolvedUpdatedAt = when {
+                                        hasNewChapter -> maxOf(remoteUpdatedMs ?: 0L, System.currentTimeMillis())
+                                        remoteUpdatedMs != null -> remoteUpdatedMs
+                                        else -> item.updated_at
+                                    }
                                     bookshelfRepo.upsertItem(
                                         type = MediaType.COMIC,
                                         pathWord = item.path_word,
@@ -330,7 +353,8 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                                         status = detail.comic.status?.value?.toLong() ?: item.status,
                                         favorite = true,
                                         categoryId = item.category_id,
-                                        lastChapterName = latestName,
+                                        lastChapterName = latestName.ifBlank { item.last_chapter_name },
+                                        now = resolvedUpdatedAt,
                                     )
                                 }
                             }

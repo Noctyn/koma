@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -286,10 +287,13 @@ class CopyMangaFilterScreen(
                                     contentType = { _, _ -> "filter_grid_card" },
                                 ) { _, comic ->
                                     val sharedKey = "${key}:filter:${comic.pathWord}"
+                                    val popularBadge = comic.popular.takeIf { it > 0 }?.let { formatPopularCount(it) }
                                     CopyMangaCoverCard(
                                         title = comic.name,
                                         coverUrl = comic.cover,
                                         subtitle = comic.displayAuthor().ifBlank { null },
+                                        badge = popularBadge,
+                                        badgeIcon = if (popularBadge != null) Icons.Rounded.LocalFireDepartment else null,
                                         coverSharedElementKey = sharedKey,
                                         onClick = {
                                             scope.launch {

@@ -19,5 +19,6 @@
 ## Coding Conventions
 - Keep single Kotlin files focused (~400–800 lines). Split large screens into `Screen`, `ScreenModel`, and `Components` files within the same package rather than creating unnecessary Gradle modules.
 - Preserve WCAG AA contrast (>= 4.5:1) for all accent palettes in `:core:design` (`CmColorContrastTest`).
+- **Keep loading skeletons in sync with UI changes**: Whenever you modify a screen's layout, aspect ratio, padding, grid columns, row/line count, or conditional sections, update its corresponding skeleton in `:core:design` (`CmSkeletons.kt` / `CmDetailSkeletons.kt`) in the same change so loading transitions do not jump or mismatch. Use `verticalScroll(rememberScrollState(), enabled = false)` / `horizontalScroll(rememberScrollState(), enabled = false)` on skeleton containers that can exceed the viewport so Compose measures children at their true sizes instead of squashing them.
 - Guard Android APIs newer than `minSdk = 26` with `Build.VERSION.SDK_INT` checks or `tools:targetApi` so `lintDebug` stays at 0 errors.
 - Never commit keystores, tokens, or secrets into the repository.

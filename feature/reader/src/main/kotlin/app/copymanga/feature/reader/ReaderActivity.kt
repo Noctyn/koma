@@ -117,6 +117,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
@@ -143,6 +145,7 @@ import app.copymanga.core.data.prefs.TappingInvertMode
 import app.copymanga.core.data.prefs.ZoomStartPosition
 import app.copymanga.core.data.repository.BookshelfRepository
 import app.copymanga.core.data.repository.HistoryRepository
+import app.copymanga.core.design.CmAccentPalette
 import app.copymanga.core.design.CmAdaptiveSheet
 import app.copymanga.core.design.CmChip
 import app.copymanga.core.design.CmLoading
@@ -151,6 +154,7 @@ import app.copymanga.core.design.CmRadius
 import app.copymanga.core.design.CmSheetOption
 import app.copymanga.core.design.CmSpace
 import app.copymanga.core.design.CmTheme
+import app.copymanga.core.design.CopyMangaColorScheme
 import app.copymanga.core.design.CopyMangaErrorView
 import app.copymanga.core.design.LocalCmFeedback
 import app.copymanga.core.design.LocalCmReducedMotion
@@ -240,9 +244,22 @@ class ReaderActivity : ComponentActivity() {
         setContent {
             val reduceMotionPref by remember { copyPrefs.reduceMotion().changes() }
                 .collectAsState(initial = copyPrefs.reduceMotion().get())
+            val accentPaletteKey by remember { copyPrefs.accentPalette().changes() }
+                .collectAsState(initial = copyPrefs.accentPalette().get())
+            val dynamicColorEnabled by remember { copyPrefs.dynamicColor().changes() }
+                .collectAsState(initial = copyPrefs.dynamicColor().get())
             val systemAnimationsEnabled by rememberSystemAnimationsEnabled()
+            val context = LocalContext.current
+            val palette = CmAccentPalette.fromKey(accentPaletteKey)
+            val readerColorScheme = when {
+                dynamicColorEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+                    dynamicDarkColorScheme(context)
+                }
+                else -> CopyMangaColorScheme.schemeFor(palette, darkTheme = true)
+            }
             CmTheme(
                 darkTheme = true,
+                colorScheme = readerColorScheme,
                 glassEnabled = false,
                 reducedMotion = reduceMotionPref || !systemAnimationsEnabled,
                 feedbackBottomInset = 76.dp,

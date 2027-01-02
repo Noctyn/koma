@@ -222,6 +222,7 @@ fun CmAdaptiveSheet(
                                 .fillMaxSize()
                                 .statusBarsPadding()
                                 .navigationBarsPadding()
+                                .padding(top = CmSpace.sm, bottom = CmSpace.xs)
                                 .then(if (imePadding) Modifier.imePadding() else Modifier),
                             content = content,
                         )

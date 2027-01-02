@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -456,10 +457,17 @@ fun ReaderSettingsSheet(
         imePadding = true,
     ) {
         val closeSheet = LocalCmSheetClose.current
+        val isSideSheet = windowLayout.useSideSheet
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = (windowLayout.heightDp * 0.84f).coerceIn(300.dp, 840.dp)),
+                .then(
+                    if (isSideSheet) {
+                        Modifier.fillMaxHeight()
+                    } else {
+                        Modifier.heightIn(max = (windowLayout.heightDp * 0.84f).coerceIn(300.dp, 840.dp))
+                    },
+                ),
         ) {
             CmSegmentedTabs(
                 tabs = tabTitles,
@@ -480,14 +488,25 @@ fun ReaderSettingsSheet(
                 label = "readerSettingsTabContent",
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false),
+                    .weight(1f, fill = isSideSheet),
             ) { tabIdx ->
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = maxSheetBody)
+                        .then(
+                            if (isSideSheet) {
+                                Modifier.fillMaxHeight()
+                            } else {
+                                Modifier.heightIn(max = maxSheetBody)
+                            },
+                        )
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = CmSpace.md, vertical = CmSpace.xs),
+                        .padding(
+                            start = CmSpace.md,
+                            end = CmSpace.md,
+                            top = CmSpace.xs,
+                            bottom = CmSpace.md,
+                        ),
                     verticalArrangement = Arrangement.spacedBy(CmSpace.sm),
                 ) {
                     when (tabIdx) {

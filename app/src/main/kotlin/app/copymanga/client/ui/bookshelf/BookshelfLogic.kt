@@ -13,8 +13,7 @@ const val MAX_CATEGORY_NAME_LENGTH = 12
 const val MAX_CATEGORY_COUNT = 30
 
 enum class BookshelfSortMode(val label: String) {
-    RECENT_UPDATE("最近更新"),
-    UPDATED("最近收藏"),
+    UPDATED("最近更新"),
     ADDED("最近加入"),
     TITLE("标题排序"),
 }
@@ -73,13 +72,12 @@ fun sortBookshelfItems(
     updatedPathWords: Set<String> = emptySet(),
     unreadCounts: Map<String, Int> = emptyMap(),
 ): List<Bookshelf_item> = when (mode) {
-    BookshelfSortMode.RECENT_UPDATE -> items.sortedWith(
+    BookshelfSortMode.UPDATED -> items.sortedWith(
         compareByDescending<Bookshelf_item> { it.path_word in updatedPathWords }
             .thenByDescending { it.updated_at }
             .thenByDescending { unreadCounts[it.path_word] ?: 0 }
             .thenByDescending { it.added_at },
     )
-    BookshelfSortMode.UPDATED -> items.sortedWith(compareByDescending<Bookshelf_item> { it.updated_at }.thenByDescending { it.added_at })
     BookshelfSortMode.ADDED -> items.sortedWith(compareByDescending<Bookshelf_item> { it.added_at }.thenByDescending { it.updated_at })
     BookshelfSortMode.TITLE -> {
         val collator = Collator.getInstance(Locale.SIMPLIFIED_CHINESE)

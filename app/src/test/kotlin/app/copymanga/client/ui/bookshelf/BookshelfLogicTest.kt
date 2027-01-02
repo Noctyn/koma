@@ -92,7 +92,7 @@ class BookshelfLogicTest {
         )
         val sorted = sortBookshelfItems(
             items = items,
-            mode = BookshelfSortMode.RECENT_UPDATE,
+            mode = BookshelfSortMode.UPDATED,
             updatedPathWords = setOf("fresh"),
             unreadCounts = mapOf("unread" to 8, "old" to 1),
         )

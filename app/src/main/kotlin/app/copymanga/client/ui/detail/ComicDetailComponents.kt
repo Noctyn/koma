@@ -319,16 +319,17 @@ internal fun ChapterDirectoryHeader(
             Row(
                 modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(CmSpace.xs),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
                     text = "章节目录",
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     maxLines = 1,
+                    softWrap = false,
                 )
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 ) {
                     Text(
                         text = "$totalCount",
@@ -336,7 +337,9 @@ internal fun ChapterDirectoryHeader(
                             fontWeight = FontWeight.SemiBold,
                             fontFeatureSettings = "tnum",
                         ),
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                     )
                 }
@@ -344,14 +347,13 @@ internal fun ChapterDirectoryHeader(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 CmIconButton(
                     icon = Icons.Rounded.SwapVert,
                     contentDescription = if (sortDescending) "当前倒序，点击切换正序" else "当前正序，点击切换倒序",
                     onClick = onToggleSort,
-                    visualSize = 40.dp,
-                    iconSize = 20.dp,
+                    visualSize = 36.dp,
+                    iconSize = 19.dp,
                     tint = if (sortDescending) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     containerColor = if (sortDescending) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f) else Color.Transparent,
                 )
@@ -359,8 +361,8 @@ internal fun ChapterDirectoryHeader(
                     icon = if (isGridMode) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
                     contentDescription = if (isGridMode) "切换列表视图" else "切换网格视图",
                     onClick = onToggleGrid,
-                    visualSize = 40.dp,
-                    iconSize = 20.dp,
+                    visualSize = 36.dp,
+                    iconSize = 19.dp,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (showSearchToggle) {
@@ -368,8 +370,8 @@ internal fun ChapterDirectoryHeader(
                         icon = Icons.Rounded.Search,
                         contentDescription = if (searchExpanded) "收起章节搜索" else "搜索章节",
                         onClick = onToggleSearch,
-                        visualSize = 40.dp,
-                        iconSize = 20.dp,
+                        visualSize = 36.dp,
+                        iconSize = 19.dp,
                         containerColor = if (searchExpanded) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
                     )
                 }
@@ -378,8 +380,8 @@ internal fun ChapterDirectoryHeader(
                         icon = Icons.Rounded.MoreVert,
                         contentDescription = "批量管理章节已读状态",
                         onClick = { onBatchMenuChange(true) },
-                        visualSize = 40.dp,
-                        iconSize = 20.dp,
+                        visualSize = 36.dp,
+                        iconSize = 19.dp,
                         containerColor = Color.Transparent,
                     )
                     DropdownMenu(

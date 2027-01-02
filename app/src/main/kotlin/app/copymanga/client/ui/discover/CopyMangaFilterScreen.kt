@@ -193,9 +193,17 @@ class CopyMangaFilterScreen(
                     when {
                         state.isLoading && state.comics.isEmpty() -> {
                             if (isListMode) {
-                                CmListSkeleton(modifier = Modifier.fillMaxSize())
+                                CmListSkeleton(
+                                    horizontalPadding = windowLayout.horizontalPadding,
+                                    topPadding = windowLayout.horizontalPadding,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
                             } else {
-                                CmCoverGridSkeleton(modifier = Modifier.fillMaxSize())
+                                CmCoverGridSkeleton(
+                                    horizontalPadding = windowLayout.horizontalPadding,
+                                    topPadding = windowLayout.horizontalPadding,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
                             }
                         }
                         state.error != null && state.comics.isEmpty() -> {

@@ -152,6 +152,7 @@ fun CmListSkeleton(
     modifier: Modifier = Modifier,
     itemCount: Int = 8,
     horizontalPadding: Dp = LocalCmWindowLayout.current.horizontalPadding,
+    topPadding: Dp = 0.dp,
     coverAspectRatio: Float = 0.72f,
     showCover: Boolean = true,
     showBadge: Boolean = true,
@@ -162,7 +163,11 @@ fun CmListSkeleton(
         modifier = modifier
             .fillMaxWidth()
             .clipToBounds()
-            .padding(horizontal = horizontalPadding),
+            .padding(
+                start = horizontalPadding,
+                end = horizontalPadding,
+                top = topPadding,
+            ),
         verticalArrangement = Arrangement.spacedBy(itemSpacing),
     ) {
         repeat(itemCount) {
@@ -401,14 +406,119 @@ fun CmSimpleCardListSkeleton(
     }
 }
 /**
- * Discover (featured) home skeleton mirroring Banner (16:8.5 + indicator), ContinueReading (256x118 cards),
+ * Topic banner list skeleton mirroring CopyMangaTopicsScreen (16:7.8 wide banner cards with 14dp spacing).
+ */
+@Composable
+fun CmTopicBannerListSkeleton(
+    modifier: Modifier = Modifier,
+    itemCount: Int = 5,
+    horizontalPadding: Dp = LocalCmWindowLayout.current.horizontalPadding,
+    topPadding: Dp = horizontalPadding,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clipToBounds()
+            .padding(
+                start = horizontalPadding,
+                end = horizontalPadding,
+                top = topPadding,
+            ),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        repeat(itemCount) {
+            CopyMangaShimmerBlock(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 7.8f),
+                shape = RoundedCornerShape(CmRadius.lg),
+            )
+        }
+    }
+}
+
+/**
+ * Theme index skeleton mirroring CopyMangaThemeIndexScreen (search pill + A-Z strip + grouped pill cloud).
+ */
+@Composable
+fun CmThemeIndexSkeleton(
+    modifier: Modifier = Modifier,
+    horizontalPadding: Dp = CmSpace.md,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clipToBounds()
+            .padding(horizontal = horizontalPadding, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        // Search box placeholder
+        CopyMangaShimmerBlock(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+            shape = CircleShape,
+        )
+        // A-Z horizontal filter strip
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            listOf(72.dp, 36.dp, 36.dp, 36.dp, 36.dp, 36.dp, 36.dp).forEach { w ->
+                CopyMangaShimmerBlock(
+                    modifier = Modifier
+                        .width(w)
+                        .height(34.dp),
+                    shape = CircleShape,
+                )
+            }
+        }
+        // Grouped theme pill cloud sections
+        val rowWidths = listOf(
+            listOf(76.dp, 62.dp, 88.dp, 68.dp),
+            listOf(84.dp, 70.dp, 64.dp, 92.dp),
+            listOf(66.dp, 94.dp, 72.dp, 58.dp),
+        )
+        repeat(3) { sectionIdx ->
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                CopyMangaShimmerBlock(
+                    modifier = Modifier
+                        .width(56.dp)
+                        .height(18.dp),
+                    shape = RoundedCornerShape(CmRadius.xs),
+                )
+                rowWidths.forEachIndexed { rIdx, widths ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        widths.forEachIndexed { cIdx, w ->
+                            val delta = ((sectionIdx + rIdx + cIdx) % 3) * 6
+                            CopyMangaShimmerBlock(
+                                modifier = Modifier
+                                    .width(w + delta.dp)
+                                    .height(36.dp),
+                                shape = CircleShape,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Discover (featured) home skeleton mirroring Banner (16:8.5 + indicator), optional ContinueReading (256x118 cards),
  * and 漫画推荐 (header + 2 rows of cover cards with 68dp text area).
  */
 @Composable
 fun CmDiscoverHomeSkeleton(
     modifier: Modifier = Modifier,
     topPadding: Dp = 0.dp,
+    showContinueReading: Boolean = false,
 ) {
+    val hp = LocalCmWindowLayout.current.horizontalPadding
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
@@ -431,7 +541,7 @@ fun CmDiscoverHomeSkeleton(
                 CopyMangaShimmerBlock(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = CmSpace.md)
+                        .padding(horizontal = hp)
                         .aspectRatio(16f / 8.5f),
                     shape = RoundedCornerShape(CmRadius.lg),
                 )
@@ -450,70 +560,72 @@ fun CmDiscoverHomeSkeleton(
                 }
             }
 
-            // 2. Continue reading header + 2 horizontal cards (256x118)
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = CmSpace.md),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    CopyMangaShimmerBlock(
-                        modifier = Modifier.width(92.dp).height(26.dp),
-                        shape = RoundedCornerShape(CmRadius.xs),
-                    )
-                    CopyMangaShimmerBlock(
-                        modifier = Modifier.width(52.dp).height(18.dp),
-                        shape = RoundedCornerShape(CmRadius.xs),
-                    )
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = CmSpace.md),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    repeat(2) {
-                        CmSkeletonCard(
-                            modifier = Modifier
-                                .width(256.dp)
-                                .height(118.dp),
-                            shape = RoundedCornerShape(CmRadius.lg),
-                        ) {
-                            Row(
+            // 2. Optional Continue reading header + 2 horizontal cards (256x118)
+            if (showContinueReading) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = hp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        CopyMangaShimmerBlock(
+                            modifier = Modifier.width(92.dp).height(26.dp),
+                            shape = RoundedCornerShape(CmRadius.xs),
+                        )
+                        CopyMangaShimmerBlock(
+                            modifier = Modifier.width(52.dp).height(18.dp),
+                            shape = RoundedCornerShape(CmRadius.xs),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = hp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        repeat(2) {
+                            CmSkeletonCard(
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    .width(256.dp)
+                                    .height(118.dp),
+                                shape = RoundedCornerShape(CmRadius.lg),
                             ) {
-                                CopyMangaShimmerBlock(
+                                Row(
                                     modifier = Modifier
-                                        .fillMaxHeight()
-                                        .aspectRatio(0.72f),
-                                    shape = RoundedCornerShape(CmRadius.sm),
-                                )
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight(),
-                                    verticalArrangement = Arrangement.SpaceBetween,
+                                        .fillMaxSize()
+                                        .padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    CopyMangaShimmerBlock(
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .aspectRatio(0.72f),
+                                        shape = RoundedCornerShape(CmRadius.sm),
+                                    )
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight(),
+                                        verticalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            CopyMangaShimmerBlock(
+                                                modifier = Modifier.fillMaxWidth(0.9f).height(15.dp),
+                                                shape = RoundedCornerShape(CmRadius.xs),
+                                            )
+                                            CopyMangaShimmerBlock(
+                                                modifier = Modifier.fillMaxWidth(0.62f).height(15.dp),
+                                                shape = RoundedCornerShape(CmRadius.xs),
+                                            )
+                                        }
                                         CopyMangaShimmerBlock(
-                                            modifier = Modifier.fillMaxWidth(0.9f).height(15.dp),
-                                            shape = RoundedCornerShape(CmRadius.xs),
-                                        )
-                                        CopyMangaShimmerBlock(
-                                            modifier = Modifier.fillMaxWidth(0.62f).height(15.dp),
+                                            modifier = Modifier.fillMaxWidth(0.78f).height(12.dp),
                                             shape = RoundedCornerShape(CmRadius.xs),
                                         )
                                     }
-                                    CopyMangaShimmerBlock(
-                                        modifier = Modifier.fillMaxWidth(0.78f).height(12.dp),
-                                        shape = RoundedCornerShape(CmRadius.xs),
-                                    )
                                 }
                             }
                         }
@@ -526,7 +638,7 @@ fun CmDiscoverHomeSkeleton(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = CmSpace.md),
+                        .padding(horizontal = hp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -542,7 +654,7 @@ fun CmDiscoverHomeSkeleton(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = CmSpace.md),
+                        .padding(horizontal = hp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     repeat(2) {

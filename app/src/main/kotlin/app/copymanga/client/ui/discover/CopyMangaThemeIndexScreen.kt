@@ -122,9 +122,14 @@ class CopyMangaThemeIndexScreen : Screen() {
             }
             when {
                 state.isLoading && state.allThemes.isEmpty() -> {
-                    app.copymanga.core.design.CmListSkeleton(
+                    CmCenteredPane(
+                        maxWidth = 960.dp,
                         modifier = Modifier.fillMaxSize().padding(padding),
-                    )
+                    ) {
+                        app.copymanga.core.design.CmThemeIndexSkeleton(
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
                 state.error != null && state.allThemes.isEmpty() -> {
                     CopyMangaErrorView(

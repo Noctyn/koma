@@ -213,7 +213,7 @@ internal fun FeaturedNewestSubTab(
             isLoading && comics.isEmpty() -> CmCoverGridSkeleton(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = topPadding + 8.dp, bottom = bottomPadding),
+                    .padding(top = topPadding + 12.dp, bottom = bottomPadding),
             )
             error != null && comics.isEmpty() -> CopyMangaErrorView(
                 message = error.orEmpty(),

@@ -4,6 +4,7 @@ import app.copymanga.client.util.pushOnce
 import app.copymanga.core.design.CmCoverGridCells
 import app.copymanga.core.design.CmCoverGridSkeleton
 import app.copymanga.core.design.CmListSkeleton
+import app.copymanga.core.design.CmTopicBannerListSkeleton
 import app.copymanga.core.design.LocalCmFeedback
 import app.copymanga.core.design.LocalCmReducedMotion
 import app.copymanga.core.design.LocalCmWindowLayout
@@ -128,7 +129,11 @@ class CopyMangaTopicListScreen : Screen() {
             ) {
             when {
                 state.isLoading && state.topics.isEmpty() -> {
-                    CmListSkeleton(modifier = Modifier.fillMaxSize())
+                    CmTopicBannerListSkeleton(
+                        horizontalPadding = windowLayout.horizontalPadding,
+                        topPadding = windowLayout.horizontalPadding,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
                 state.error != null && state.topics.isEmpty() -> {
                     CopyMangaErrorView(
@@ -371,8 +376,19 @@ class CopyMangaTopicDetailScreen(
             ) {
             when {
                 state.isLoading && state.detail == null && state.comics.isEmpty() -> {
-                    if (isListMode) CmListSkeleton(modifier = Modifier.fillMaxSize())
-                    else CmCoverGridSkeleton(modifier = Modifier.fillMaxSize())
+                    if (isListMode) {
+                        CmListSkeleton(
+                            horizontalPadding = windowLayout.horizontalPadding,
+                            topPadding = windowLayout.horizontalPadding,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        CmCoverGridSkeleton(
+                            horizontalPadding = windowLayout.horizontalPadding,
+                            topPadding = windowLayout.horizontalPadding,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
                 state.error != null && state.detail == null && state.comics.isEmpty() -> {
                     CopyMangaErrorView(

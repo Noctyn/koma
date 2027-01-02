@@ -122,8 +122,19 @@ class CopyMangaCollectionScreen(
             ) {
                 when {
                     state.isLoading && state.comics.isEmpty() -> {
-                        if (isListMode) CmListSkeleton(modifier = Modifier.fillMaxSize())
-                        else CmCoverGridSkeleton(modifier = Modifier.fillMaxSize())
+                        if (isListMode) {
+                            CmListSkeleton(
+                                horizontalPadding = windowLayout.horizontalPadding,
+                                topPadding = windowLayout.horizontalPadding,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            CmCoverGridSkeleton(
+                                horizontalPadding = windowLayout.horizontalPadding,
+                                topPadding = windowLayout.horizontalPadding,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     }
                     state.error != null && state.comics.isEmpty() -> {
                         CopyMangaErrorView(
@@ -197,7 +208,7 @@ class CopyMangaCollectionScreen(
                             columns = CmCoverGridCells(),
                             contentPadding = PaddingValues(windowLayout.horizontalPadding),
                             verticalArrangement = Arrangement.spacedBy(14.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(windowLayout.gridSpacing),
                             modifier = Modifier.fillMaxSize(),
                         ) {
                             itemsIndexed(

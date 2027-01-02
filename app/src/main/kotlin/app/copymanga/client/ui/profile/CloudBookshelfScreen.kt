@@ -246,6 +246,7 @@ class CloudBookshelfScreen(
                             CmCoverGridSkeleton(
                                 rows = 4,
                                 horizontalPadding = windowLayout.horizontalPadding,
+                                topPadding = windowLayout.horizontalPadding,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }

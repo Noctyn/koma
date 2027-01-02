@@ -580,7 +580,10 @@ private fun FeaturedHomeSubTab(
     ) {
         when {
             state.isLoading && state.home == null -> {
-                CmDiscoverHomeSkeleton(topPadding = topPadding)
+                CmDiscoverHomeSkeleton(
+                    topPadding = topPadding,
+                    showContinueReading = state.recentHistory.isNotEmpty(),
+                )
             }
             state.error != null && state.home == null -> {
                 CopyMangaErrorView(

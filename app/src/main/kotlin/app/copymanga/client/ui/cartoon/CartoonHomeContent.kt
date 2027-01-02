@@ -128,6 +128,7 @@ fun CartoonHomeContent(
                                 CmWidthTier.MEDIUM -> 3
                                 else -> 4
                             },
+                            aspectRatio = 16f / 10f,
                             topPadding = 0.dp,
                             modifier = Modifier.fillMaxSize(),
                         )

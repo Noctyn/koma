@@ -169,11 +169,17 @@ object HomeScreen : CmScreen() {
                 }
             }
 
+            val mediaPresentation = CopyMangaMediaHubTab.resolveNavPresentation(
+                hideMediaHub = hideMediaHub,
+                hideNovel = hideNovel,
+                hideCartoon = hideCartoon,
+                hidePortrait = hidePortrait,
+            )
             val navItems = tabs.map { tab ->
                 val opts = tab.options
                 val iconPair: Pair<ImageVector, ImageVector>? = when (tab.key) {
                     CopyMangaDiscoverTab.key -> Icons.Outlined.AutoAwesome to Icons.Rounded.AutoAwesome
-                    CopyMangaMediaHubTab.key -> Icons.Outlined.PlayCircle to Icons.Rounded.PlayCircle
+                    CopyMangaMediaHubTab.key -> mediaPresentation.second to mediaPresentation.third
                     BookshelfTab.key -> Icons.Outlined.AutoStories to Icons.Rounded.AutoStories
                     CopyMangaProfileTab.key -> Icons.Outlined.AccountCircle to Icons.Rounded.AccountCircle
                     else -> null

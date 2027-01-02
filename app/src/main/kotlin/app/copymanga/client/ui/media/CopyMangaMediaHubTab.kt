@@ -61,6 +61,15 @@ import androidx.compose.runtime.key
 import app.copymanga.client.util.collectAsState
 import app.copymanga.client.util.koinGet
 import app.copymanga.core.network.core.CopyMangaPreferences
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.ui.graphics.vector.ImageVector
 import app.copymanga.core.design.LocalCmBottomBarPadding
 import app.copymanga.core.design.LocalCmReducedMotion
 import app.copymanga.core.design.LocalCmWindowLayout
@@ -70,16 +79,60 @@ data object CopyMangaMediaHubTab : Tab, CmImmersiveTab {
     @Suppress("unused")
     private fun readResolve(): Any = CopyMangaMediaHubTab
 
+    fun resolveNavPresentation(
+        hideMediaHub: Boolean,
+        hideNovel: Boolean,
+        hideCartoon: Boolean,
+        hidePortrait: Boolean,
+    ): Triple<String, ImageVector, ImageVector> {
+        val visible = buildList {
+            if (!hideMediaHub && !hideNovel) add(MediaHubChannel.NOVEL)
+            if (!hideMediaHub && !hideCartoon) add(MediaHubChannel.CARTOON)
+            if (!hideMediaHub && !hidePortrait) add(MediaHubChannel.PORTRAIT)
+        }
+        return when (visible.singleOrNull()) {
+            MediaHubChannel.NOVEL -> Triple(
+                "小说",
+                Icons.AutoMirrored.Outlined.MenuBook,
+                Icons.AutoMirrored.Rounded.MenuBook,
+            )
+            MediaHubChannel.CARTOON -> Triple(
+                "动画",
+                Icons.Outlined.PlayCircle,
+                Icons.Rounded.PlayCircle,
+            )
+            MediaHubChannel.PORTRAIT -> Triple(
+                "写真",
+                Icons.Outlined.PhotoLibrary,
+                Icons.Rounded.PhotoLibrary,
+            )
+            null -> Triple(
+                "频道",
+                Icons.Outlined.GridView,
+                Icons.Rounded.GridView,
+            )
+        }
+    }
+
     override val options: TabOptions
         @Composable
         get() {
             val isSelected = LocalTabNavigator.current.current.key == key
+            val prefs: CopyMangaPreferences = remember { koinGet() }
+            val hideMediaHub by prefs.hideMediaHub().collectAsState()
+            val hideNovel by prefs.hideNovel().collectAsState()
+            val hideCartoon by prefs.hideCartoon().collectAsState()
+            val hidePortrait by prefs.hidePortrait().collectAsState()
+            val (title, outlinedIcon, selectedIcon) = resolveNavPresentation(
+                hideMediaHub = hideMediaHub,
+                hideNovel = hideNovel,
+                hideCartoon = hideCartoon,
+                hidePortrait = hidePortrait,
+            )
             return TabOptions(
                 index = 1u,
-                title = "影音",
-                icon = rememberVectorPainter(
-                    if (isSelected) Icons.Rounded.VideoLibrary else Icons.Outlined.VideoLibrary,
-                ),
+                title = title,
+                icon = rememberVectorPainter(if (isSelected) selectedIcon else outlinedIcon),
             )
         }
 

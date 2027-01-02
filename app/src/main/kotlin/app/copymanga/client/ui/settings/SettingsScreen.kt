@@ -358,7 +358,7 @@ class SettingsScreen(
                 }
                 item(
                     icon = Icons.Rounded.VideoLibrary,
-                    title = "影音频道显示",
+                    title = "内容频道显示",
                     subtitle = "可单独隐藏轻小说、动画番剧或写真画集",
                     trailingValue = mediaVisibilitySummary,
                     onClick = { showMediaVisibilitySheet = true },
@@ -940,19 +940,19 @@ class SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
-                        text = "影音频道显示",
+                        text = "内容频道显示",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "关闭全部频道时，底部影音标签页将自动隐藏",
+                        text = "关闭全部频道时，导航栏中的「频道」标签将自动隐藏；仅保留一项时将显示对应名称",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     CmListGroup {
                         switchItem(
                             icon = Icons.Rounded.VideoLibrary,
-                            title = "隐藏全部影音频道",
+                            title = "隐藏全部扩展频道",
                             subtitle = "仅保留漫画发现、书架与我的",
                             checked = allMediaHidden,
                             onCheckedChange = { hideAll ->
@@ -962,7 +962,7 @@ class SettingsScreen(
                         switchItem(
                             icon = Icons.Rounded.MenuBook,
                             title = "显示轻小说",
-                            subtitle = "影音中心、排行榜、搜索与书架中的轻小说",
+                            subtitle = "频道页、排行榜、搜索与书架中的轻小说",
                             checked = !effectiveHideNovel,
                             onCheckedChange = { show ->
                                 prefs.setMediaChannelVisibility(
@@ -975,7 +975,7 @@ class SettingsScreen(
                         switchItem(
                             icon = Icons.Rounded.VideoLibrary,
                             title = "显示动画番剧",
-                            subtitle = "影音中心、搜索与书架中的动画番剧",
+                            subtitle = "频道页、搜索与书架中的动画番剧",
                             checked = !effectiveHideCartoon,
                             onCheckedChange = { show ->
                                 prefs.setMediaChannelVisibility(
@@ -988,7 +988,7 @@ class SettingsScreen(
                         switchItem(
                             icon = Icons.Rounded.PhotoLibrary,
                             title = "显示写真画集",
-                            subtitle = "影音中心、搜索与书架中的写真画集",
+                            subtitle = "频道页、搜索与书架中的写真画集",
                             checked = !effectiveHidePortrait,
                             onCheckedChange = { show ->
                                 prefs.setMediaChannelVisibility(

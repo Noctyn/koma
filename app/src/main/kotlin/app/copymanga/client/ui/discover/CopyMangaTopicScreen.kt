@@ -34,6 +34,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -472,11 +474,13 @@ class CopyMangaTopicDetailScreen(
                                 key = { idx, comic -> comic.pathWord.ifBlank { "td_$idx" } },
                                 contentType = { _, _ -> "topic_detail_item" },
                             ) { _, comic ->
+                                val popularBadge = comic.popular.takeIf { it > 0 }?.let { formatPopularCount(it) }
                                 CopyMangaCoverCard(
                                     title = comic.name,
                                     coverUrl = comic.cover,
                                     subtitle = comic.displayAuthor().ifBlank { null },
-                                    badge = comic.popular.takeIf { it > 0 }?.let { formatPopularCount(it) },
+                                    badge = popularBadge,
+                                    badgeIcon = if (popularBadge != null) Icons.Rounded.LocalFireDepartment else null,
                                     onClick = {
                                         scope.launch { CopyMangaNavigator.openComic(navigator, comic) }
                                     },

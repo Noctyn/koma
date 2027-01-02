@@ -22,6 +22,8 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TopAppBarDefaults
@@ -203,12 +205,18 @@ class CopyMangaCollectionScreen(
                                 key = { idx, comic -> comic.pathWord.ifBlank { "c_$idx" } },
                                 contentType = { _, _ -> "collection_item" },
                             ) { _, comic ->
+                                val chapterBadge = comic.lastChapterName?.takeIf(String::isNotBlank)
+                                val popularBadge = comic.popular.takeIf { it > 0 }?.let { formatPopularCount(it) }
                                 CopyMangaCoverCard(
                                     title = comic.name,
                                     coverUrl = comic.cover,
                                     subtitle = comic.displayAuthor().ifBlank { null },
-                                    badge = comic.lastChapterName?.takeIf(String::isNotBlank)
-                                        ?: comic.popular.takeIf { it > 0 }?.let { formatPopularCount(it) },
+                                    badge = chapterBadge ?: popularBadge,
+                                    badgeIcon = if (chapterBadge == null && popularBadge != null) {
+                                        Icons.Rounded.LocalFireDepartment
+                                    } else {
+                                        null
+                                    },
                                     onClick = {
                                         scope.launch { CopyMangaNavigator.openComic(navigator, comic) }
                                     },

@@ -65,6 +65,12 @@ class CopyMangaPreferences(
     private val novelThemePref = preferenceStore.getInt("copymanga_novel_theme", 0)
     private val novelFontFamilyPref = preferenceStore.getString("copymanga_novel_font_family", "sans")
     private val novelKeepScreenOnPref = preferenceStore.getBoolean("copymanga_novel_keep_screen_on", true)
+    private val novelPageModePref = preferenceStore.getString("copymanga_novel_page_mode", "slide")
+    private val novelLetterSpacingPref = preferenceStore.getFloat("copymanga_novel_letter_spacing", 0.0f)
+    private val novelTextAlignPref = preferenceStore.getString("copymanga_novel_text_align", "justify")
+    private val novelFontWeightPref = preferenceStore.getString("copymanga_novel_font_weight", "normal")
+    private val novelVolumeKeyPagingPref = preferenceStore.getBoolean("copymanga_novel_volume_key_paging", true)
+    private val novelBrightnessPref = preferenceStore.getFloat("copymanga_novel_brightness", -1f)
 
     // Account / Session
     fun token(): Pref<String> = tokenPref
@@ -208,4 +214,18 @@ class CopyMangaPreferences(
     fun novelTheme(): Pref<Int> = novelThemePref
     fun novelFontFamily(): Pref<String> = novelFontFamilyPref
     fun novelKeepScreenOn(): Pref<Boolean> = novelKeepScreenOnPref
+
+    /** "slide" | "cover" | "none" | "scroll" */
+    fun novelPageMode(): Pref<String> = novelPageModePref
+    fun novelLetterSpacing(): Pref<Float> = novelLetterSpacingPref
+
+    /** "justify" | "left" */
+    fun novelTextAlign(): Pref<String> = novelTextAlignPref
+
+    /** "normal" | "medium" */
+    fun novelFontWeight(): Pref<String> = novelFontWeightPref
+    fun novelVolumeKeyPaging(): Pref<Boolean> = novelVolumeKeyPagingPref
+
+    /** -1f = follow system, otherwise 0.05f..1.0f */
+    fun novelBrightness(): Pref<Float> = novelBrightnessPref
 }

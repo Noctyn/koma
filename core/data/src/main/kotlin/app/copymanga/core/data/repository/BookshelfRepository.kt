@@ -10,6 +10,7 @@ import app.copymanga.core.data.db.Comic_chapter
 import app.copymanga.core.data.db.CopyMangaDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 class BookshelfRepository(
@@ -101,6 +102,11 @@ class BookshelfRepository(
 
     fun observeChapters(comicPathWord: String): Flow<List<Comic_chapter>> =
         queries.getChaptersForComic(comicPathWord).asFlow().mapToList(Dispatchers.IO)
+
+    fun observeUnreadCounts(): Flow<Map<String, Int>> =
+        queries.getUnreadCountsByComic().asFlow().mapToList(Dispatchers.IO).map { rows ->
+            rows.associate { it.comic_path_word to it.unread_count.toInt() }
+        }
 
     suspend fun getChapters(comicPathWord: String): List<Comic_chapter> = withContext(Dispatchers.IO) {
         queries.getChaptersForComic(comicPathWord).executeAsList()

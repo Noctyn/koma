@@ -74,6 +74,15 @@ class BookshelfLogicTest {
         assertEquals(listOf("丙", "甲", "乙").sortedWith(CollatorHolder.chinese), byTitle)
     }
 
+    @Test
+    fun bookshelfBadgePrioritizesUpdateAndUnreadCounts() {
+        assertEquals("新 · 5 未读", formatBookshelfBadge(MediaType.COMIC, true, unreadCount = 5, hasUpdate = true))
+        assertEquals("有更新", formatBookshelfBadge(MediaType.COMIC, true, unreadCount = 0, hasUpdate = true))
+        assertEquals("12 未读", formatBookshelfBadge(MediaType.COMIC, true, unreadCount = 12, hasUpdate = false))
+        assertEquals("漫画", formatBookshelfBadge(MediaType.COMIC, true, unreadCount = 0, hasUpdate = false))
+        assertNull(formatBookshelfBadge(MediaType.COMIC, false, unreadCount = 0, hasUpdate = false))
+    }
+
     private object CollatorHolder {
         val chinese: Comparator<String> = Comparator { x, y ->
             java.text.Collator.getInstance(java.util.Locale.SIMPLIFIED_CHINESE).compare(x, y)

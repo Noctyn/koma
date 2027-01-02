@@ -44,6 +44,9 @@ class CopyMangaPreferences(
     private val hideNovelPref = preferenceStore.getBoolean("copymanga_hide_novel", false)
     private val hideCartoonPref = preferenceStore.getBoolean("copymanga_hide_cartoon", false)
     private val hidePortraitPref = preferenceStore.getBoolean("copymanga_hide_portrait", false)
+    private val appLockEnabledPref = preferenceStore.getBoolean("copymanga_app_lock_enabled", false)
+    private val secureScreenEnabledPref = preferenceStore.getBoolean("copymanga_secure_screen", false)
+    private val incognitoModePref = preferenceStore.getBoolean("copymanga_incognito_mode", false)
     private val enableExternalExtensionsPref = preferenceStore.getBoolean(
         "copymanga_enable_external_extensions",
         false,
@@ -115,6 +118,9 @@ class CopyMangaPreferences(
     fun hideNovel(): Pref<Boolean> = hideNovelPref
     fun hideCartoon(): Pref<Boolean> = hideCartoonPref
     fun hidePortrait(): Pref<Boolean> = hidePortraitPref
+    fun appLockEnabled(): Pref<Boolean> = appLockEnabledPref
+    fun secureScreenEnabled(): Pref<Boolean> = secureScreenEnabledPref
+    fun incognitoMode(): Pref<Boolean> = incognitoModePref
 
     fun setMediaChannelVisibility(hideNovel: Boolean, hideCartoon: Boolean, hidePortrait: Boolean) {
         hideNovelPref.set(hideNovel)

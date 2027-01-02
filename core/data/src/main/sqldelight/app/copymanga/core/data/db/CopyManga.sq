@@ -164,6 +164,12 @@ SELECT * FROM comic_chapter
 WHERE comic_path_word = ?
 ORDER BY group_path_word ASC, chapter_index ASC, ordered ASC;
 
+getUnreadCountsByComic:
+SELECT comic_path_word, COUNT(*) AS unread_count
+FROM comic_chapter
+WHERE read = 0
+GROUP BY comic_path_word;
+
 getChapterByUuid:
 SELECT * FROM comic_chapter
 WHERE comic_path_word = ? AND chapter_uuid = ?;

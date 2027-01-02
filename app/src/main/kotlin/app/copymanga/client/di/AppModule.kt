@@ -47,7 +47,7 @@ val appModule = module {
     single<SqlDriver> { DatabaseFactory.createDriver(androidContext(), isDebug = BuildConfig.DEBUG) }
     single<CopyMangaDatabase> { DatabaseFactory.createDatabase(get()) }
     single { BookshelfRepository(get()) }
-    single { HistoryRepository(get()) }
+    single { HistoryRepository(get(), get()) }
     single { CopyMangaProgressStore(get()) }
     single { DownloadRepository(get()) }
     single { ChapterStorage(androidContext()) }

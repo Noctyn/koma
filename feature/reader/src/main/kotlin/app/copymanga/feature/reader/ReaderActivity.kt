@@ -204,6 +204,10 @@ class ReaderActivity : ComponentActivity() {
         copyPrefs = get()
         chapterStorage = get()
 
+        if (copyPrefs.secureScreenEnabled().get()) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+
         val comicPathWord = intent.getStringExtra(EXTRA_COMIC_PATH_WORD).orEmpty()
         val comicTitle = intent.getStringExtra(EXTRA_COMIC_TITLE).orEmpty()
         val comicCover = intent.getStringExtra(EXTRA_COMIC_COVER).orEmpty()

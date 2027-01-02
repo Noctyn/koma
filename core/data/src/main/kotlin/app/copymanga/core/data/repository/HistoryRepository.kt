@@ -5,12 +5,14 @@ import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOneOrNull
 import app.copymanga.core.data.db.CopyMangaDatabase
 import app.copymanga.core.data.db.Media_history
+import app.copymanga.core.network.core.CopyMangaPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 
 class HistoryRepository(
     private val database: CopyMangaDatabase,
+    private val preferences: CopyMangaPreferences? = null,
 ) {
     private val queries get() = database.copyMangaQueries
 
@@ -42,6 +44,7 @@ class HistoryRepository(
         totalValue: Long,
         now: Long = System.currentTimeMillis(),
     ) = withContext(Dispatchers.IO) {
+        if (preferences?.incognitoMode()?.get() == true) return@withContext
         queries.upsertHistory(
             media_type = type.value,
             path_word = pathWord,

@@ -54,8 +54,12 @@ import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material.icons.rounded.VisibilityOff
+import app.copymanga.client.ui.main.AppLockAuth
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -229,6 +233,9 @@ class SettingsScreen(
         var showMediaVisibilitySheet by remember { mutableStateOf(false) }
         val autoSync by prefs.autoSyncCloudBookshelf().collectAsState()
         val autoCheckUpdate by prefs.autoCheckUpdate().collectAsState()
+        val appLockEnabled by prefs.appLockEnabled().collectAsState()
+        val secureScreenEnabled by prefs.secureScreenEnabled().collectAsState()
+        val incognitoMode by prefs.incognitoMode().collectAsState()
         val activeHost by prefs.apiHost().collectAsState()
         val imageQuality by prefs.imageQuality().collectAsState()
         val useWebp by prefs.useWebp().collectAsState()
@@ -505,6 +512,36 @@ class SettingsScreen(
                     },
                     onClick = {
                         restoreBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    },
+                )
+                switchItem(
+                    icon = Icons.Rounded.Lock,
+                    title = "生物识别应用锁",
+                    subtitle = "启动或切回应用时验证指纹、面容或锁屏密码",
+                    checked = appLockEnabled,
+                    onCheckedChange = { enable ->
+                        if (enable && !AppLockAuth.isDeviceAuthAvailable(context)) {
+                            feedback.show("请先在系统设置中开启锁屏密码或指纹/面容解锁")
+                        } else {
+                            prefs.appLockEnabled().set(enable)
+                        }
+                    },
+                )
+                switchItem(
+                    icon = Icons.Rounded.Security,
+                    title = "防截屏与后台防窥",
+                    subtitle = "禁止系统截屏并在多任务切换界面隐藏预览",
+                    checked = secureScreenEnabled,
+                    onCheckedChange = { prefs.secureScreenEnabled().set(it) },
+                )
+                switchItem(
+                    icon = Icons.Rounded.VisibilityOff,
+                    title = "无痕阅读模式",
+                    subtitle = "开启后浏览漫画、小说或动画不会写入本地历史",
+                    checked = incognitoMode,
+                    onCheckedChange = {
+                        prefs.incognitoMode().set(it)
+                        feedback.show(if (it) "已开启无痕阅读模式" else "已关闭无痕阅读模式")
                     },
                 )
                 item(

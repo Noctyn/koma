@@ -113,6 +113,7 @@ dependencies {
     implementation(libs.androidx.appCompat)
     implementation(libs.androidx.coreSplashScreen)
     implementation(libs.bundles.androidx.lifecycle)
+    implementation(libs.androidx.biometric)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)

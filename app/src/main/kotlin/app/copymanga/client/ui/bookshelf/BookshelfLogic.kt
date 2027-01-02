@@ -73,3 +73,19 @@ fun sortBookshelfItems(
         items.sortedWith(Comparator { a, b -> collator.compare(a.title, b.title) })
     }
 }
+
+fun formatBookshelfBadge(
+    mediaType: MediaType,
+    showMediaLabel: Boolean,
+    unreadCount: Int,
+    hasUpdate: Boolean,
+): String? {
+    val safeUnread = unreadCount.coerceAtLeast(0)
+    return when {
+        hasUpdate && safeUnread > 0 -> "新 · $safeUnread 未读"
+        hasUpdate -> "有更新"
+        safeUnread > 0 -> "$safeUnread 未读"
+        showMediaLabel -> mediaType.label
+        else -> null
+    }
+}

@@ -48,7 +48,15 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import app.copymanga.core.network.api.CopyMangaApiService
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -157,6 +165,7 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
         val keyboardController = LocalSoftwareKeyboardController.current
         val bookshelfRepo: BookshelfRepository = remember { koinGet() }
         val historyRepo: HistoryRepository = remember { koinGet() }
+        val apiService: CopyMangaApiService = remember { koinGet() }
         val prefs: CopyMangaPreferences = remember { koinGet() }
         val hideMediaHub by prefs.hideMediaHub().prefCollectAsState()
         val hideNovel by prefs.hideNovel().prefCollectAsState()
@@ -166,6 +175,9 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
 
         val allItems by remember { bookshelfRepo.observeAllFavorites() }.collectAsState(initial = emptyList())
         val categories by remember { bookshelfRepo.observeCategories() }.collectAsState(initial = emptyList())
+        val unreadCounts by remember { bookshelfRepo.observeUnreadCounts() }.collectAsState(initial = emptyMap())
+        var isCheckingUpdates by remember { mutableStateOf(false) }
+        var updatedPathWords by remember { mutableStateOf<Set<String>>(emptySet()) }
 
         var selectedFilter by rememberSaveable { mutableIntStateOf(0) }
         var selectedCategoryId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -283,12 +295,69 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
             }
         }
 
+        fun checkShelfUpdates() {
+            if (isCheckingUpdates) return
+            val comics = allItems.filter { it.media_type == MediaType.COMIC.value }
+            if (comics.isEmpty()) {
+                feedback.show("书架中暂无可检查更新的漫画")
+                return
+            }
+            isCheckingUpdates = true
+            scope.launch {
+                val semaphore = Semaphore(4)
+                val newlyUpdated = mutableSetOf<String>()
+                var failedCount = 0
+                coroutineScope {
+                    comics.map { item ->
+                        async {
+                            semaphore.withPermit {
+                                val detail = runCatching { apiService.getComicDetail(item.path_word) }.getOrNull()
+                                if (detail == null) {
+                                    failedCount++
+                                    return@withPermit
+                                }
+                                val latestName = detail.comic.lastChapter?.name.orEmpty().trim()
+                                val localName = item.last_chapter_name.trim()
+                                if (latestName.isNotBlank() && latestName != localName) {
+                                    newlyUpdated += item.path_word
+                                    bookshelfRepo.upsertItem(
+                                        type = MediaType.COMIC,
+                                        pathWord = item.path_word,
+                                        uuid = detail.comic.uuid.ifBlank { item.uuid },
+                                        title = detail.comic.name.ifBlank { item.title },
+                                        cover = detail.comic.cover.ifBlank { item.cover },
+                                        author = detail.comic.author.joinToString(" / ") { it.name }.ifBlank { item.author },
+                                        status = detail.comic.status?.value?.toLong() ?: item.status,
+                                        favorite = true,
+                                        categoryId = item.category_id,
+                                        lastChapterName = latestName,
+                                    )
+                                }
+                            }
+                        }
+                    }.awaitAll()
+                }
+                if (newlyUpdated.isNotEmpty()) {
+                    updatedPathWords = updatedPathWords + newlyUpdated
+                }
+                isCheckingUpdates = false
+                val msg = when {
+                    newlyUpdated.isNotEmpty() -> "检查完成，发现 ${newlyUpdated.size} 部漫画更新"
+                    failedCount == comics.size -> "检查更新失败，请检查网络或切换线路"
+                    else -> "检查完成，书架漫画均为最新"
+                }
+                feedback.show(msg)
+            }
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background),
         ) {
-            Box(
+            PullToRefreshBox(
+                isRefreshing = isCheckingUpdates,
+                onRefresh = { checkShelfUpdates() },
                 modifier = Modifier
                     .fillMaxSize()
                     .hazeSource(state = tabHazeState),
@@ -338,11 +407,16 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                             key = { _, item -> "${item.media_type}:${item.path_word}" },
                             contentType = { _, _ -> "shelf_grid_card" },
                         ) { _, item ->
-                            val badge = if (activeType == null && !hideMediaHub) {
-                                MediaType.fromValue(item.media_type).label
-                            } else {
-                                null
-                            }
+                            val badge = formatBookshelfBadge(
+                                mediaType = MediaType.fromValue(item.media_type),
+                                showMediaLabel = activeType == null && !allMediaHidden,
+                                unreadCount = if (item.media_type == MediaType.COMIC.value) {
+                                    unreadCounts[item.path_word] ?: 0
+                                } else {
+                                    0
+                                },
+                                hasUpdate = item.path_word in updatedPathWords,
+                            )
                             val sharedKey = if (item.media_type == MediaType.COMIC.value) {
                                 "bookshelf:${item.media_type}:${item.path_word}"
                             } else {
@@ -544,6 +618,12 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                         }
                         if (isTablet) {
                             CmIconButton(
+                                icon = Icons.Rounded.Refresh,
+                                contentDescription = "检查书架漫画更新",
+                                enabled = !isCheckingUpdates,
+                                onClick = { checkShelfUpdates() },
+                            )
+                            CmIconButton(
                                 icon = Icons.Rounded.FolderOpen,
                                 contentDescription = "分组管理",
                                 onClick = { showCategoryManager = true },
@@ -568,6 +648,14 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                                     expanded = moreMenuOpen,
                                     onDismissRequest = { moreMenuOpen = false },
                                 ) {
+                                    DropdownMenuItem(
+                                        text = { Text(if (isCheckingUpdates) "正在检查更新…" else "检查漫画更新") },
+                                        enabled = !isCheckingUpdates,
+                                        onClick = {
+                                            moreMenuOpen = false
+                                            checkShelfUpdates()
+                                        },
+                                    )
                                     DropdownMenuItem(
                                         text = { Text(if (isGrid) "切换列表视图" else "切换网格视图") },
                                         onClick = {

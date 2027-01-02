@@ -488,12 +488,10 @@ data object BookshelfTab : CmTab, CmImmersiveTab {
                     updatedPathWords = updatedPathWords + newlyUpdated
                 }
                 isCheckingUpdates = false
-                val msg = when {
-                    newlyUpdated.isNotEmpty() -> "检查完成，发现 ${newlyUpdated.size} 部漫画更新"
-                    failedCount == comics.size -> "检查更新失败，请检查网络或切换线路"
-                    else -> "检查完成，书架漫画均为最新"
+                when {
+                    newlyUpdated.isNotEmpty() -> feedback.show("发现 ${newlyUpdated.size} 部漫画更新")
+                    failedCount == comics.size -> feedback.show("检查更新失败，请检查网络或切换线路")
                 }
-                feedback.show(msg)
             }
         }
 
